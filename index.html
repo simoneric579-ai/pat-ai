@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#070b14"><meta name="description" content="PATWIN AI institutional-style market analysis terminal">
+<meta name="theme-color" content="#070b14"><link rel="manifest" href="/manifest.webmanifest"><meta name="description" content="PATWIN AI institutional-style market analysis terminal">
 <title>PATWIN AI — SMC Trading Terminal</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://unpkg.com/lucide@latest"></script>
@@ -96,6 +96,6 @@ function runAnalysis(){if(candles.length) {analysis=null;runAnalysisCore();}}
 function runAnalysisCore(){// analysis is recalculated by the market data pipeline
  let a=candles;if(a.length<12)return;let zs=detectZones(a),sw=swings(a),last=a.at(-1),prev=a.at(-2),h=sw.highs.at(-1),l=sw.lows.at(-1),bull=h&&last.close>h.p,bear=l&&last.close<l.p,eng=(last.close>last.open&&last.close>prev.high)||(last.close<last.open&&last.close<prev.low),near=zs.slice().reverse().find(z=>last.close>=z.low&&last.close<=z.high);let score=(bull||bear?1:0)+(near?1:0)+(eng?1:0)+(h&&last.close>h.p?1:0)+(l&&last.close<l.p?1:0),bias=bull?'BUY BIAS':bear?'SELL BIAS':'WAIT';analysis={bias,score,zones:zs,last,sw};$('bias').textContent=bias;$('confidence').textContent=score+'/5';$('structureKpi').textContent=bull?'BULLISH':bear?'BEARISH':'RANGE';$('zonesKpi').textContent=zs.length;$('engineKpi').textContent='Active';$('analysisText').textContent='Rule-based structure: '+(bull?'bullish break':bear?'bearish break':'no confirmed break')+'. '+(near?'Price is near '+near.type+'. ':'No nearby zone. ')+(eng?'Engulfing-style candle confirmation found. ':'No engulfing confirmation. ')+'Wait for confirmation; this is not a trade instruction.';let entry=near?(near.low+near.high)/2:last.close,stop=near?(near.side==='buy'?near.low:near.high):null,r=stop?Math.abs(entry-stop):0;$('levels').innerHTML=[['Reference',fmt(entry)],['Invalidation',stop?fmt(stop):'—'],['Target 1',r?fmt(bias==='BUY BIAS'?entry+2*r:entry-2*r):'—'],['Target 2',r?fmt(bias==='BUY BIAS'?entry+3*r:entry-3*r):'—']].map(([k,v])=>'<div class="zone"><span class="muted">'+k+'</span><br><b>'+v+'</b></div>').join('');$('zoneList').innerHTML=zs.slice(-8).reverse().map(z=>'<div class="zone flex justify-between gap-2"><span>'+z.type+'</span><b>'+fmt(z.low)+' – '+fmt(z.high)+'</b></div>').join('')||'No valid zones detected.';drawChart();}
 async function init(){$('workerInput').value=worker;$('bridgeUrl').textContent=worker;$('workerHost').textContent=worker;await testWorker();await loadMarket();calculateRisk();buildStrategy();setInterval(loadMarket,60000);}
-window.addEventListener('resize',drawChart);init();lucide.createIcons();
+window.addEventListener('resize',drawChart);if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));init();lucide.createIcons();
 </script>
 </body></html>

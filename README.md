@@ -31,3 +31,14 @@ The UI expects JSON market data with a price-like field (`price`, `close`, `last
 
 ## Risk
 For research and educational use. Trading leveraged products can cause substantial losses. Confirm symbol contract specifications and position sizing with your broker before trading.
+
+
+## Publish with Cloudflare Pages
+1. Open the Cloudflare dashboard and choose **Workers & Pages → Create → Pages → Connect to Git**.
+2. Select the GitHub repository `simoneric579-ai/pat-ai`.
+3. Choose branch `main`.
+4. Framework preset: **None**. Build command: leave blank. Build output directory: `/` (repository root).
+5. Deploy. The Pages site serves this frontend; the existing Worker remains the API backend.
+6. In the Pages site, open the app's Settings page and test the Worker URL.
+
+If the browser reports a CORS error, update the Worker to allow the deployed Pages origin in its CORS response headers. Do not use a wildcard origin together with credentials.

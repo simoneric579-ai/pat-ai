@@ -1,0 +1,9 @@
+{
+  "appId": "com.patwinai.terminal",
+  "appName": "PATWIN AI",
+  "webDir": "public",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  }
+}

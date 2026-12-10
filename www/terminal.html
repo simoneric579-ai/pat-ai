@@ -104,7 +104,7 @@ body{background:radial-gradient(ellipse at 12% -8%,rgba(34,211,238,.12),transpar
 <footer class="text-center text-[10px] text-slate-500 py-2">PATWIN AI · Eric AI · Analysis only · MT5 execution remains separately locked</footer>
 </main>
 <script>
-const WORKER='https://ai.simoneric579.workers.dev';
+const WORKER='https://pat-ai.simoneric579.workers.dev';
 const $=id=>document.getElementById(id);
 $('terminalMenuButton')?.addEventListener('click',()=>{try{window.parent.postMessage({type:'PATWIN_OPEN_MENU'},'*');}catch(e){}});
 let symbol='XAUUSD',tf='1h',tfLabel='H1',candles=[],lastPrice=null,lastPlan=null,history=[];

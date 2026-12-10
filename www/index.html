@@ -105,11 +105,7 @@ function toggleMenu(forceOpen){
  scrim.style.pointerEvents=open?'auto':'none';
  document.body.style.overflow=open?'hidden':'';
 }
-document.addEventListener('DOMContentLoaded',()=>{
- const menu=$('menuToggle'),scrim=$('scrim');
- if(menu)menu.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();toggleMenu();});
- if(scrim)scrim.addEventListener('click',()=>toggleMenu(false));
-});
+
 function setWorkerStatus(ok,msg){$('workerDot').className='status-dot '+(ok?'ok':'err');$('workerStatus').textContent=msg;$('workerHost').textContent=worker;}
 function saveWorker(){let v=$('workerInput').value.trim().replace(/\/$/,'');try{new URL(v);worker=v;localStorage.setItem('patwin_worker',v);$('settingsMessage').textContent='Saved. Testing market-data endpoint…';$('workerHost').textContent=worker;testWorker();}catch(e){$('settingsMessage').textContent='Enter a valid HTTPS URL.';}}
 async function api(path){const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),12000);try{const r=await fetch(worker+path,{signal:ctrl.signal,headers:{'Accept':'application/json'}});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json();}finally{clearTimeout(timer);}}

@@ -190,14 +190,33 @@ async function scanChartWithBackend(file, pair, timeframeValue) {
 }
 
 async function executeTradeOnMT5(payload) {
-  const executionKey = localStorage.getItem("patwin_mt5_execution_key") || "";
+  // Support the current app setting key and the alternate key used by newer builds.
+  const executionKey = localStorage.getItem("patwin_mt5_execution_key")
+    || localStorage.getItem("patwin_exec_secret")
+    || "";
   if (!executionKey) throw new Error("Set your MT5 execution key in Patwin AI settings before placing a live order.");
-  const approved = window.confirm(`Confirm REAL MT5 order?\\n\\n${String(payload.side || "BUY").toUpperCase()} ${String(payload.symbol || "XAUUSD").toUpperCase()} · ${Number(payload.lot_size || payload.lots || 0.01)} lots\\nStop loss: ${payload.stop_loss ?? "required"}\\nTake profit: ${payload.take_profit ?? "not set"}`);
+  const symbol = String(payload.symbol || "XAUUSD").toUpperCase();
+  const side = String(payload.side || "BUY").toUpperCase();
+  const lots = Number(payload.lot_size ?? payload.lots);
+  const stopLoss = payload.stop_loss == null ? undefined : Number(payload.stop_loss);
+  const takeProfit = payload.take_profit == null ? undefined : Number(payload.take_profit);
+  if (!Number.isFinite(lots) || lots <= 0) throw new Error("Enter a valid lot size.");
+  if (stopLoss == null || !Number.isFinite(stopLoss) || stopLoss <= 0) throw new Error("A valid stop loss is required for live execution.");
+  const approved = window.confirm(`Confirm REAL MT5 order?\\n\\n${side} ${symbol} · ${lots} lots\\nStop loss: ${stopLoss}\\nTake profit: ${takeProfit ?? "not set"}`);
   if (!approved) throw new Error("Trade cancelled by user.");
   const res = await fetch(`${API_BASE}/api/mt5/execute`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Execution-Secret": executionKey },
-    body: JSON.stringify({ ...payload, lot_size: Number(payload.lot_size ?? payload.lots), confirmed: true })
+    body: JSON.stringify({
+      ...payload,
+      symbol,
+      side,
+      lot_size: lots,
+      stop_loss: stopLoss,
+      take_profit: takeProfit,
+      comment: payload.comment || "PatwinAI",
+      confirmed: true
+    })
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || data.detail || "MetaApi execution rejected");

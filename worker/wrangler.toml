@@ -5,7 +5,7 @@ compatibility_flags = ["nodejs_compat"]
 
 [vars]
 APP_NAME = "Patwin AI"
-ASSISTANT_NAME = "Eric"
+ASSISTANT_NAME = "Eric"\nNEWS_LOOKAHEAD_HOURS = "24"
 GEMINI_MODEL = "gemini-2.5-flash"
 
 [assets]

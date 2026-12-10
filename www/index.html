@@ -187,6 +187,9 @@ async function scanWatchlist(){
  $('scannerResults').textContent='Scanning H1 candles from Twelve Data…';$('scannerFeed').textContent='Connecting…';
  try{
   if(!marketSymbols.length)await loadMarketUniverse();
+  const watch=await api('/market-watch?symbols='+encodeURIComponent(marketSymbols.join(',')));
+  const quoteRows=watch.results||[];
+  $('signalList').innerHTML=marketGroups.map(g=>{const items=quoteRows.filter(r=>g.symbols.includes(r.symbol));return '<div class="mb-3"><div class="text-xs uppercase tracking-widest text-cyan-300 mb-2">'+g.group+'</div><div class="overflow-x-auto"><table class="w-full text-xs"><tbody>'+items.map(r=>'<tr class="border-b border-white/5"><td class="py-2 font-semibold">'+r.symbol+'</td><td class="py-2 text-right font-mono">'+(r.status==='live'?priceFmt(r.price):'—')+'</td><td class="py-2 text-right '+(r.status==='live'?'text-emerald-300':'text-amber-300')+'">'+(r.status==='live'?'LIVE':'Unavailable')+'</td></tr>').join('')+'</tbody></table></div></div>';}).join('');
   const candidates=['XAUUSD','EURUSD','GBPUSD','USDJPY','AUDUSD','BTCUSD','ETHUSD','XAGUSD','WTI'].filter(s=>marketSymbols.includes(s));
   const results=[];let cursor=0;
   async function worker(){while(cursor<candidates.length){const pair=candidates[cursor++];try{

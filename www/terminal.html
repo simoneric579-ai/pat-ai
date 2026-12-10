@@ -104,7 +104,9 @@ async function sendChat(message){const send=$('send');send.disabled=true;$('aiSt
 $('symbol').addEventListener('change',async e=>{symbol=e.target.value;$('marketLabel').textContent=symbol;clearPlan();renderChart();await loadMarket();});
 document.querySelectorAll('[data-tf]').forEach(b=>b.addEventListener('click',async()=>{tf=b.dataset.tf;tfLabel=b.dataset.label;document.querySelectorAll('[data-tf]').forEach(x=>x.classList.toggle('active',x===b));$('tfLabel').textContent=tfLabel;clearPlan();renderChart();await loadMarket();}));
 $('refresh').addEventListener('click',loadMarket);$('analyze').addEventListener('click',()=>analyze());document.querySelectorAll('.quick').forEach(b=>b.addEventListener('click',()=>analyze(b.dataset.prompt)));
-async function submitTerminalChat(){const q=$('chatInput').value.trim();if(!q)return;$('chatInput').value='';addMessage('user',q);await sendChat(q);}\n$('send').addEventListener('click',submitTerminalChat);\n$('chatForm').addEventListener('submit',async e=>{e.preventDefault();e.stopPropagation();await submitTerminalChat();});
+async function submitTerminalChat(){const q=$('chatInput').value.trim();if(!q)return;$('chatInput').value='';addMessage('user',q);await sendChat(q);}
+$('send').addEventListener('click',submitTerminalChat);
+$('chatForm').addEventListener('submit',async e=>{e.preventDefault();e.stopPropagation();await submitTerminalChat();});
 async function init(){await populateMarketSymbols();renderChart();try{const h=await api('/health');$('connection').textContent=h.geminiConfigured&&h.marketDataConfigured?'Connected':'Partially configured';}catch(e){$('connection').textContent='Unavailable';}await loadMarket();}
 init();
 </script>

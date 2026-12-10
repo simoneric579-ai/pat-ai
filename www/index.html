@@ -89,6 +89,33 @@
 
 </main></div>
 <script>
+const PATWIN_JOURNAL_KEY='patwin_journal_entries';
+function readPatwinJournal(){try{const value=JSON.parse(localStorage.getItem(PATWIN_JOURNAL_KEY)||'[]');return Array.isArray(value)?value:[];}catch{return [];}}
+function renderPatwinJournal(){
+ const panel=document.getElementById('journalEntries');if(!panel)return;
+ const entries=readPatwinJournal();panel.replaceChildren();
+ if(!entries.length){panel.textContent='No journal entries saved on this device yet.';return;}
+ for(const entry of entries.slice().reverse()){
+  const card=document.createElement('div');card.className='zone';
+  const heading=document.createElement('div');heading.className='font-semibold';heading.textContent=(entry.symbol||'—')+' · '+(entry.outcome||'Planned');
+  const date=document.createElement('div');date.className='text-xs muted';date.textContent=entry.createdAt?new Date(entry.createdAt).toLocaleString():'Date unavailable';
+  const notes=document.createElement('div');notes.className='whitespace-pre-wrap mt-1';notes.textContent=entry.notes||'No setup notes.';
+  card.append(heading,date,notes);panel.appendChild(card);
+ }
+}
+function saveJournalEntry(){
+ const symbol=(document.getElementById('journalSymbol')?.value||'').trim().toUpperCase();
+ const outcome=document.getElementById('journalOutcome')?.value||'Planned';
+ const notes=(document.getElementById('journalNotes')?.value||'').trim();
+ if(!symbol){alert('Enter a market symbol first.');return;}
+ if(!notes){alert('Add setup notes before saving.');return;}
+ const entries=readPatwinJournal();
+ entries.push({id:Date.now().toString(),symbol,outcome,notes,createdAt:new Date().toISOString()});
+ try{localStorage.setItem(PATWIN_JOURNAL_KEY,JSON.stringify(entries.slice(-300)));}
+ catch(error){alert('Could not save the journal on this device: '+error.message);return;}
+ document.getElementById('journalNotes').value='';renderPatwinJournal();
+}
+window.addEventListener('DOMContentLoaded',renderPatwinJournal);
 const DEFAULT_WORKER='https://pat-ai.simoneric579.workers.dev';
 let worker=localStorage.getItem('patwin_worker')||DEFAULT_WORKER;if(worker.includes('patwinai.simoneric579.workers.dev')||worker.includes('patwin-ai.simoneric579.workers.dev')){worker=DEFAULT_WORKER;localStorage.setItem('patwin_worker',worker);}let symbol='XAUUSD', timeframe='1h', candles=[], analysis=null, overlays={ob:true,fvg:true,liq:true};
 const $=id=>document.getElementById(id);

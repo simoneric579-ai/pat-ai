@@ -8,9 +8,6 @@
       "ES2022",
       "WebWorker"
     ],
-    "types": [
-      "@cloudflare/workers-types"
-    ],
     "skipLibCheck": true,
     "noEmit": true
   },

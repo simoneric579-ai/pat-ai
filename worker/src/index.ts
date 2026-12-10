@@ -118,7 +118,7 @@ async function executeMetaApiTrade(req:Request,env:Env){
  if(!Number.isFinite(dd)||dd<0||!Number.isFinite(maxDd)||maxDd<=0)return json({error:"A valid daily_dd_pct and positive max_daily_dd_pct are required."},400);
  if(dd>=maxDd)return json({error:`Blocked by drawdown guardrail: daily drawdown ${dd}% >= ${maxDd}%.`},403);
  if(body.confirmed!==true)return json({error:"Trade confirmation is required."},400);
- const base=(env.METAAPI_REGION_URL||"https://mt-client-api-v1.new-york.agiliumtrade.ai").replace(/\\/+$/,"");
+ const base=(env.METAAPI_REGION_URL||"https://mt-client-api-v1.new-york.agiliumtrade.ai").replace(/\/+$/,"");
  const tradePayload:Record<string,unknown>={actionType:side==="BUY"?"ORDER_TYPE_BUY":"ORDER_TYPE_SELL",symbol,volume:lots,clientId:(`pw_${Date.now().toString(36)}`).slice(0,20),comment:String(body.comment||"PatwinAI").slice(0,25),stopLoss:sl};
  if(tp!==null)tradePayload.takeProfit=tp;
  const response=await fetch(`${base}/users/current/accounts/${encodeURIComponent(accountId)}/trade`,{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json","auth-token":env.METAAPI_TOKEN},body:JSON.stringify(tradePayload)});

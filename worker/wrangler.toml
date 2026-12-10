@@ -1,4 +1,4 @@
-name = "patwin-ai-api"
+name = "pat-ai"
 main = "src/index.ts"
 compatibility_date = "2026-12-10"
 compatibility_flags = ["nodejs_compat"]

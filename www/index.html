@@ -163,7 +163,7 @@ async function sendChatMessage(message){
  const pending=addChatMessage('assistant','Patwin AI is preparing a response…');
  const readText=id=>$(id)?.textContent||'Not available';
  try{
-  const response=await fetch(worker+'/chat',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({message,symbol:$('topSymbol')?.value||'XAUUSD',timeframe,context:{marketPrice:readText('priceKpi'),marketBias:readText('bias'),structure:readText('structureKpi')}})});
+  const response=await fetch(worker+'/chat',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({message,symbol:$('topSymbol')?.value||'XAUUSD',timeframe,marketContext:{symbol:$('topSymbol')?.value||'XAUUSD',timeframe,currentPrice:Number(String(readText('priceKpi')).replace(/,/g,''))||null,candles:Array.isArray(candles)?candles.slice(-60).map(c=>({datetime:c.datetime||'',open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)})):[],activeSetup:{bias:readText('bias'),structure:readText('structureKpi'),zones:Array.isArray(analysis?.zones)?analysis.zones.slice(-8):[]}}})});
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(data.error||data.message||('Chat service returned HTTP '+response.status));
   const answer=data.reply??data.response??data.answer??data.text??data.message??data.output?.text??data.candidates?.[0]?.content?.parts?.map(p=>p.text).join('\n');

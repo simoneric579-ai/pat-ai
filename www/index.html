@@ -20,6 +20,7 @@
  <div class="text-[10px] uppercase tracking-widest muted px-3 mt-6 mb-2">Workspace</div>
  <nav class="space-y-1">
  <button class="navbtn active" data-tab="overview"><i data-lucide="layout-dashboard" size="17"></i>Overview & Analyzer</button>
+ <button class="navbtn" data-tab="terminal"><i data-lucide="chart-candlestick" size="17"></i>TradingView + Eric Terminal</button>
  <button class="navbtn" data-tab="signals"><i data-lucide="radio" size="17"></i>Patwin Pulse Signals</button>
  <button class="navbtn" data-tab="scanner"><i data-lucide="scan-search" size="17"></i>Market Scanner</button>
  <button class="navbtn" data-tab="strategy"><i data-lucide="workflow" size="17"></i>Strategy Builder</button>
@@ -97,6 +98,12 @@
 <footer class="text-[10px] muted text-center py-4">PATWIN AI · Independent analysis software · Trading involves substantial risk.</footer>
 <section id="tab-supply" class="tab space-y-4"><div><div class="text-xs uppercase tracking-widest text-emerald-300">Institutional zones</div><h1 class="text-2xl font-bold mt-1">Supply & Demand AI</h1><p class="muted text-sm mt-1">Eric analyzes uploaded charts. Exact levels require visible chart prices; no sample price is treated as live.</p></div><div class="glass rounded-2xl p-4 space-y-3"><div class="grid grid-cols-1 sm:grid-cols-3 gap-3"><label class="text-xs muted">Symbol<select id="sdSymbol" class="field mt-1"><option>XAUUSD</option><option>EURUSD</option><option>GBPUSD</option><option>GBPJPY</option><option>NAS100</option></select></label><label class="text-xs muted">Timeframe<select id="sdTimeframe" class="field mt-1"><option>M15</option><option selected>H1</option><option>H4</option><option>D1</option></select></label><label class="text-xs muted">Current price (optional)<input id="sdPrice" type="number" step="any" class="field mt-1" placeholder="Leave blank if unknown"></label></div><div class="flex flex-wrap items-center gap-3"><input id="sdImage" type="file" accept="image/png,image/jpeg,image/webp" class="field text-xs sm:max-w-sm"><button id="sdAnalyze" class="btn">Analyze zones with Eric</button><span id="sdStatus" class="text-xs muted">Upload a chart for image-based analysis.</span></div><div id="sdResult" class="hidden space-y-3"></div></div></section>
 <section id="tab-news" class="tab space-y-4"><div><div class="text-xs uppercase tracking-widest text-cyan-300">Macro intelligence</div><h1 class="text-2xl font-bold mt-1">News IQ</h1><p class="muted text-sm mt-1">Live Finnhub economic calendar · 24-hour lookahead · Eric AI risk briefing.</p></div><div class="glass rounded-2xl p-4 space-y-3"><div class="flex flex-wrap items-center justify-between gap-2"><div><div class="font-semibold">Economic event risk monitor</div><div class="text-xs muted mt-1">Currencies: USD · EUR · GBP · JPY</div></div><span id="newsIqSource" class="pill">Waiting</span></div><button id="runNewsIqBtn" class="btn">Run News IQ</button><div id="newsIqOutput" class="zone whitespace-pre-wrap leading-6 text-sm" aria-live="polite">Tap Run News IQ to fetch upcoming economic events and assess volatility.</div></div></section>
+<section id="tab-terminal" class="tab space-y-3">
+ <div class="flex flex-wrap justify-between items-end gap-2"><div><div class="text-xs uppercase tracking-widest text-cyan-300">Unified workspace</div><h2 class="text-xl md:text-2xl font-bold mt-1">TradingView + Eric AI Terminal</h2><p class="muted text-xs mt-1">Full interactive chart, market selector, timeframe controls and Eric's spoken analysis.</p></div><span class="pill">Same Patwin AI app</span></div>
+ <div class="glass rounded-2xl overflow-hidden" style="height:calc(100vh - 190px);min-height:760px">
+  <iframe id="terminalFrame" src="./terminal.html" title="Patwin AI TradingView and Eric AI terminal" style="width:100%;height:100%;border:0;background:#0b0e14" allow="clipboard-read; clipboard-write; autoplay; fullscreen" allowfullscreen></iframe>
+ </div>
+</section>
 </main></div>
 <script>
 const DEFAULT_WORKER='https://patwinai.simoneric579.workers.dev';

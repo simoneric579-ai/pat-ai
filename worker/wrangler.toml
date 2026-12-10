@@ -1,11 +1,15 @@
 name = "patwin-ai-api"
 main = "src/index.ts"
-compatibility_date = "2026-06-01"
+compatibility_date = "2026-12-10"
 compatibility_flags = ["nodejs_compat"]
 
 [vars]
 APP_NAME = "Patwin AI"
-ASSISTANT_NAME = "Eric"\nNEWS_LOOKAHEAD_HOURS = "24"
+ASSISTANT_NAME = "Eric"
+METAAPI_REGION_URL = "https://mt-client-api-v1.new-york.agiliumtrade.ai"
+MAX_DAILY_DD_PCT = "5.0"
+MAX_TOTAL_DD_PCT = "10.0"
+NEWS_LOOKAHEAD_HOURS = "24"
 GEMINI_MODEL = "gemini-2.5-flash"
 
 [assets]

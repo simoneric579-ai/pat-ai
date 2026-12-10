@@ -1,0 +1,13 @@
+name = "patwin-ai-api"
+main = "src/index.ts"
+compatibility_date = "2026-06-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+APP_NAME = "Patwin AI"
+ASSISTANT_NAME = "Eric"
+GEMINI_MODEL = "gemini-2.5-flash"
+
+[assets]
+directory = "../www"
+binding = "ASSETS"

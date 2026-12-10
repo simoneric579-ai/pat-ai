@@ -91,3 +91,24 @@ A separate FastAPI service now lives in `backend/`. It uses the MetaApi SDK and 
 - The provided SQL update snippet references an existing `accounts` / `trade_logs` database and drawdown variables, but this repository does not contain that database schema or the preceding account/risk validation code. Therefore this build does not claim database trade logging or authoritative daily/total drawdown enforcement. The bridge response explicitly reports `trade_logging: not_configured`.
 - Do not enable live trading until those persistent trade logs and drawdown checks are added. Caller-supplied drawdown values in the Worker request are not a substitute for server-side account history.
 - Never put MetaApi tokens or the bridge secret in the Android app or frontend.
+
+
+## Docker Compose deployment (FastAPI + PostgreSQL connectivity)
+
+The production Docker setup is in `docker-compose.prod.yml`. It starts the FastAPI bridge and Caddy HTTPS reverse proxy. PostgreSQL is expected to be a separately provisioned PostgreSQL service; Compose does not create a database container.
+
+1. Create `backend/.env` on the server (do not commit it). Set:
+   - `DATABASE_URL` to your PostgreSQL connection string, including TLS options required by your database host.
+   - `METAAPI_TOKEN` and `METAAPI_ACCOUNT_ID` for the MetaApi demo account.
+   - `MT5_BRIDGE_SECRET` to a long random secret shared with the Cloudflare Worker.
+   - `MT5_LIVE_TRADING_ENABLED=false`.
+   - `MT5_MAX_LOT_SIZE=0.01`.
+   - `ALLOWED_ORIGINS` to the exact frontend origins, comma-separated.
+2. Replace `api.patwin-ai.example.com` in `Caddyfile` with a domain you control and point its DNS A/AAAA record to the server.
+3. From the repository root, run:
+   `docker compose -f docker-compose.prod.yml up -d --build`.
+4. Check logs with `docker compose -f docker-compose.prod.yml logs -f api` and confirm `/health` reports database connectivity.
+
+The API health check now requires a working `DATABASE_URL` and runs `SELECT 1` through the async PostgreSQL connection pool. The PostgreSQL driver is installed in `backend/requirements.txt`.
+
+**Security and readiness:** `.env` is excluded from Git and the Docker build context. The PostgreSQL connection pool and health endpoint are configured, but user registration/JWT authentication, database schema/migrations, trade-log persistence, duplicate-order protection, and authoritative server-side drawdown enforcement are not implemented yet. Keep MT5 execution disabled; do not set `MT5_LIVE_TRADING_ENABLED=true` until those protections and demo-account tests are complete. The current backend does not use a `GEMINI_API_KEY`; Gemini chart analysis remains in the Cloudflare Worker and its secret belongs there.

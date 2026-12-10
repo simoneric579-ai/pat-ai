@@ -86,7 +86,30 @@
 const DEFAULT_WORKER='https://pat-ai.simoneric579.workers.dev';
 let worker=localStorage.getItem('patwin_worker')||DEFAULT_WORKER;if(worker.includes('patwinai.simoneric579.workers.dev')||worker.includes('patwin-ai.simoneric579.workers.dev')){worker=DEFAULT_WORKER;localStorage.setItem('patwin_worker',worker);}let symbol='XAUUSD', timeframe='1h', candles=[], analysis=null, overlays={ob:true,fvg:true,liq:true};
 const $=id=>document.getElementById(id);
-function toggleMenu(){ $('sidebar').classList.toggle('open');$('scrim').classList.toggle('show');$('scrim').classList.toggle('hidden'); }
+function toggleMenu(forceOpen){
+ const sidebar=$('sidebar'),scrim=$('scrim');
+ if(!sidebar||!scrim)return;
+ const open=typeof forceOpen==='boolean'?forceOpen:!sidebar.classList.contains('open');
+ sidebar.classList.toggle('open',open);
+ scrim.classList.toggle('show',open);
+ scrim.classList.toggle('hidden',!open);
+ // Explicit inline styles keep the drawer working in Android WebView,
+ // even if Tailwind's responsive utilities or cached CSS fail to load.
+ sidebar.style.transform=open?'translateX(0)':'translateX(-100%)';
+ sidebar.style.zIndex='50';
+ scrim.style.display=open?'block':'none';
+ scrim.style.position='fixed';
+ scrim.style.inset='0';
+ scrim.style.zIndex='40';
+ scrim.style.background='rgba(0,0,0,.65)';
+ scrim.style.pointerEvents=open?'auto':'none';
+ document.body.style.overflow=open?'hidden':'';
+}
+document.addEventListener('DOMContentLoaded',()=>{
+ const menu=$('menuToggle'),scrim=$('scrim');
+ if(menu)menu.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();toggleMenu();});
+ if(scrim)scrim.addEventListener('click',()=>toggleMenu(false));
+});
 function setWorkerStatus(ok,msg){$('workerDot').className='status-dot '+(ok?'ok':'err');$('workerStatus').textContent=msg;$('workerHost').textContent=worker;}
 function saveWorker(){let v=$('workerInput').value.trim().replace(/\/$/,'');try{new URL(v);worker=v;localStorage.setItem('patwin_worker',v);$('settingsMessage').textContent='Saved. Testing market-data endpoint…';$('workerHost').textContent=worker;testWorker();}catch(e){$('settingsMessage').textContent='Enter a valid HTTPS URL.';}}
 async function api(path){const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),12000);try{const r=await fetch(worker+path,{signal:ctrl.signal,headers:{'Accept':'application/json'}});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json();}finally{clearTimeout(timer);}}

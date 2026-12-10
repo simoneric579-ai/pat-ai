@@ -113,7 +113,7 @@
 
 </main></div>
 <script>
-const PATWIN_JOURNAL_KEY='patwin_journal_entries_v2';
+const PATWIN_JOURNAL_KEY='patwin_journal_entries';
 function readPatwinJournal(){try{const value=JSON.parse(localStorage.getItem(PATWIN_JOURNAL_KEY)||'[]');return Array.isArray(value)?value:[];}catch{return [];}}
 function writePatwinJournal(rows){localStorage.setItem(PATWIN_JOURNAL_KEY,JSON.stringify(rows.slice(-1000)));}
 function renderPatwinJournal(){

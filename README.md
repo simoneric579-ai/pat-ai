@@ -42,3 +42,32 @@ For research and educational use. Trading leveraged products can cause substanti
 6. In the Pages site, open the app's Settings page and test the Worker URL.
 
 If the browser reports a CORS error, update the Worker to allow the deployed Pages origin in its CORS response headers. Do not use a wildcard origin together with credentials.
+
+
+## Gemini chart screenshot analysis
+
+The Cloudflare Worker exposes `POST /api/analyze-chart`. It accepts multipart form data with:
+- `file`: PNG, JPEG, or WEBP image (maximum 8 MB)
+- `pair`: market symbol such as XAUUSD
+- `timeframe`: chart timeframe such as H1
+
+The response contains a structured SMC plan: bias, confidence score, entry zone, stop loss, targets, risk/reward, invalidation, key zones, and summary. The confidence score is not a win probability.
+
+### Configure the Worker
+
+Set the Gemini API key as a Worker secret (never place it in frontend code):
+
+```bash
+npx wrangler secret put GEMINI_API_KEY
+npx wrangler deploy
+```
+
+The model defaults to `gemini-2.5-flash` and can be changed with the `GEMINI_MODEL` Worker variable. The terminal calls the API at `https://patwin-ai.simoneric579.workers.dev`.
+
+## MT5 integration status
+
+`POST /api/execute-mt5` validates the order fields and daily drawdown guardrail, but deliberately does not place a live order. The supplied Python example also returned a queued status without making a MetaApi order call. A real authenticated MT5 bridge/EA and server-side risk checks must be implemented and tested before live execution is enabled.
+
+## Architecture note
+
+The supplied FastAPI dependencies (`requirements.txt`) and local `uvicorn server:app` command are for a separately hosted Python service. This project is deployed as a Cloudflare Worker, so the screenshot-analysis endpoint is implemented natively in `src/index.js` and uses the existing Worker secret instead of running Python inside Cloudflare.

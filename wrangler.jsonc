@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "patwin-ai",
+  "name": "pat-ai",
   "main": "./worker/src/index.ts",
   "compatibility_date": "2026-12-09",
   "compatibility_flags": ["nodejs_compat"],

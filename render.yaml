@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: patwin-ai-mt5-bridge
+    runtime: python
+    plan: starter
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn server:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: METAAPI_TOKEN
+        sync: false
+      - key: METAAPI_ACCOUNT_ID
+        sync: false
+      - key: MT5_BRIDGE_SECRET
+        sync: false
+      - key: MT5_LIVE_TRADING_ENABLED
+        value: "false"
+      - key: MT5_MAX_LOT_SIZE
+        value: "0.01"
+      - key: ALLOWED_ORIGINS
+        value: "https://localhost,http://localhost,capacitor://localhost"

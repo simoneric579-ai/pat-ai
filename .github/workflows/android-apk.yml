@@ -5,7 +5,10 @@ on:
   push:
     branches: [main]
     paths:
-      - '.github/workflows/android-apk.yml'\n      - 'src/**'\n      - 'backend/**'\n      - 'www/**'
+      - '.github/workflows/android-apk.yml'
+      - 'src/**'
+      - 'backend/**'
+      - 'www/**'
       - 'package.json'
       - 'package-lock.json'
       - 'capacitor.config.json'

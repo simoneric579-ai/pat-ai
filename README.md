@@ -71,3 +71,23 @@ The model defaults to `gemini-2.5-flash` and can be changed with the `GEMINI_MOD
 ## Architecture note
 
 The supplied FastAPI dependencies (`requirements.txt`) and local `uvicorn server:app` command are for a separately hosted Python service. This project is deployed as a Cloudflare Worker, so the screenshot-analysis endpoint is implemented natively in `src/index.js` and uses the existing Worker secret instead of running Python inside Cloudflare.
+
+
+## MetaApi MT5 bridge (separate Python service)
+
+A separate FastAPI service now lives in `backend/`. It uses the MetaApi SDK and is called server-to-server by the Cloudflare Worker at `POST /api/execute-mt5`.
+
+### Configure
+
+1. Deploy `backend/` as a Python web service (the included `render.yaml` is a deployment blueprint).
+2. Set `METAAPI_TOKEN`, `METAAPI_ACCOUNT_ID`, and a long random `MT5_BRIDGE_SECRET` in the Python service environment.
+3. Keep `MT5_LIVE_TRADING_ENABLED=false` while testing. The bridge also defaults to a maximum order size of 0.01 lots and requires a stop-loss.
+4. Add the Python service URL as the Cloudflare Worker secret `MT5_BRIDGE_URL` and the same bridge secret as `MT5_BRIDGE_SECRET`.
+5. Test with a MetaApi demo account first. Do not enable live trading until broker symbol/volume rules and server-side daily drawdown controls are implemented and verified.
+
+### Important limitations
+
+- The bridge order route is real MetaApi order submission when explicitly enabled. It is **disabled by default**.
+- The provided SQL update snippet references an existing `accounts` / `trade_logs` database and drawdown variables, but this repository does not contain that database schema or the preceding account/risk validation code. Therefore this build does not claim database trade logging or authoritative daily/total drawdown enforcement. The bridge response explicitly reports `trade_logging: not_configured`.
+- Do not enable live trading until those persistent trade logs and drawdown checks are added. Caller-supplied drawdown values in the Worker request are not a substitute for server-side account history.
+- Never put MetaApi tokens or the bridge secret in the Android app or frontend.

@@ -4,7 +4,7 @@ on:
   push:
     branches: ["main"]
     paths:
-      - "www/**"\n      - "src/**"\n      - "backend/**"\n      - "README.md"
+      - ".github/workflows/android-release.yml"\n      - "www/**"\n      - "src/**"\n      - "backend/**"\n      - "README.md"
       - "package.json"
       - "package-lock.json"
       - "capacitor.config.json"

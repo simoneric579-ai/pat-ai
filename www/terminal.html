@@ -56,7 +56,7 @@
    <div class="scroll flex-1 p-3 space-y-3" id="messages">
     <div class="card p-3 text-xs leading-5 text-slate-300">Hello. I'm Eric, your Patwin AI analyst. Select a market and timeframe, then analyze. I use verified candle data when available and will show WAIT if evidence is insufficient.</div>
    </div>
-   <form id="chatForm" class="p-3 border-t border-[#252b3b] flex gap-2"><input id="chatInput" class="field flex-1" placeholder="Ask Eric about this market…" maxlength="3000" autocomplete="off"><button class="btn" id="send">Send</button></form>
+   <form id="chatForm" class="p-3 border-t border-[#252b3b] flex gap-2"><input id="chatInput" class="field flex-1" placeholder="Ask Eric about this market…" maxlength="3000" autocomplete="off"><button class="btn" id="send" type="button">Send</button></form>
   </aside>
  </section>
  <section class="grid md:grid-cols-2 gap-4">
@@ -104,7 +104,7 @@ async function sendChat(message){const send=$('send');send.disabled=true;$('aiSt
 $('symbol').addEventListener('change',async e=>{symbol=e.target.value;$('marketLabel').textContent=symbol;clearPlan();renderChart();await loadMarket();});
 document.querySelectorAll('[data-tf]').forEach(b=>b.addEventListener('click',async()=>{tf=b.dataset.tf;tfLabel=b.dataset.label;document.querySelectorAll('[data-tf]').forEach(x=>x.classList.toggle('active',x===b));$('tfLabel').textContent=tfLabel;clearPlan();renderChart();await loadMarket();}));
 $('refresh').addEventListener('click',loadMarket);$('analyze').addEventListener('click',()=>analyze());document.querySelectorAll('.quick').forEach(b=>b.addEventListener('click',()=>analyze(b.dataset.prompt)));
-$('chatForm').addEventListener('submit',async e=>{e.preventDefault();const q=$('chatInput').value.trim();if(!q)return;$('chatInput').value='';addMessage('user',q);await sendChat(q);});
+async function submitTerminalChat(){const q=$('chatInput').value.trim();if(!q)return;$('chatInput').value='';addMessage('user',q);await sendChat(q);}\n$('send').addEventListener('click',submitTerminalChat);\n$('chatForm').addEventListener('submit',async e=>{e.preventDefault();e.stopPropagation();await submitTerminalChat();});
 async function init(){await populateMarketSymbols();renderChart();try{const h=await api('/health');$('connection').textContent=h.geminiConfigured&&h.marketDataConfigured?'Connected':'Partially configured';}catch(e){$('connection').textContent='Unavailable';}await loadMarket();}
 init();
 </script>

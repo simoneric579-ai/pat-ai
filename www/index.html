@@ -71,7 +71,7 @@
   </div>
   <form id="chatForm" class="flex gap-2 items-end">
    <textarea id="chatInput" class="field min-h-12 max-h-32 resize-y" rows="2" maxlength="3000" placeholder="Ask Patwin AI…" aria-label="Message Patwin AI"></textarea>
-   <button id="chatSend" class="btn shrink-0" type="submit">Send</button>
+   <button id="chatSend" class="btn shrink-0" type="button" onclick="submitPatwinChat()">Send</button>
   </form>
   <div class="flex flex-wrap items-center justify-between gap-2"><div id="chatVoiceStatus" class="text-[10px] muted">Eric voice ready to test.</div><button id="chatVoiceTest" type="button" class="btn" onclick="testChatEricVoice()">Test Eric voice</button></div><div class="text-[10px] muted">AI responses can be wrong. Verify prices and risk before trading. Chat does not execute trades.</div>
  </div>
@@ -148,7 +148,7 @@ async function speakChatEric(text){
 function testChatEricVoice(){speakChatEric('Hello, I am Eric, your Patwin AI analyst. I will explain the market setup, entry, stop loss, targets and reasons.');}
  function addChatMessage(role,text){const box=$('chatMessages'),el=document.createElement('div');el.className='zone max-w-[95%] whitespace-pre-wrap break-words '+(role==='user'?'ml-auto border-cyan-500/30':'');const label=document.createElement('div');label.className='text-[10px] uppercase tracking-wider muted mb-1';label.textContent=role==='user'?'You':'Patwin AI';const body=document.createElement('div');body.textContent=text;el.append(label,body);box.appendChild(el);box.scrollTop=box.scrollHeight;return el;}
 async function sendChatMessage(message){const send=$('chatSend'),status=$('chatStatus');send.disabled=true;status.textContent='Thinking…';const pending=addChatMessage('assistant','Patwin AI is preparing a response…');try{const response=await fetch(worker+'/chat',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({message,symbol:$('topSymbol').value,timeframe,context:{marketPrice:$('priceKpi').textContent,marketBias:$('bias').textContent,structure:$('structureKpi').textContent}})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||data.message||('Chat service returned HTTP '+response.status));const answer=data.reply??data.response??data.answer??data.text??data.message??data.output?.text??data.candidates?.[0]?.content?.parts?.map(p=>p.text).join('\\n');if(typeof answer!=='string'||!answer.trim())throw new Error('The chat endpoint responded, but no readable answer field was returned.');pending.lastChild.textContent=answer;speakChatEric(answer);status.textContent='Connected';}catch(error){pending.lastChild.textContent='I could not reach the AI chat service: '+error.message+'\\nCheck that the Worker /chat route accepts POST requests and allows this app origin.';status.textContent='Unavailable';}finally{send.disabled=false;}}
-$('chatForm').addEventListener('submit',event=>{event.preventDefault();const input=$('chatInput'),message=input.value.trim();if(!message)return;addChatMessage('user',message);input.value='';sendChatMessage(message);});
+function submitPatwinChat(){const input=$('chatInput'),message=input.value.trim();if(!message)return;addChatMessage('user',message);input.value='';sendChatMessage(message);}\n$('chatForm').addEventListener('submit',event=>{event.preventDefault();event.stopPropagation();submitPatwinChat();});
 const API_BASE = 'https://pat-ai.simoneric579.workers.dev';
 
 async function scanChartWithBackend(file, pair, timeframeValue) {

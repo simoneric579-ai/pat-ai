@@ -2,19 +2,48 @@ import hmac
 import logging
 import os
 import re
+from contextlib import asynccontextmanager
 from decimal import Decimal, InvalidOperation
 from typing import Optional
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+from psycopg_pool import AsyncConnectionPool
 
 from mt5_bridge import place_mt5_market_order
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("patwin-mt5")
 
-app = FastAPI(title="Patwin AI MetaApi MT5 Bridge", version="1.0.0")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    database_url = os.getenv("DATABASE_URL")
+    app.state.db_pool = None
+    if database_url:
+        pool = AsyncConnectionPool(
+            conninfo=database_url,
+            min_size=1,
+            max_size=int(os.getenv("DB_POOL_MAX_SIZE", "5")),
+            open=False,
+        )
+        await pool.open()
+        app.state.db_pool = pool
+        logger.info("PostgreSQL connection pool opened")
+    try:
+        yield
+    finally:
+        if app.state.db_pool is not None:
+            await app.state.db_pool.close()
+            logger.info("PostgreSQL connection pool closed")
+
+
+app = FastAPI(
+    title="Patwin AI MetaApi MT5 Bridge",
+    version="1.1.0",
+    lifespan=lifespan,
+)
 
 allowed_origins = [
     origin.strip()
@@ -44,10 +73,21 @@ class OrderPayload(BaseModel):
 
 
 @app.get("/health")
-async def health():
+async def health_check(request: Request):
+    pool: Optional[AsyncConnectionPool] = request.app.state.db_pool
+    if pool is None:
+        raise HTTPException(status_code=503, detail="DATABASE_URL is not configured.")
+    try:
+        async with pool.connection() as conn:
+            async with conn.cursor() as cur:
+                await cur.execute("SELECT 1")
+                await cur.fetchone()
+    except Exception:
+        logger.exception("Database health check failed")
+        raise HTTPException(status_code=503, detail="Database connection is unavailable.")
     return {
-        "service": "Patwin AI MetaApi MT5 Bridge",
-        "status": "online",
+        "status": "ok",
+        "database": "connected",
         "metaapi_configured": bool(os.getenv("METAAPI_TOKEN") and os.getenv("METAAPI_ACCOUNT_ID")),
         "execution_enabled": os.getenv("MT5_LIVE_TRADING_ENABLED", "false").lower() == "true",
     }
@@ -60,9 +100,9 @@ async def execute_mt5(payload: OrderPayload, authorization: str | None = Header(
     if not expected_secret or not hmac.compare_digest(supplied_secret, expected_secret):
         raise HTTPException(status_code=401, detail="Unauthorized MT5 bridge request.")
 
-    # Safety lock: real orders are disabled until explicitly enabled in the backend environment.
+    # Safety lock: real orders are disabled until the database-backed risk controls are implemented and tested.
     if os.getenv("MT5_LIVE_TRADING_ENABLED", "false").lower() != "true":
-        raise HTTPException(status_code=403, detail="MT5 execution is disabled. Enable it only after demo testing and risk controls are verified.")
+        raise HTTPException(status_code=403, detail="MT5 execution is disabled. Enable only after database-backed risk controls and demo testing are complete.")
 
     symbol = payload.symbol.strip().upper()
     if not re.fullmatch(r"[A-Z0-9._-]{3,24}", symbol):
@@ -105,9 +145,9 @@ async def execute_mt5(payload: OrderPayload, authorization: str | None = Header(
             "message": "MetaApi returned an accepted MT5 order response.",
             "trade_logging": "not_configured",
         }
-    except Exception as exc:
+    except Exception:
         logger.exception("MetaApi order execution failed")
-        raise HTTPException(status_code=502, detail="MT5 execution failed: " + str(exc))
+        raise HTTPException(status_code=502, detail="MT5 execution failed. Check backend logs.")
 
 
 if __name__ == "__main__":

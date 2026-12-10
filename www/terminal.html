@@ -91,6 +91,11 @@ $('voiceToggle')?.addEventListener('click',()=>{autoSpeak=!autoSpeak;$('voiceTog
 $('voiceSelect')?.addEventListener('change',()=>{localStorage.setItem('patwinEricVoice',$('voiceSelect').value);const v=availableVoices.find(x=>x.voiceURI===$('voiceSelect').value);$('voiceStatus').textContent=v?'Selected: '+v.name+' · pitch lowered for a deeper delivery':'Using device default voice';});
 $('testVoice')?.addEventListener('click',()=>{if(!synth){$('voiceStatus').textContent='Speech is not supported in this browser.';return;}autoSpeak=true;$('voiceToggle').textContent='🔊 Auto-speak ON';$('voiceToggle').classList.add('active');speakEric("Hello, I am Eric, your Patwin AI trading analyst. I will explain market structure, supply and demand, liquidity, trade risks and what the market needs to confirm. I will never invent prices or promise profits.");});
 
+async function populateMarketSymbols(){
+ try{const r=await fetch(WORKER+'/market-universe');const d=await r.json();const sel=$('symbol'),current=symbol;sel.replaceChildren();(d.groups||[]).forEach(g=>{const group=document.createElement('optgroup');group.label=g.group;(g.symbols||[]).forEach(s=>{const o=document.createElement('option');o.value=s;o.textContent=s;group.append(o);});sel.append(group);});sel.value=current;
+ }catch(e){$('feedStatus').textContent='Market catalogue unavailable: '+e.message;}
+}
+window.addEventListener('message',e=>{if(e.data?.type==='PATWIN_SELECT_SYMBOL'&&typeof e.data.symbol==='string'){$('symbol').value=e.data.symbol;symbol=e.data.symbol;loadMarket();}});
 function intervalLabel(v){return ({'15min':'M15','1h':'H1','4h':'H4','1day':'D1'})[v]||v;}
 function tvSymbol(s){return ({XAUUSD:'OANDA:XAUUSD',EURUSD:'FX:EURUSD',GBPUSD:'FX:GBPUSD',GBPJPY:'FX:GBPJPY',USDJPY:'FX:USDJPY',NAS100:'CAPITALCOM:US100'})[s]||s;}
 function renderChart(){const c=$('tvChart');c.innerHTML='';const wrap=document.createElement('div');wrap.className='tradingview-widget-container';wrap.style.height='100%';wrap.style.width='100%';const inner=document.createElement('div');inner.className='tradingview-widget-container__widget';inner.style.height='100%';inner.style.width='100%';const script=document.createElement('script');script.src='https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';script.async=true;script.type='text/javascript';script.text=JSON.stringify({autosize:true,symbol:tvSymbol(symbol),interval:tf==='15min'?'15':tf==='1h'?'60':tf==='4h'?'240':'D',timezone:'Etc/UTC',theme:'dark',style:'1',locale:'en',backgroundColor:'#0b0e14',gridColor:'#252b3b',allow_symbol_change:true,calendar:false,support_host:'https://www.tradingview.com',studies:['STD;RSI','STD;EMA'],hide_side_toolbar:false,details:false,hotlist:false});wrap.append(inner,script);c.append(wrap);}
@@ -106,7 +111,7 @@ $('symbol').addEventListener('change',async e=>{symbol=e.target.value;$('marketL
 document.querySelectorAll('[data-tf]').forEach(b=>b.addEventListener('click',async()=>{tf=b.dataset.tf;tfLabel=b.dataset.label;document.querySelectorAll('[data-tf]').forEach(x=>x.classList.toggle('active',x===b));$('tfLabel').textContent=tfLabel;clearPlan();renderChart();await loadMarket();}));
 $('refresh').addEventListener('click',loadMarket);$('analyze').addEventListener('click',()=>analyze());document.querySelectorAll('.quick').forEach(b=>b.addEventListener('click',()=>analyze(b.dataset.prompt)));
 $('chatForm').addEventListener('submit',async e=>{e.preventDefault();const q=$('chatInput').value.trim();if(!q)return;$('chatInput').value='';addMessage('user',q);await sendChat(q);});
-async function init(){renderChart();try{const h=await api('/health');$('connection').textContent=h.geminiConfigured&&h.marketDataConfigured?'Connected':'Partially configured';}catch(e){$('connection').textContent='Unavailable';}await loadMarket();}
+async function init(){await populateMarketSymbols();renderChart();try{const h=await api('/health');$('connection').textContent=h.geminiConfigured&&h.marketDataConfigured?'Connected':'Partially configured';}catch(e){$('connection').textContent='Unavailable';}await loadMarket();}
 init();
 </script>
 </body></html>

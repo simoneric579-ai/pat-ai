@@ -31,6 +31,7 @@ public class PatwinTTSPlugin extends Plugin implements TextToSpeech.OnInitListen
                 @Override public void onStart(String id) {}
                 @Override public void onDone(String id) { finish(id, true, null); }
                 @Override public void onError(String id) { finish(id, false, "Android speech engine failed while speaking."); }
+                @Override public void onStop(String id, boolean interrupted) { finish(id, false, "Speech stopped."); }
             });
         }
     }

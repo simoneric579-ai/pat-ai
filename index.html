@@ -56,6 +56,18 @@
   <div class="space-y-2"><div class="text-xs font-semibold">Key levels</div><div id="levels" class="grid grid-cols-2 gap-2 text-xs"><div class="zone">Entry: —</div><div class="zone">Invalidation: —</div><div class="zone">Target 1: —</div><div class="zone">Target 2: —</div></div></div>
   <button class="btn w-full" onclick="runAnalysis()">Run SMC analysis</button>
   <div class="text-[10px] muted">The score is a rule-based confluence measure, not a win probability or financial advice.</div>
+  <div class="border-t border-white/10 pt-3 space-y-2">
+   <div class="font-semibold text-sm">Gemini chart screenshot analysis</div>
+   <p class="text-xs muted">Upload a TradingView or MT5 chart screenshot for a structured SMC trade plan.</p>
+   <input id="chartImageFile" type="file" accept="image/png,image/jpeg,image/webp" class="field text-xs">
+   <div class="grid grid-cols-2 gap-2">
+    <select id="chartImagePair" class="field text-xs"><option>XAUUSD</option><option>EURUSD</option><option>GBPUSD</option><option>USDJPY</option><option>GBPJPY</option><option>NAS100</option></select>
+    <select id="chartImageTf" class="field text-xs"><option>M5</option><option>M15</option><option selected>H1</option><option>H4</option><option>D1</option></select>
+   </div>
+   <button id="analyzeScreenshotBtn" class="btn w-full" type="button" onclick="analyzeUploadedChart()">Analyze screenshot with Gemini</button>
+   <div id="screenshotStatus" class="text-xs muted" aria-live="polite">Ready · Maximum image size 8 MB.</div>
+   <div id="screenshotResult" class="hidden zone space-y-2 text-xs"></div>
+  </div>
  </div>
  </div>
  <div class="grid grid-cols-1 lg:grid-cols-2 gap-4"><div class="glass rounded-2xl p-4"><div class="font-semibold mb-3">Detected supply & demand zones</div><div id="zoneList" class="space-y-2 text-sm muted">No zones yet.</div></div><div class="glass rounded-2xl p-4"><div class="font-semibold mb-3">Currency strength snapshot</div><div id="strength" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div><p class="text-[10px] muted mt-3">Strength is estimated from available major-pair candle movement, not institutional order flow.</p></div></div>
@@ -114,6 +126,76 @@ function runAnalysisCore(){// analysis is recalculated by the market data pipeli
 function addChatMessage(role,text){const box=$('chatMessages'),el=document.createElement('div');el.className='zone max-w-[95%] whitespace-pre-wrap break-words '+(role==='user'?'ml-auto border-cyan-500/30':'');const label=document.createElement('div');label.className='text-[10px] uppercase tracking-wider muted mb-1';label.textContent=role==='user'?'You':'Patwin AI';const body=document.createElement('div');body.textContent=text;el.append(label,body);box.appendChild(el);box.scrollTop=box.scrollHeight;return el;}
 async function sendChatMessage(message){const send=$('chatSend'),status=$('chatStatus');send.disabled=true;status.textContent='Thinking…';const pending=addChatMessage('assistant','Patwin AI is preparing a response…');try{const response=await fetch(worker+'/chat',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({message,symbol:$('topSymbol').value,timeframe,context:{marketPrice:$('priceKpi').textContent,marketBias:$('bias').textContent,structure:$('structureKpi').textContent}})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||data.message||('Chat service returned HTTP '+response.status));const answer=data.reply??data.response??data.answer??data.text??data.message??data.output?.text??data.candidates?.[0]?.content?.parts?.map(p=>p.text).join('\\n');if(typeof answer!=='string'||!answer.trim())throw new Error('The chat endpoint responded, but no readable answer field was returned.');pending.lastChild.textContent=answer;status.textContent='Connected';}catch(error){pending.lastChild.textContent='I could not reach the AI chat service: '+error.message+'\\nCheck that the Worker /chat route accepts POST requests and allows this app origin.';status.textContent='Unavailable';}finally{send.disabled=false;}}
 $('chatForm').addEventListener('submit',event=>{event.preventDefault();const input=$('chatInput'),message=input.value.trim();if(!message)return;addChatMessage('user',message);input.value='';sendChatMessage(message);});
+const API_BASE = window.location.origin;
+
+async function scanChartWithBackend(file, pair, timeframeValue) {
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("pair", pair);
+  formData.append("timeframe", timeframeValue);
+  const res = await fetch(`${API_BASE}/api/analyze-chart`, { method: "POST", body: formData });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Chart scan failed (${res.status})`);
+  return data;
+}
+
+async function executeTradeOnMT5(payload) {
+  const res = await fetch(`${API_BASE}/api/execute-mt5`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || data.detail || "MT5 execution rejected");
+  return data;
+}
+
+function renderScreenshotResult(result) {
+  const panel = $('screenshotResult');
+  panel.classList.remove('hidden');
+  const fields = [
+    ['Bias', result.bias], ['Confidence score', (result.confidence ?? 0) + '/100'],
+    ['Entry zone', result.entry_zone], ['Stop loss', result.stop_loss],
+    ['Target 1', result.tp1], ['Target 2', result.tp2],
+    ['Risk/reward', result.risk_reward], ['Invalidation', result.invalidation],
+    ['Key zones', Array.isArray(result.key_zones) ? result.key_zones.join(' · ') : '—'],
+    ['Summary', result.summary]
+  ];
+  panel.replaceChildren();
+  for (const [label, value] of fields) {
+    const row = document.createElement('div');
+    const heading = document.createElement('b');
+    heading.textContent = label + ': ';
+    const body = document.createElement('span');
+    body.textContent = value == null ? '—' : String(value);
+    row.append(heading, body);
+    panel.appendChild(row);
+  }
+  const warning = document.createElement('div');
+  warning.className = 'text-amber-300 border-t border-white/10 pt-2';
+  warning.textContent = 'AI screenshot interpretation only. Verify prices against the live chart before considering a trade.';
+  panel.appendChild(warning);
+}
+
+async function analyzeUploadedChart() {
+  const file = $('chartImageFile').files?.[0];
+  if (!file) { $('screenshotStatus').textContent = 'Choose a chart screenshot first.'; return; }
+  if (file.size > 8 * 1024 * 1024) { $('screenshotStatus').textContent = 'Image is larger than 8 MB.'; return; }
+  const button = $('analyzeScreenshotBtn');
+  button.disabled = true;
+  $('screenshotStatus').textContent = 'Sending chart securely to Gemini…';
+  $('screenshotResult').classList.add('hidden');
+  try {
+    const result = await scanChartWithBackend(file, $('chartImagePair').value, $('chartImageTf').value);
+    renderScreenshotResult(result);
+    $('screenshotStatus').textContent = 'Analysis complete · ' + new Date().toLocaleTimeString();
+  } catch (error) {
+    $('screenshotStatus').textContent = 'Analysis failed: ' + error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function init(){$('workerInput').value=worker;$('bridgeUrl').textContent=worker;$('workerHost').textContent=worker;await testWorker();await loadMarket();calculateRisk();buildStrategy();setInterval(loadMarket,60000);}
 window.addEventListener('resize',drawChart);if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));init();lucide.createIcons();
 </script>

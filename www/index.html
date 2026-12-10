@@ -74,7 +74,7 @@
    <textarea id="chatInput" class="field min-h-12 max-h-32 resize-y" rows="2" maxlength="3000" placeholder="Ask Patwin AI…" aria-label="Message Patwin AI"></textarea>
    <button id="chatSend" class="btn shrink-0" type="button" onclick="submitPatwinChat()">Send</button>
   </form>
-  <div class="flex flex-wrap items-center justify-between gap-2"><div id="chatVoiceStatus" class="text-[10px] muted">Eric voice ready to test.</div><div class="flex flex-wrap gap-2"><button id="explainMarketBtn" type="button" class="btn" onclick="askEricToExplainMarket()">Explain market aloud</button><button id="replayEricBtn" type="button" class="btn" onclick="replayEricVoice()">Replay voice</button><button id="chatVoiceTest" type="button" class="btn" onclick="testChatEricVoice()">Test voice</button></div></div><div class="text-[10px] muted">AI responses can be wrong. Verify prices and risk before trading. Chat does not execute trades.</div>
+  <div class="flex flex-wrap items-center justify-between gap-2"><div id="chatVoiceStatus" class="text-[10px] muted">Gemini female voice · Kore · Ready to test.</div><div class="flex flex-wrap gap-2"><button id="explainMarketBtn" type="button" class="btn" onclick="askEricToExplainMarket()">Explain market aloud</button><button id="replayEricBtn" type="button" class="btn" onclick="replayEricVoice()">Replay voice</button><button id="chatVoiceTest" type="button" class="btn" onclick="testChatEricVoice()">Test voice</button></div></div><div class="text-[10px] muted">AI responses can be wrong. Verify prices and risk before trading. Chat does not execute trades.</div>
  </div>
 </section>
 <footer class="text-[10px] muted text-center py-4">PATWIN AI · Independent analysis software · Trading involves substantial risk.</footer>
@@ -175,18 +175,25 @@ let chatSpeaking=false;
 let lastEricSpokenText='';
 function getNativeEricVoice(){try{return window.Capacitor?.Plugins?.PatwinTTS||window.Capacitor?.Plugins?.PatwinTTSPlugin||window.parent?.Capacitor?.Plugins?.PatwinTTS||window.parent?.Capacitor?.Plugins?.PatwinTTSPlugin||null;}catch(e){return null;}}
 function setChatVoiceStatus(message){const el=$('chatVoiceStatus');if(el)el.textContent=message;}
+let geminiChatAudio=null;
 async function speakChatEric(text){
  const clean=String(text||'').replace(/[*#_>|]/g,' ').replace(/\s+/g,' ').trim();
  if(!clean)return false;
- const voice=getNativeEricVoice();
- if(!voice||typeof voice.speak!=='function'){setChatVoiceStatus('Eric voice bridge unavailable. Open the installed Android app and try again.');return false;}
  lastEricSpokenText=clean;
  try{
-  chatSpeaking=true;setChatVoiceStatus('Eric is explaining the market…');
-  const chunks=clean.match(/.{1,2800}/g)||[clean];
-  for(const chunk of chunks){const part=chunk.trim();if(part)await voice.speak({text:part,lang:'en-GB',rate:0.92,pitch:0.9});}
-  chatSpeaking=false;setChatVoiceStatus('Eric finished speaking. Tap Replay to hear it again.');return true;
- }catch(e){chatSpeaking=false;setChatVoiceStatus('Eric voice error: '+(e?.message||'Enable Speech Services and install an English voice in Android settings.'));return false;}
+  if(geminiChatAudio){geminiChatAudio.pause();geminiChatAudio=null;}
+  chatSpeaking=true;setChatVoiceStatus('Generating Gemini female voice…');
+  const response=await fetch(worker+'/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:clean})});
+  if(!response.ok){const err=await response.json().catch(()=>({}));throw Error(err.error||'Gemini voice request failed.');}
+  const url=URL.createObjectURL(await response.blob());geminiChatAudio=new Audio(url);
+  setChatVoiceStatus('Eric is speaking with Gemini voice Kore…');
+  await new Promise((resolve,reject)=>{geminiChatAudio.onended=resolve;geminiChatAudio.onerror=()=>reject(Error('Audio playback failed.'));geminiChatAudio.play().catch(reject);});
+  URL.revokeObjectURL(url);geminiChatAudio=null;chatSpeaking=false;setChatVoiceStatus('Eric finished speaking. Tap Replay to hear it again.');return true;
+ }catch(e){
+  chatSpeaking=false;setChatVoiceStatus('Gemini voice unavailable: '+(e?.message||'Check TTS access.')+' Trying Android voice…');
+  const voice=getNativeEricVoice();if(voice?.speak){try{await voice.speak({text:clean,lang:'en-GB',rate:.92,pitch:.9});setChatVoiceStatus('Finished with Android fallback voice.');return true;}catch{}}
+  return false;
+ }
 }
 function replayEricVoice(){if(lastEricSpokenText)speakChatEric(lastEricSpokenText);else testChatEricVoice();}
 function testChatEricVoice(){speakChatEric('Hello, I am Eric, your Patwin AI analyst. I will explain the market direction, the evidence behind my analysis, important price levels, possible risks, and what would change my view.');}

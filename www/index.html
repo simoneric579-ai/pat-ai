@@ -86,6 +86,7 @@
 const DEFAULT_WORKER='https://pat-ai.simoneric579.workers.dev';
 let worker=localStorage.getItem('patwin_worker')||DEFAULT_WORKER;if(worker.includes('patwinai.simoneric579.workers.dev')||worker.includes('patwin-ai.simoneric579.workers.dev')){worker=DEFAULT_WORKER;localStorage.setItem('patwin_worker',worker);}let symbol='XAUUSD', timeframe='1h', candles=[], analysis=null, overlays={ob:true,fvg:true,liq:true};
 const $=id=>document.getElementById(id);
+window.addEventListener('message',e=>{if(e.data?.type==='PATWIN_OPEN_MENU')toggleMenu(true);});
 function toggleMenu(forceOpen){
  const sidebar=$('sidebar'),scrim=$('scrim');
  if(!sidebar||!scrim)return;

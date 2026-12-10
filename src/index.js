@@ -134,41 +134,59 @@ async function analyzeChart(request, env) {
   }
 }
 
-async function validateMt5Request(request) {
+async function executeMt5Order(request, env) {
   let order;
   try { order = await request.json(); }
   catch { return json({ error: "A JSON order payload is required." }, 400); }
 
   const symbol = String(order.symbol || "").trim().toUpperCase();
   const side = String(order.side || "").trim().toUpperCase();
-  const lots = Number(order.lots);
+  const lots = Number(order.lots ?? order.lot_size);
   const maxDD = Number(order.max_daily_dd_pct ?? 5);
   const currentDD = Number(order.current_daily_dd_pct ?? 0);
 
-  if (!symbol || !["BUY", "SELL"].includes(side) || !Number.isFinite(lots) || lots <= 0 || lots > 50) {
-    return json({ error: "Invalid order. Provide symbol, BUY/SELL side and lots between 0 and 50." }, 400);
+  if (!/^[A-Z0-9._-]{3,24}$/.test(symbol) || !["BUY", "SELL"].includes(side) ||
+      !Number.isFinite(lots) || lots <= 0 || lots > 50) {
+    return json({ error: "Invalid order. Provide a valid symbol, BUY/SELL side and lots between 0 and 50." }, 400);
   }
   if (!Number.isFinite(maxDD) || !Number.isFinite(currentDD) || maxDD <= 0 || currentDD < 0) {
     return json({ error: "Invalid drawdown guardrail values." }, 400);
   }
   if (currentDD >= maxDD) {
-    return json({ error: "PropPass guardrail blocked trade: daily drawdown limit reached." }, 403);
+    return json({ error: "Daily drawdown guardrail blocked the trade." }, 403);
   }
 
-  // The supplied Python snippet did not contain an actual MetaApi/MT5 order call.
-  // Never report a live order as placed until an authenticated bridge is implemented.
-  return json({
-    status: "validated_not_executed",
-    bridge_configured: Boolean(request.headers.get("X-Patwin-MT5-Bridge")),
-    order: {
-      symbol, side, lots,
-      stop_loss: order.stop_loss ?? null,
-      take_profit: order.take_profit ?? null,
-      max_daily_dd_pct: maxDD,
-      current_daily_dd_pct: currentDD
-    },
-    message: "Risk checks passed. No MT5 order was placed: a live authenticated MT5 bridge is not configured."
-  }, 501);
+  if (!env.MT5_BRIDGE_URL || !env.MT5_BRIDGE_SECRET) {
+    return json({
+      status: "validated_not_executed",
+      bridge_configured: false,
+      order: { symbol, side, lots },
+      message: "Risk input checks passed. No MT5 order was placed because the authenticated MetaApi bridge is not configured."
+    }, 503);
+  }
+
+  // The bridge secret is sent server-to-server only. Never expose it to the app.
+  try {
+    const bridgeUrl = env.MT5_BRIDGE_URL.replace(/\\/$/, "") + "/api/mt5/execute";
+    const upstream = await fetch(bridgeUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + env.MT5_BRIDGE_SECRET
+      },
+      body: JSON.stringify({
+        symbol, side, lot_size: lots,
+        stop_loss: order.stop_loss ?? null,
+        take_profit: order.take_profit ?? null,
+        entry_price: order.entry_price ?? null,
+        comment: "PatwinAI"
+      })
+    });
+    const result = await upstream.json().catch(() => ({}));
+    return json(result, upstream.status);
+  } catch (error) {
+    return json({ error: "Could not reach the MT5 bridge.", detail: error.message }, 502);
+  }
 }
 
 export default {
@@ -184,7 +202,7 @@ export default {
         status: "online",
         chartScreenshotAnalysis: Boolean(env.GEMINI_API_KEY),
         geminiModel: env.GEMINI_MODEL || "gemini-2.5-flash",
-        mt5Execution: "not_configured"
+        mt5Execution: env.MT5_BRIDGE_URL && env.MT5_BRIDGE_SECRET ? "bridge_configured" : "not_configured"
       });
     }
 
@@ -193,7 +211,7 @@ export default {
     }
 
     if (url.pathname === "/api/execute-mt5" && request.method === "POST") {
-      return validateMt5Request(request);
+      return executeMt5Order(request, env);
     }
 
     return env.ASSETS.fetch(request);

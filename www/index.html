@@ -148,7 +148,7 @@ async function speakChatEric(text){
  lastEricSpokenText=clean;
  try{
   chatSpeaking=true;setChatVoiceStatus('Eric is explaining the market…');
-  const chunks=clean.match(/[\\s\\S]{1,3000}(?:\\s|$)/g)||[clean];
+  const chunks=clean.match(/.{1,2800}/g)||[clean];
   for(const chunk of chunks){const part=chunk.trim();if(part)await voice.speak({text:part,lang:'en-GB',rate:0.92,pitch:0.9});}
   chatSpeaking=false;setChatVoiceStatus('Eric finished speaking. Tap Replay to hear it again.');return true;
  }catch(e){chatSpeaking=false;setChatVoiceStatus('Eric voice error: '+(e?.message||'Enable Speech Services and install an English voice in Android settings.'));return false;}

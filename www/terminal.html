@@ -103,24 +103,35 @@ body{background:radial-gradient(ellipse at 12% -8%,rgba(34,211,238,.12),transpar
 </main>
 <script>
 const WORKER='https://pat-ai.simoneric579.workers.dev';
-$('terminalMenuButton')?.addEventListener('click',()=>{try{window.parent.postMessage({type:'PATWIN_OPEN_MENU'},'*');}catch(e){}});
 const $=id=>document.getElementById(id);
+$('terminalMenuButton')?.addEventListener('click',()=>{try{window.parent.postMessage({type:'PATWIN_OPEN_MENU'},'*');}catch(e){}});
 let symbol='XAUUSD',tf='1h',tfLabel='H1',candles=[],lastPrice=null,lastPlan=null,history=[];
 let autoSpeak=true,executionReady=false;
 function getNativeEricVoice(){try{return window.Capacitor?.Plugins?.PatwinTTS||window.Capacitor?.Plugins?.PatwinTTSPlugin||window.parent?.Capacitor?.Plugins?.PatwinTTS||window.parent?.Capacitor?.Plugins?.PatwinTTSPlugin||null;}catch{return null;}}
 function setEricVoiceStatus(message){const el=$('voiceStatus');if(el)el.textContent=message;}
+let geminiAudio=null;
 async function speakEric(text){
  if(!autoSpeak)return false;
- const clean=String(text||'').replace(/\\x60\\x60\\x60[\\s\\S]*?\\x60\\x60\\x60/g,' code omitted ').replace(/[*#_>|]/g,' ').replace(/\\s+/g,' ').trim();
+ const clean=String(text||'').replace(/[*#_>|]/g,' ').replace(/\s+/g,' ').trim();
  if(!clean)return false;
- const voice=getNativeEricVoice();
- if(!voice||typeof voice.speak!=='function'){setEricVoiceStatus('Android TTS bridge unavailable. Reinstall the latest Patwin AI APK.');return false;}
- try{setEricVoiceStatus('Eric is speaking with your Android system voice…');const chunks=clean.match(/[^.!?\\n]{1,420}(?:[.!?]+|\\n|$)/g)||[clean];for(const chunk of chunks){const part=chunk.trim();if(part)await voice.speak({text:part,lang:'en-GB',rate:.92,pitch:.95});}setEricVoiceStatus('Eric finished speaking.');return true;}
- catch(e){setEricVoiceStatus('Android TTS error: '+(e?.message||'Enable Speech Services and install an English voice in Android settings.'));return false;}
+ try{
+  if(geminiAudio){geminiAudio.pause();geminiAudio=null;}
+  setEricVoiceStatus('Generating Eric’s Gemini female voice…');
+  const response=await fetch(WORKER+'/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:clean})});
+  if(!response.ok){const err=await response.json().catch(()=>({}));throw Error(err.error||'Gemini voice request failed.');}
+  const url=URL.createObjectURL(await response.blob());geminiAudio=new Audio(url);
+  setEricVoiceStatus('Eric is speaking with Gemini voice Kore…');
+  await new Promise((resolve,reject)=>{geminiAudio.onended=resolve;geminiAudio.onerror=()=>reject(Error('Audio playback failed on this device.'));geminiAudio.play().catch(reject);});
+  URL.revokeObjectURL(url);geminiAudio=null;setEricVoiceStatus('Eric finished speaking.');return true;
+ }catch(e){
+  setEricVoiceStatus('Gemini voice unavailable: '+(e?.message||'Check Gemini TTS access.')+' Trying Android voice…');
+  const native=getNativeEricVoice();if(native?.speak){try{await native.speak({text:clean,lang:'en-GB',rate:.92,pitch:.95});setEricVoiceStatus('Finished with Android fallback voice.');return true;}catch{}}
+  return false;
+ }
 }
-$('voiceToggle')?.addEventListener('click',()=>{autoSpeak=!autoSpeak;$('voiceToggle').textContent=autoSpeak?'🔊 Auto-speak ON':'🔇 Auto-speak OFF';$('voiceToggle').classList.toggle('active',autoSpeak);if(!autoSpeak)getNativeEricVoice()?.stop?.().catch(()=>{});});
-$('voiceSelect')?.replaceChildren(Object.assign(document.createElement('option'),{value:'android-default',textContent:'Android system English voice'}));
-$('voiceStatus').textContent=getNativeEricVoice()?'Android system Text-to-Speech ready':'Install the latest Android APK to enable Android voice.';
+$('voiceToggle')?.addEventListener('click',()=>{autoSpeak=!autoSpeak;$('voiceToggle').textContent=autoSpeak?'🔊 Auto-speak ON':'🔇 Auto-speak OFF';$('voiceToggle').classList.toggle('active',autoSpeak);if(!autoSpeak){if(geminiAudio){geminiAudio.pause();geminiAudio=null;}getNativeEricVoice()?.stop?.().catch(()=>{});}});
+$('voiceSelect')?.replaceChildren(Object.assign(document.createElement('option'),{value:'android-default',textContent:'Gemini female voice · Kore'}));
+$('voiceStatus').textContent='Gemini female voice · Kore · Ready to test';
 $('testVoice')?.addEventListener('click',()=>{autoSpeak=true;$('voiceToggle').textContent='🔊 Auto-speak ON';$('voiceToggle').classList.add('active');speakEric("Hello, I am Eric, your Patwin AI trading analyst. I will explain market structure, supply and demand, liquidity, trade risks and what the market needs to confirm.");});
 
 async function populateMarketSymbols(){

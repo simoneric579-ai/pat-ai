@@ -196,7 +196,7 @@ async function executeTradeOnMT5(payload) {
   if (!approved) throw new Error("Trade cancelled by user.");
   const res = await fetch(`${API_BASE}/api/mt5/execute`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + executionKey },
+    headers: { "Content-Type": "application/json", "X-Execution-Secret": executionKey },
     body: JSON.stringify({ ...payload, lot_size: Number(payload.lot_size ?? payload.lots), confirmed: true })
   });
   const data = await res.json().catch(() => ({}));

@@ -1,12 +1,13 @@
 package com.patwin.ai;
 
+import android.os.Handler;
+import android.os.Looper;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import java.util.Locale;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -15,7 +16,8 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 @CapacitorPlugin(name = "PatwinTTS")
 public class PatwinTTSPlugin extends Plugin implements TextToSpeech.OnInitListener {
     private TextToSpeech engine;
-    private boolean ready = false;
+    private volatile boolean ready = false;
+    private final Handler handler = new Handler(Looper.getMainLooper());
     private final Map<String, PluginCall> pending = new HashMap<>();
 
     @Override public void load() {
@@ -24,11 +26,11 @@ public class PatwinTTSPlugin extends Plugin implements TextToSpeech.OnInitListen
 
     @Override public void onInit(int status) {
         ready = status == TextToSpeech.SUCCESS;
-        if (ready) {
+        if (ready && engine != null) {
             engine.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                 @Override public void onStart(String id) {}
                 @Override public void onDone(String id) { finish(id, true, null); }
-                @Override public void onError(String id) { finish(id, false, "Android speech engine failed."); }
+                @Override public void onError(String id) { finish(id, false, "Android speech engine failed while speaking."); }
             });
         }
     }
@@ -43,27 +45,40 @@ public class PatwinTTSPlugin extends Plugin implements TextToSpeech.OnInitListen
 
     @PluginMethod public void speak(PluginCall call) {
         String text = call.getString("text", "");
-        if (text.trim().isEmpty()) { call.reject("No text to speak."); return; }
-        if (!ready || engine == null) { call.reject("Android Text-to-Speech is not ready. Check that a speech engine is installed."); return; }
+        if (text.trim().isEmpty()) {
+            call.reject("No text to speak.");
+            return;
+        }
         String lang = call.getString("lang", "en-GB");
         double rate = call.getDouble("rate", 0.90);
         double pitch = call.getDouble("pitch", 0.78);
-        double volume = call.getDouble("volume", 1.0);
+        handler.post(() -> speakWhenReady(call, text, lang, rate, pitch, 0));
+    }
+
+    private void speakWhenReady(PluginCall call, String text, String lang, double rate, double pitch, int attempt) {
+        if (!ready || engine == null) {
+            if (attempt < 50) {
+                handler.postDelayed(() -> speakWhenReady(call, text, lang, rate, pitch, attempt + 1), 100);
+            } else {
+                call.reject("Android Text-to-Speech did not become ready. Check that Speech Services by Google is enabled and has an English voice installed.");
+            }
+            return;
+        }
         try {
             Locale locale = Locale.forLanguageTag(lang);
             int languageResult = engine.setLanguage(locale);
             if (languageResult == TextToSpeech.LANG_MISSING_DATA || languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-                call.reject("The Android speech engine does not have the selected language installed.");
+                call.reject("English voice data is missing. Install an English voice in Android Text-to-Speech settings.");
                 return;
             }
             engine.setSpeechRate((float)Math.max(0.5, Math.min(1.5, rate)));
             engine.setPitch((float)Math.max(0.5, Math.min(1.5, pitch)));
             String id = UUID.randomUUID().toString();
-            pending.put(id, call);
+            synchronized (this) { pending.put(id, call); }
             int result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, id);
             if (result == TextToSpeech.ERROR) {
-                pending.remove(id);
-                call.reject("Android Text-to-Speech could not start.");
+                synchronized (this) { pending.remove(id); }
+                call.reject("Android Text-to-Speech could not start. Check the installed speech engine.");
             }
         } catch (Exception ex) {
             call.reject("Android voice error: " + ex.getMessage());
@@ -72,14 +87,16 @@ public class PatwinTTSPlugin extends Plugin implements TextToSpeech.OnInitListen
 
     @PluginMethod public void stop(PluginCall call) {
         if (engine != null) engine.stop();
-        for (PluginCall pendingCall : pending.values()) pendingCall.reject("Speech stopped.");
-        pending.clear();
+        synchronized (this) {
+            for (PluginCall pendingCall : pending.values()) pendingCall.reject("Speech stopped.");
+            pending.clear();
+        }
         call.resolve();
     }
 
     @Override protected void handleOnDestroy() {
-        if (engine != null) { engine.stop(); engine.shutdown(); engine = null; }
         ready = false;
+        if (engine != null) { engine.stop(); engine.shutdown(); engine = null; }
         super.handleOnDestroy();
     }
 }

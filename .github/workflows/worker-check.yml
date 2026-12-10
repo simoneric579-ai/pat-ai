@@ -2,8 +2,10 @@ name: Validate Patwin AI Cloudflare Worker
 
 on:
   workflow_dispatch:
-  push:
+  pull_request:
     branches: [main]
+  push:
+    branches: [main, feature/eric-ai-council]
     paths:
       - 'worker/**'
       - 'www/**'

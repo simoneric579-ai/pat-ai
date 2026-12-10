@@ -67,7 +67,31 @@
 <section id="tab-bridge" class="tab space-y-4"><div><h1 class="text-2xl font-bold">MT5 Executioner</h1><p class="muted text-sm mt-1">Live status from your Cloudflare Worker. No test orders are sent.</p></div><div class="glass rounded-2xl p-4 space-y-3"><div class="flex justify-between gap-2"><span class="font-semibold">Cloudflare market-data bridge</span><span id="bridgeMarketStatus" class="text-emerald-300 text-xs">Checking…</span></div><div class="text-xs muted break-all" id="bridgeUrl"></div><div class="border-t border-white/10 pt-3 flex justify-between gap-2"><span class="font-semibold">MT5 execution readiness</span><span id="bridgeMt5Status" class="text-amber-300 text-xs">Checking…</span></div><div id="bridgeDetails" class="text-sm muted">Checking Worker health and server-side execution configuration…</div><button id="refreshBridgeBtn" class="btn w-full" type="button" onclick="refreshBridgeStatus()">Refresh connection status</button><div class="text-xs muted">A ready status confirms server configuration only; it does not place a trade or guarantee broker acceptance. Never enter your MT5 password or investor credentials into this page.</div></div></section>
 <section id="tab-ea" class="tab space-y-4"><div><h1 class="text-2xl font-bold">Robot (EA) Builder</h1><p class="muted text-sm mt-1">Configure an MT5 Expert Advisor specification from your strategy rules.</p></div><div class="glass rounded-2xl p-4 grid md:grid-cols-2 gap-4"><div class="space-y-3"><label class="block text-xs muted">EA name<input id="eaName" class="field mt-1" value="Patwin SMC EA"></label><label class="block text-xs muted">Trading symbol<input id="eaSymbol" class="field mt-1" value="XAUUSD"></label><label class="block text-xs muted">Risk per trade (%)<input id="eaRisk" class="field mt-1" type="number" min="0.1" max="1" step="0.1" value="0.5"></label><label class="block text-xs muted">Trading mode<select id="eaMode" class="field mt-1"><option>Signals only</option><option>Demo execution</option><option>Live execution (requires separate arming)</option></select></label><button class="btn" type="button" onclick="buildEASpec()">Generate EA specification</button></div><div class="zone"><div class="font-semibold mb-2">EA specification</div><pre id="eaOutput" class="text-xs whitespace-pre-wrap muted">Set your EA parameters and generate its specification.</pre></div></div><p class="text-xs muted">This creates a configuration specification only. It does not compile an .ex5 file or enable live trading.</p></section>
 <section id="tab-broker" class="tab space-y-4"><div><h1 class="text-2xl font-bold">Broker Connection</h1><p class="muted text-sm mt-1">Review the configured MT5 broker bridge and connection requirements.</p></div><div class="glass rounded-2xl p-4 space-y-3"><div class="font-semibold">Connect through your secure Cloud MT5 bridge</div><p class="text-sm muted">Broker login and trading credentials must be configured securely on the server/provider side. Never paste your MT5 password or API secrets into this screen or chat.</p><div class="zone text-sm"><div class="font-semibold">Connection checklist</div><ul class="list-disc pl-5 mt-2 space-y-1"><li>MT5 account connected to execution provider</li><li>Broker server and account ID verified</li><li>Worker secrets configured in Cloudflare</li><li>Demo connection tested before live use</li></ul></div><button class="btn" type="button" onclick="switchTab('bridge')">Open MT5 execution status</button></div></section>
-<section id="tab-journal" class="tab space-y-4"><div><h1 class="text-2xl font-bold">Trading Journal</h1><p class="muted text-sm mt-1">Record setups, decisions and trade reviews on this device.</p></div><div class="glass rounded-2xl p-4 space-y-3"><div class="grid sm:grid-cols-2 gap-3"><label class="block text-xs muted">Symbol<input id="journalSymbol" class="field mt-1" value="XAUUSD"></label><label class="block text-xs muted">Outcome<select id="journalOutcome" class="field mt-1"><option>Planned</option><option>Win</option><option>Loss</option><option>Break-even</option><option>No trade</option></select></label></div><label class="block text-xs muted">Setup notes<textarea id="journalNotes" class="field mt-1" rows="3" placeholder="Entry reason, structure, stop, target and lesson…"></textarea></label><button class="btn" type="button" onclick="saveJournalEntry()">Save journal entry</button><div id="journalEntries" class="space-y-2 text-sm muted">No journal entries saved on this device yet.</div></div></section>
+<section id="tab-journal" class="tab space-y-4">
+ <div><h1 class="text-2xl font-bold">Trade Journal & Performance</h1><p class="muted text-sm mt-1">Your trade history, outcomes and lessons — saved privately on this device.</p></div>
+ <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+  <div class="glass rounded-xl p-3"><div class="muted text-xs">Total trades</div><div id="journalTotal" class="text-xl font-bold mt-1">0</div></div>
+  <div class="glass rounded-xl p-3"><div class="muted text-xs">Win rate</div><div id="journalWinRate" class="text-xl font-bold mt-1">—</div></div>
+  <div class="glass rounded-xl p-3"><div class="muted text-xs">Net realised R</div><div id="journalNetR" class="text-xl font-bold mt-1">0.00R</div></div>
+  <div class="glass rounded-xl p-3"><div class="muted text-xs">Average R</div><div id="journalAvgR" class="text-xl font-bold mt-1">—</div></div>
+ </div>
+ <div class="glass rounded-2xl p-4 space-y-3">
+  <div class="font-semibold">Log a trade</div>
+  <div class="grid sm:grid-cols-2 md:grid-cols-3 gap-3">
+   <label class="block text-xs muted">Symbol<input id="journalSymbol" class="field mt-1" value="XAUUSD" maxlength="20"></label>
+   <label class="block text-xs muted">Direction<select id="journalSide" class="field mt-1"><option>BUY</option><option>SELL</option><option>NO TRADE</option></select></label>
+   <label class="block text-xs muted">Status<select id="journalOutcome" class="field mt-1"><option>Planned</option><option>Win</option><option>Loss</option><option>Break-even</option><option>No trade</option></select></label>
+   <label class="block text-xs muted">Entry price<input id="journalEntry" class="field mt-1" type="number" step="any" placeholder="Optional"></label>
+   <label class="block text-xs muted">Stop loss<input id="journalStop" class="field mt-1" type="number" step="any" placeholder="Optional"></label>
+   <label class="block text-xs muted">Take profit<input id="journalTarget" class="field mt-1" type="number" step="any" placeholder="Optional"></label>
+   <label class="block text-xs muted">Realised result (R)<input id="journalR" class="field mt-1" type="number" step="0.1" min="-20" max="50" placeholder="e.g. 1.5 or -1"></label>
+  </div>
+  <label class="block text-xs muted">Setup, execution & lesson<textarea id="journalNotes" class="field mt-1" rows="3" placeholder="H4/H1 bias, supply/demand zone, liquidity, entry trigger, emotion and lesson…"></textarea></label>
+  <div class="flex flex-wrap gap-2"><button class="btn" type="button" onclick="saveJournalEntry()">Save trade</button><button class="btn" type="button" onclick="exportPatwinJournal()">Export journal CSV</button></div>
+  <p class="text-[10px] muted">Journal records are stored in this browser on this device. They are not synced to MT5 or independently verified broker statements.</p>
+ </div>
+ <div class="glass rounded-2xl p-4 space-y-3"><div class="flex flex-wrap items-center justify-between gap-2"><div class="font-semibold">Trade history</div><input id="journalSearch" class="field !w-auto min-w-36" placeholder="Filter symbol…" oninput="renderPatwinJournal()"></div><div id="journalEntries" class="space-y-2 text-sm muted">No trades logged yet.</div></div>
+</section>
 <section id="tab-settings" class="tab space-y-4"><div><h1 class="text-2xl font-bold">Settings</h1><p class="muted text-sm mt-1">Configure your Cloudflare Worker connection.</p></div><div class="glass rounded-2xl p-4 max-w-2xl space-y-3"><label class="block text-xs muted">Worker base URL<input id="workerInput" class="field mt-1" value="https://pat-ai.simoneric579.workers.dev"></label><button class="btn" onclick="saveWorker()">Save & test connection</button><div class="text-xs muted">The URL is stored only in this browser. API keys must remain in Cloudflare Worker secrets, never in frontend code.</div><div id="settingsMessage" class="text-xs muted"></div></div></section>
 <section id="tab-chat" class="tab space-y-4">
  <div><h1 class="text-2xl font-bold">Live AI Assistant</h1><p class="muted text-sm mt-1">Ask the connected AI about market structure, SMC concepts and your current chart context.</p></div>
@@ -91,29 +115,54 @@
 <script>
 const PATWIN_JOURNAL_KEY='patwin_journal_entries';
 function readPatwinJournal(){try{const value=JSON.parse(localStorage.getItem(PATWIN_JOURNAL_KEY)||'[]');return Array.isArray(value)?value:[];}catch{return [];}}
+function writePatwinJournal(rows){localStorage.setItem(PATWIN_JOURNAL_KEY,JSON.stringify(rows.slice(-1000)));}
 function renderPatwinJournal(){
- const panel=document.getElementById('journalEntries');if(!panel)return;
- const entries=readPatwinJournal();panel.replaceChildren();
- if(!entries.length){panel.textContent='No journal entries saved on this device yet.';return;}
- for(const entry of entries.slice().reverse()){
-  const card=document.createElement('div');card.className='zone';
-  const heading=document.createElement('div');heading.className='font-semibold';heading.textContent=(entry.symbol||'—')+' · '+(entry.outcome||'Planned');
-  const date=document.createElement('div');date.className='text-xs muted';date.textContent=entry.createdAt?new Date(entry.createdAt).toLocaleString():'Date unavailable';
-  const notes=document.createElement('div');notes.className='whitespace-pre-wrap mt-1';notes.textContent=entry.notes||'No setup notes.';
-  card.append(heading,date,notes);panel.appendChild(card);
+ const entries=readPatwinJournal(),closed=entries.filter(x=>x.outcome==='Win'||x.outcome==='Loss'||x.outcome==='Break-even'),wins=closed.filter(x=>x.outcome==='Win').length,validR=closed.filter(x=>Number.isFinite(Number(x.rMultiple))),net=validR.reduce((a,x)=>a+Number(x.rMultiple),0),avg=validR.length?net/validR.length:null;
+ const set=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v;};
+ set('journalTotal',entries.length);set('journalWinRate',closed.length?(wins/closed.length*100).toFixed(1)+'%':'—');set('journalNetR',net.toFixed(2)+'R');set('journalAvgR',avg===null?'—':avg.toFixed(2)+'R');
+ const panel=document.getElementById('journalEntries');if(!panel)return;panel.replaceChildren();
+ const q=(document.getElementById('journalSearch')?.value||'').trim().toUpperCase();
+ const visible=entries.filter(x=>!q||String(x.symbol||'').includes(q)).slice().reverse();
+ if(!visible.length){panel.textContent=entries.length?'No journal records match that symbol.':'No trades logged yet. Save a trade or track a Patwin Pulse signal.';return;}
+ for(const entry of visible){
+  const card=document.createElement('div');card.className='zone space-y-2';
+  const top=document.createElement('div');top.className='flex flex-wrap items-center justify-between gap-2';
+  const heading=document.createElement('b');heading.textContent=(entry.side||'TRADE')+' · '+(entry.symbol||'—');
+  const status=document.createElement('span');status.className='pill';status.textContent=(entry.outcome||'Planned')+(entry.rMultiple!==null&&entry.rMultiple!==undefined?' · '+Number(entry.rMultiple).toFixed(2)+'R':'');top.append(heading,status);
+  const prices=document.createElement('div');prices.className='text-xs muted';prices.textContent='Entry '+(entry.entry||'—')+' · SL '+(entry.stop||'—')+' · TP '+(entry.target||'—');
+  const notes=document.createElement('div');notes.className='whitespace-pre-wrap';notes.textContent=entry.notes||'No notes added.';
+  const date=document.createElement('div');date.className='text-[10px] muted';date.textContent=(entry.source==='pulse'?'From Patwin Pulse · ':'')+(entry.createdAt?new Date(entry.createdAt).toLocaleString():'Date unavailable');
+  card.append(top,prices,notes,date);
+  if(entry.outcome==='Planned'){
+   const controls=document.createElement('div');controls.className='flex flex-wrap gap-2';
+   const outcome=document.createElement('select');outcome.className='field !w-auto';['Win','Loss','Break-even','No trade'].forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;outcome.append(o);});
+   const r=document.createElement('input');r.className='field !w-24';r.type='number';r.step='0.1';r.min='-20';r.max='50';r.placeholder='R';
+   const save=document.createElement('button');save.className='btn';save.textContent='Update result';save.addEventListener('click',()=>{const next=readPatwinJournal(),item=next.find(x=>x.id===entry.id);if(!item)return;const v=outcome.value;item.outcome=v;if(v==='Win'||v==='Loss'||v==='Break-even'){const n=r.value===''?(v==='Win'?1:v==='Loss'?-1:0):Number(r.value);if(!Number.isFinite(n)||n < -20||n > 50){alert('Enter a realised R value between -20 and 50.');return;}item.rMultiple=Math.round(n*100)/100;}else item.rMultiple=null;item.closedAt=new Date().toISOString();try{writePatwinJournal(next);renderPatwinJournal();}catch(e){alert('Could not update journal: '+e.message);}});
+   controls.append(outcome,r,save);card.append(controls);
+  }
+  const remove=document.createElement('button');remove.className='btn';remove.textContent='Delete';remove.addEventListener('click',()=>{if(!confirm('Delete this journal record?'))return;try{writePatwinJournal(readPatwinJournal().filter(x=>x.id!==entry.id));renderPatwinJournal();}catch(e){alert('Could not delete record: '+e.message);}});card.append(remove);panel.append(card);
  }
 }
 function saveJournalEntry(){
- const symbol=(document.getElementById('journalSymbol')?.value||'').trim().toUpperCase();
- const outcome=document.getElementById('journalOutcome')?.value||'Planned';
- const notes=(document.getElementById('journalNotes')?.value||'').trim();
+ const symbol=(document.getElementById('journalSymbol')?.value||'').trim().toUpperCase(),side=document.getElementById('journalSide')?.value||'BUY',outcome=document.getElementById('journalOutcome')?.value||'Planned',notes=(document.getElementById('journalNotes')?.value||'').trim(),rText=document.getElementById('journalR')?.value||'';
  if(!symbol){alert('Enter a market symbol first.');return;}
  if(!notes){alert('Add setup notes before saving.');return;}
- const entries=readPatwinJournal();
- entries.push({id:Date.now().toString(),symbol,outcome,notes,createdAt:new Date().toISOString()});
- try{localStorage.setItem(PATWIN_JOURNAL_KEY,JSON.stringify(entries.slice(-300)));}
- catch(error){alert('Could not save the journal on this device: '+error.message);return;}
- document.getElementById('journalNotes').value='';renderPatwinJournal();
+ const r=rText===''?null:Number(rText);if(r!==null&&(!Number.isFinite(r)||r < -20||r > 50)){alert('Realised R must be between -20 and 50.');return;}
+ if((outcome==='Win'||outcome==='Loss'||outcome==='Break-even')&&r===null){alert('Enter the realised R result for a closed trade.');return;}
+ const entry={id:'manual-'+Date.now(),symbol,side,outcome,entry:document.getElementById('journalEntry')?.value||'',stop:document.getElementById('journalStop')?.value||'',target:document.getElementById('journalTarget')?.value||'',rMultiple:r,notes,createdAt:new Date().toISOString(),source:'manual'};
+ try{writePatwinJournal([...readPatwinJournal(),entry]);document.getElementById('journalNotes').value='';document.getElementById('journalR').value='';renderPatwinJournal();}catch(error){alert('Could not save the journal on this device: '+error.message);}
+}
+function addSignalToJournal(d){
+ const id='pulse-'+String(d.generated_at_utc||Date.now())+'-'+String(d.symbol||'').toUpperCase();
+ const rows=readPatwinJournal();if(rows.some(x=>x.id===id))return;
+ rows.push({id,symbol:String(d.symbol||'').toUpperCase(),side:String(d.signal||'').toUpperCase(),outcome:'Planned',entry:String(d.entry_zone||''),stop:String(d.stop_loss||''),target:String(d.tp1||''),rMultiple:null,notes:'Patwin Pulse signal · Evidence '+(d.confidence??'—')+'/100. '+(Array.isArray(d.reasons)?d.reasons.join('; '):String(d.reasons||''))+' · Invalidation: '+String(d.invalidation||'Not supplied'),createdAt:d.generated_at_utc||new Date().toISOString(),source:'pulse'});
+ try{writePatwinJournal(rows);renderPatwinJournal();}catch(e){console.warn('Pulse journal sync unavailable',e);}
+}
+function exportPatwinJournal(){
+ const rows=readPatwinJournal();if(!rows.length){alert('No journal records to export.');return;}
+ const cols=['symbol','side','outcome','entry','stop','target','rMultiple','notes','createdAt','source'];
+ const csv=[cols.join(','),...rows.map(row=>cols.map(k=>'"'+String(row[k]??'').replace(/"/g,'""')+'"').join(','))].join('\\n');
+ const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='patwin-ai-trade-journal.csv';a.click();URL.revokeObjectURL(url);
 }
 window.addEventListener('DOMContentLoaded',()=>{renderPatwinJournal();renderPulseTracker();});
 const DEFAULT_WORKER='https://pat-ai.simoneric579.workers.dev';
@@ -387,6 +436,7 @@ function addSignalToPulseTracker(d){
  if(rows.some(x=>x.id===id)){alert('This signal is already in your tracker.');return;}
  rows.push({id,symbol:String(d.symbol||'').toUpperCase(),side:String(d.signal).toUpperCase(),strength:Math.max(0,Math.min(100,Number(d.confidence)||0)),entry:String(d.entry_zone||''),stop:String(d.stop_loss||''),tp1:String(d.tp1||''),tp2:String(d.tp2||''),createdAt:d.generated_at_utc||new Date().toISOString(),status:'Open',rMultiple:null});
  try{writePulseTracker(rows);renderPulseTracker();}catch(e){alert('Could not save this signal on this device: '+e.message);return;}
+ addSignalToJournal(d);
  const msg=document.createElement('div');msg.className='text-xs text-emerald-300';msg.textContent='Signal saved to your local performance tracker.';$('signalOfDay').append(msg);
 }
 function updatePulseOutcome(id,status,rValue){

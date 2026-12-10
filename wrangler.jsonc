@@ -1,14 +1,18 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "patwin-ai",
-  "main": "src/index.js",
+  "main": "./worker/src/index.ts",
   "compatibility_date": "2026-12-09",
+  "compatibility_flags": ["nodejs_compat"],
   "assets": {
-    "directory": "./public",
+    "directory": "./www",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application"
   },
   "vars": {
+    "APP_NAME": "Patwin AI",
+    "ASSISTANT_NAME": "Eric",
+    "NEWS_LOOKAHEAD_HOURS": "24",
     "GEMINI_MODEL": "gemini-2.5-flash"
   }
 }

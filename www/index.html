@@ -190,13 +190,17 @@ async function scanChartWithBackend(file, pair, timeframeValue) {
 }
 
 async function executeTradeOnMT5(payload) {
-  const res = await fetch(`${API_BASE}/api/execute-mt5`, {
+  const executionKey = localStorage.getItem("patwin_mt5_execution_key") || "";
+  if (!executionKey) throw new Error("Set your MT5 execution key in Patwin AI settings before placing a live order.");
+  const approved = window.confirm(`Confirm REAL MT5 order?\\n\\n${String(payload.side || "BUY").toUpperCase()} ${String(payload.symbol || "XAUUSD").toUpperCase()} · ${Number(payload.lot_size || payload.lots || 0.01)} lots\\nStop loss: ${payload.stop_loss ?? "required"}\\nTake profit: ${payload.take_profit ?? "not set"}`);
+  if (!approved) throw new Error("Trade cancelled by user.");
+  const res = await fetch(`${API_BASE}/api/mt5/execute`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload)
+    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + executionKey },
+    body: JSON.stringify({ ...payload, lot_size: Number(payload.lot_size ?? payload.lots), confirmed: true })
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || data.detail || "MT5 execution rejected");
+  if (!res.ok) throw new Error(data.error || data.detail || "MetaApi execution rejected");
   return data;
 }
 

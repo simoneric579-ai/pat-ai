@@ -48,7 +48,7 @@ async function news(req:Request,env:Env){
  const {events,source}=await fetchLiveEconomicEvents(env,currencies);
  const overallScore=events.length?Math.max(...events.map(e=>e.volatility_score)):15;
  const overallTier:RiskTier=overallScore>=80?"Extreme":overallScore>=58?"High":overallScore>=32?"Moderate":"Low";
- const tradingGuidance:NewsIqReport["trading_guidance"]=overallScore>=80?"Stand Aside Around Release":overallScore>=55?"Tighten Risk / Await Sweep":"Trade Zones Normally";
+ const tradingGuidance:"Trade Zones Normally"|"Tighten Risk / Await Sweep"|"Stand Aside Around Release"=overallScore>=80?"Stand Aside Around Release":overallScore>=55?"Tighten Risk / Await Sweep":"Trade Zones Normally";
  const prompt=[
   "Symbol focus: "+String(b?.symbol||"XAUUSD")+".",
   "Overall Volatility Score: "+overallScore+"/100 ("+overallTier+").",

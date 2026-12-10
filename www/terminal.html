@@ -69,22 +69,21 @@
 const WORKER='https://pat-ai.simoneric579.workers.dev';
 const $=id=>document.getElementById(id);
 let symbol='XAUUSD',tf='1h',tfLabel='H1',candles=[],lastPrice=null,lastPlan=null,history=[];
-let autoSpeak=true,availableVoices=[];
-const synth=window.speechSynthesis;
-function preferredVoice(v){const n=(v.name+' '+v.lang).toLowerCase();return /male|daniel|david|james|george|oliver|arthur|ryan|guy|aaron|fred|alex|tom/i.test(n);}
-function loadVoices(){
- if(!synth)return;
- availableVoices=synth.getVoices().filter(v=>/^en([-_]|$)/i.test(v.lang)||/english/i.test(v.name));
- const sel=$('voiceSelect');if(!sel)return;const previous=localStorage.getItem('patwinEricVoice')||'';
- sel.replaceChildren();availableVoices.forEach(v=>{const o=document.createElement('option');o.value=v.voiceURI;o.textContent=v.name+' · '+v.lang;if(v.voiceURI===previous)o.selected=true;sel.append(o);});
- if(!previous){const best=availableVoices.find(preferredVoice)||availableVoices.find(v=>/en-gb/i.test(v.lang))||availableVoices.find(v=>/en/i.test(v.lang));if(best)sel.value=best.voiceURI;}
- $('voiceStatus').textContent=availableVoices.length?'Voice ready · '+(availableVoices.find(v=>v.voiceURI===sel.value)?.name||'device voice'):'No English voice found yet. Check Android text-to-speech settings.';
+let autoSpeak=true;
+const nativeEricVoice=window.Capacitor?.Plugins?.PatwinTTS;
+function setEricVoiceStatus(message){const el=$('voiceStatus');if(el)el.textContent=message;}
+async function speakEric(text){
+ if(!autoSpeak)return false;
+ const clean=String(text||'').replace(/\\x60\\x60\\x60[\\s\\S]*?\\x60\\x60\\x60/g,' code omitted ').replace(/[*#_>|]/g,' ').replace(/\\s+/g,' ').trim();
+ if(!clean)return false;
+ if(!nativeEricVoice){setEricVoiceStatus('Native Android voice unavailable. Install the latest Patwin AI APK.');return false;}
+ try{setEricVoiceStatus('Eric is speaking…');await nativeEricVoice.speak({text:clean,lang:'en-GB',rate:.9,pitch:.78,volume:1});setEricVoiceStatus('Eric finished speaking.');return true;}
+ catch(e){setEricVoiceStatus('Android voice error: '+(e?.message||'Check Google Speech Services installation.'));return false;}
 }
-function speakEric(text){if(!autoSpeak||!synth||typeof SpeechSynthesisUtterance==='undefined'){if($('voiceStatus'))$('voiceStatus').textContent='Speech unavailable in this Android WebView.';return;}const clean=String(text||'').replace(/\x60\x60\x60[\s\S]*?\x60\x60\x60/g,' code omitted ').replace(/[*#_>|]/g,' ').replace(/\s+/g,' ').trim();if(!clean)return;loadVoices();synth.cancel();synth.resume();const chunks=clean.match(/[^.!?]+[.!?]*/g)||[clean];let index=0;const next=()=>{if(index>=chunks.length){if($('voiceStatus'))$('voiceStatus').textContent='Eric finished speaking.';return;}const utterance=new SpeechSynthesisUtterance(chunks[index++].trim());const selected=availableVoices.find(v=>v.voiceURI===$('voiceSelect')?.value)||availableVoices.find(preferredVoice)||availableVoices.find(v=>/en/i.test(v.lang));if(selected)utterance.voice=selected;utterance.lang=selected?.lang||'en-GB';utterance.rate=.9;utterance.pitch=.78;utterance.volume=1;utterance.onstart=()=>{if($('voiceStatus'))$('voiceStatus').textContent='Eric is speaking…';};utterance.onend=()=>next();utterance.onerror=e=>{if($('voiceStatus'))$('voiceStatus').textContent='Voice error: '+(e.error||'Check Android text-to-speech engine');};synth.speak(utterance);};if($('voiceStatus'))$('voiceStatus').textContent='Starting Eric voice…';setTimeout(next,250);}
-if(synth){loadVoices();synth.onvoiceschanged=loadVoices;}
-$('voiceToggle')?.addEventListener('click',()=>{autoSpeak=!autoSpeak;$('voiceToggle').textContent=autoSpeak?'🔊 Auto-speak ON':'🔇 Auto-speak OFF';$('voiceToggle').classList.toggle('active',autoSpeak);if(!autoSpeak)synth?.cancel();});
-$('voiceSelect')?.addEventListener('change',()=>{localStorage.setItem('patwinEricVoice',$('voiceSelect').value);const v=availableVoices.find(x=>x.voiceURI===$('voiceSelect').value);$('voiceStatus').textContent=v?'Selected: '+v.name+' · pitch lowered for a deeper delivery':'Using device default voice';});
-$('testVoice')?.addEventListener('click',()=>{if(!synth){$('voiceStatus').textContent='Speech is not supported in this browser.';return;}autoSpeak=true;$('voiceToggle').textContent='🔊 Auto-speak ON';$('voiceToggle').classList.add('active');speakEric("Hello, I am Eric, your Patwin AI trading analyst. I will explain market structure, supply and demand, liquidity, trade risks and what the market needs to confirm. I will never invent prices or promise profits.");});
+$('voiceToggle')?.addEventListener('click',()=>{autoSpeak=!autoSpeak;$('voiceToggle').textContent=autoSpeak?'🔊 Auto-speak ON':'🔇 Auto-speak OFF';$('voiceToggle').classList.toggle('active',autoSpeak);if(!autoSpeak)nativeEricVoice?.stop?.().catch(()=>{});});
+$('voiceSelect')?.replaceChildren(Object.assign(document.createElement('option'),{value:'android-default',textContent:'Android system English voice'}));
+$('voiceStatus').textContent=nativeEricVoice?'Android native voice ready':'Install the latest Android APK to enable Eric voice.';
+$('testVoice')?.addEventListener('click',()=>{autoSpeak=true;$('voiceToggle').textContent='🔊 Auto-speak ON';$('voiceToggle').classList.add('active');speakEric("Hello, I am Eric, your Patwin AI trading analyst. I will explain market structure, supply and demand, liquidity, trade risks and what the market needs to confirm.");});
 
 async function populateMarketSymbols(){
  try{const r=await fetch(WORKER+'/market-universe');const d=await r.json();const sel=$('symbol'),current=symbol;sel.replaceChildren();(d.groups||[]).forEach(g=>{const group=document.createElement('optgroup');group.label=g.group;(g.symbols||[]).forEach(s=>{const o=document.createElement('option');o.value=s;o.textContent=s;group.append(o);});sel.append(group);});sel.value=current;

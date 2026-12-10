@@ -12,6 +12,10 @@ MAX_TOTAL_DD_PCT = "10.0"
 NEWS_LOOKAHEAD_HOURS = "24"
 GEMINI_MODEL = "gemini-2.5-flash"
 
+[[kv_namespaces]]
+binding = "EQUITY_STATE"
+id = "c64d9ed6eabf4e629fa54c6db65336b3"
+
 [assets]
 directory = "../www"
 binding = "ASSETS"

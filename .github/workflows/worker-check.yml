@@ -33,3 +33,26 @@ jobs:
         run: npm run typecheck
       - name: Wrangler dry run
         run: npx wrangler deploy --dry-run
+      - name: Start local Worker for endpoint smoke tests
+        run: |
+          npx wrangler dev --local --port 8787 > /tmp/patwin-worker.log 2>&1 &
+          echo $! > /tmp/patwin-worker.pid
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:8787/health > /tmp/patwin-health.json; then
+              break
+            fi
+            sleep 2
+          done
+          test -s /tmp/patwin-health.json
+          grep -q '"status":"ok"' /tmp/patwin-health.json
+      - name: Test Eric AI council route and validation
+        run: |
+          code=$(curl --silent --output /tmp/patwin-council.json --write-out '%{http_code}' \
+            -H 'Content-Type: application/json' \
+            --data '{"symbol":"XAUUSD","timeframe":"INVALID"}' \
+            http://127.0.0.1:8787/api/eric/council)
+          test "$code" = "400"
+          grep -q 'Invalid symbol or timeframe' /tmp/patwin-council.json
+          options=$(curl --silent --output /dev/null --write-out '%{http_code}' -X OPTIONS \
+            http://127.0.0.1:8787/api/eric/council)
+          test "$options" = "204"

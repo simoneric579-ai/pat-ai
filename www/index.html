@@ -74,7 +74,7 @@
    <textarea id="chatInput" class="field min-h-12 max-h-32 resize-y" rows="2" maxlength="3000" placeholder="Ask Patwin AI…" aria-label="Message Patwin AI"></textarea>
    <button id="chatSend" class="btn shrink-0" type="button" onclick="submitPatwinChat()">Send</button>
   </form>
-  <div class="flex flex-wrap items-center justify-between gap-2"><div id="chatVoiceStatus" class="text-[10px] muted">Eric voice ready to test.</div><button id="chatVoiceTest" type="button" class="btn" onclick="testChatEricVoice()">Test Eric voice</button></div><div class="text-[10px] muted">AI responses can be wrong. Verify prices and risk before trading. Chat does not execute trades.</div>
+  <div class="flex flex-wrap items-center justify-between gap-2"><div id="chatVoiceStatus" class="text-[10px] muted">Eric voice ready to test.</div><div class="flex flex-wrap gap-2"><button id="explainMarketBtn" type="button" class="btn" onclick="askEricToExplainMarket()">Explain market aloud</button><button id="replayEricBtn" type="button" class="btn" onclick="replayEricVoice()">Replay voice</button><button id="chatVoiceTest" type="button" class="btn" onclick="testChatEricVoice()">Test voice</button></div></div><div class="text-[10px] muted">AI responses can be wrong. Verify prices and risk before trading. Chat does not execute trades.</div>
  </div>
 </section>
 <footer class="text-[10px] muted text-center py-4">PATWIN AI · Independent analysis software · Trading involves substantial risk.</footer>
@@ -136,17 +136,26 @@ function runAnalysis(){if(candles.length){analysis=null;runAnalysisCore();runHos
 async function runHostedSignal(){try{const data=await api('/signal?symbol='+encodeURIComponent(symbol)+'&timeframe='+encodeURIComponent(interval()));if(!data||!data.signal)return;const side=String(data.signal).toUpperCase();$('bias').textContent=side;$('bias').className='font-bold text-lg mt-1 '+(side==='BUY'?'text-emerald-300':side==='SELL'?'text-rose-300':'text-amber-300');$('confidence').textContent=(Number(data.score)||0)+'/5';const details=[data.reason||'Hosted signal engine response.',data.h1?'H1: '+data.h1.trend+' · RSI '+Number(data.h1.rsi).toFixed(1):'',data.m15?'M15: '+data.m15.trend+' · RSI '+Number(data.m15.rsi).toFixed(1):'',data.m5?'M5: '+data.m5.trend+' · RSI '+Number(data.m5.rsi).toFixed(1):'',data.execution||'Signal only; no order placed.'].filter(Boolean);$('analysisText').textContent=details.join(' ');$('levels').innerHTML=[['Entry',data.entry],['Stop',data.stop],['Target 1',data.target],['Target 2',data.tp2]].map(([k,v])=>'<div class="zone"><span class="muted">'+k+'</span><br><b>'+(v==null?'—':fmt(v))+'</b></div>').join('');$('engineKpi').textContent='Cloud signal';}catch(e){$('engineKpi').textContent='Local fallback';$('analysisText').textContent+=' Hosted signal unavailable: '+e.message;}}
 function runAnalysisCore(){// analysis is recalculated by the market data pipeline
  let a=candles;if(a.length<12)return;let zs=detectZones(a),sw=swings(a),last=a.at(-1),prev=a.at(-2),h=sw.highs.at(-1),l=sw.lows.at(-1),bull=h&&last.close>h.p,bear=l&&last.close<l.p,eng=(last.close>last.open&&last.close>prev.high)||(last.close<last.open&&last.close<prev.low),near=zs.slice().reverse().find(z=>last.close>=z.low&&last.close<=z.high);let score=(bull||bear?1:0)+(near?1:0)+(eng?1:0)+(h&&last.close>h.p?1:0)+(l&&last.close<l.p?1:0),bias=bull?'BUY BIAS':bear?'SELL BIAS':'WAIT';analysis={bias,score,zones:zs,last,sw};$('bias').textContent=bias;$('confidence').textContent=score+'/5';$('structureKpi').textContent=bull?'BULLISH':bear?'BEARISH':'RANGE';$('zonesKpi').textContent=zs.length;$('engineKpi').textContent='Active';$('analysisText').textContent='Rule-based structure: '+(bull?'bullish break':bear?'bearish break':'no confirmed break')+'. '+(near?'Price is near '+near.type+'. ':'No nearby zone. ')+(eng?'Engulfing-style candle confirmation found. ':'No engulfing confirmation. ')+'Wait for confirmation; this is not a trade instruction.';let entry=near?(near.low+near.high)/2:last.close,stop=near?(near.side==='buy'?near.low:near.high):null,r=stop?Math.abs(entry-stop):0;$('levels').innerHTML=[['Reference',fmt(entry)],['Invalidation',stop?fmt(stop):'—'],['Target 1',r?fmt(bias==='BUY BIAS'?entry+2*r:entry-2*r):'—'],['Target 2',r?fmt(bias==='BUY BIAS'?entry+3*r:entry-3*r):'—']].map(([k,v])=>'<div class="zone"><span class="muted">'+k+'</span><br><b>'+v+'</b></div>').join('');$('zoneList').innerHTML=zs.slice(-8).reverse().map(z=>'<div class="zone flex justify-between gap-2"><span>'+z.type+'</span><b>'+fmt(z.low)+' – '+fmt(z.high)+'</b></div>').join('')||'No valid zones detected.';drawChart();}
-const nativeEricVoice=window.Capacitor?.Plugins?.PatwinTTS;
 let chatSpeaking=false;
+let lastEricSpokenText='';
+function getNativeEricVoice(){return window.Capacitor?.Plugins?.PatwinTTS||window.Capacitor?.Plugins?.PatwinTTSPlugin||null;}
 function setChatVoiceStatus(message){const el=$('chatVoiceStatus');if(el)el.textContent=message;}
 async function speakChatEric(text){
- const clean=String(text||'').replace(/[*#_>|]/g,' ').replace(/\\s+/g,' ').trim();
+ const clean=String(text||'').replace(/[*#_>|]/g,' ').replace(/\s+/g,' ').trim();
  if(!clean)return false;
- if(!nativeEricVoice){setChatVoiceStatus('Native Android voice is unavailable. Please install the Patwin AI Android APK.');return false;}
- try{chatSpeaking=true;setChatVoiceStatus('Eric is speaking…');await nativeEricVoice.speak({text:clean,lang:'en-GB',rate:0.9,pitch:0.78,volume:1});chatSpeaking=false;setChatVoiceStatus('Eric finished speaking.');return true;}
- catch(e){chatSpeaking=false;setChatVoiceStatus('Android voice error: '+(e?.message||'Check that Google Speech Services is installed.'));return false;}
+ const voice=getNativeEricVoice();
+ if(!voice||typeof voice.speak!=='function'){setChatVoiceStatus('Eric voice bridge unavailable. Open the installed Android app and try again.');return false;}
+ lastEricSpokenText=clean;
+ try{
+  chatSpeaking=true;setChatVoiceStatus('Eric is explaining the market…');
+  const chunks=clean.match(/[\\s\\S]{1,3000}(?:\\s|$)/g)||[clean];
+  for(const chunk of chunks){const part=chunk.trim();if(part)await voice.speak({text:part,lang:'en-GB',rate:0.92,pitch:0.9});}
+  chatSpeaking=false;setChatVoiceStatus('Eric finished speaking. Tap Replay to hear it again.');return true;
+ }catch(e){chatSpeaking=false;setChatVoiceStatus('Eric voice error: '+(e?.message||'Enable Speech Services and install an English voice in Android settings.'));return false;}
 }
-function testChatEricVoice(){speakChatEric('Hello, I am Eric, your Patwin AI analyst. I will explain the market setup, entry, stop loss, targets and reasons.');}
+function replayEricVoice(){if(lastEricSpokenText)speakChatEric(lastEricSpokenText);else testChatEricVoice();}
+function testChatEricVoice(){speakChatEric('Hello, I am Eric, your Patwin AI analyst. I will explain the market direction, the evidence behind my analysis, important price levels, possible risks, and what would change my view.');}
+function askEricToExplainMarket(){const symbol=$('topSymbol')?.value||'the selected market';const tf=typeof timeframe==='string'?timeframe:'H1';const price=$('priceKpi')?.textContent||'not currently available';const input=$('chatInput');if(input)input.value='Explain the current '+symbol+' market on '+tf+' in detail. Use only verified live price and candle data available to you. Explain the trend, market structure, liquidity, supply and demand, bullish and bearish evidence, key levels, what confirms a trade, what invalidates it, and why the correct action may be BUY, SELL or WAIT. Speak the explanation aloud.';submitPatwinChat();}
  function addChatMessage(role,text){const box=$('chatMessages'),el=document.createElement('div');el.className='zone max-w-[95%] whitespace-pre-wrap break-words '+(role==='user'?'ml-auto border-cyan-500/30':'');const label=document.createElement('div');label.className='text-[10px] uppercase tracking-wider muted mb-1';label.textContent=role==='user'?'You':'Patwin AI';const body=document.createElement('div');body.textContent=text;el.append(label,body);box.appendChild(el);box.scrollTop=box.scrollHeight;return el;}
 async function sendChatMessage(message){
  const send=$('chatSend'),status=$('chatStatus');

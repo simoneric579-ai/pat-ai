@@ -27,7 +27,7 @@ body{background:radial-gradient(ellipse at 12% -8%,rgba(34,211,238,.12),transpar
 </head>
 <body class="min-h-screen">
 <header class="panel sticky top-0 z-20 px-3 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3">
- <div class="flex items-center gap-3"><div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-400 to-cyan-600 grid place-items-center text-slate-950 font-black">P</div><div><div class="font-extrabold tracking-wide text-sm sm:text-base">PATWIN <span class="text-emerald-400">AI</span> TERMINAL</div><div class="text-[10px] text-slate-400">Institutional SMC · Market intelligence</div></div><span class="hidden sm:flex items-center gap-2 text-[10px] text-emerald-300 border border-emerald-500/20 bg-emerald-500/10 rounded-full px-2 py-1"><i class="dot"></i> MARKET FEED</span></div>
+ <div class="flex items-center gap-3"><button id="terminalMenuButton" type="button" aria-label="Open Patwin AI sections menu" title="Open menu" class="w-12 h-12 min-w-12 rounded-xl border border-cyan-400/40 bg-gradient-to-br from-emerald-400 to-cyan-600 grid place-items-center text-slate-950 font-black text-lg shadow-lg active:scale-95">☰</button><div><div class="font-extrabold tracking-wide text-sm sm:text-base">PATWIN <span class="text-emerald-400">AI</span> TERMINAL</div><div class="text-[10px] text-slate-400">Institutional SMC · Market intelligence</div></div><span class="hidden sm:flex items-center gap-2 text-[10px] text-emerald-300 border border-emerald-500/20 bg-emerald-500/10 rounded-full px-2 py-1"><i class="dot"></i> MARKET FEED</span></div>
  <div class="flex flex-wrap items-center gap-2">
   <select id="symbol" class="field"><option value="XAUUSD">XAUUSD · Gold</option><option value="EURUSD">EURUSD · Euro</option><option value="GBPUSD">GBPUSD</option><option value="GBPJPY">GBPJPY</option><option value="USDJPY">USDJPY</option><option value="NAS100">NAS100</option></select>
   <div class="flex gap-1" id="timeframes"><button class="btn2" data-tf="15min" data-label="M15">M15</button><button class="btn2 active" data-tf="1h" data-label="H1">H1</button><button class="btn2" data-tf="4h" data-label="H4">H4</button><button class="btn2" data-tf="1day" data-label="D1">D1</button></div>
@@ -103,6 +103,7 @@ body{background:radial-gradient(ellipse at 12% -8%,rgba(34,211,238,.12),transpar
 </main>
 <script>
 const WORKER='https://pat-ai.simoneric579.workers.dev';
+$('terminalMenuButton')?.addEventListener('click',()=>{try{window.parent.postMessage({type:'PATWIN_OPEN_MENU'},'*');}catch(e){}});
 const $=id=>document.getElementById(id);
 let symbol='XAUUSD',tf='1h',tfLabel='H1',candles=[],lastPrice=null,lastPlan=null,history=[];
 let autoSpeak=true,executionReady=false;

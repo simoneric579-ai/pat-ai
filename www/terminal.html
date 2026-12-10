@@ -8,7 +8,13 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0b0e14;color:#e2e8f0;font-family:Inter,system-ui,sans-serif}
-:root{--panel:#131722;--card:#1a1f2e;--line:#252b3b;--muted:#94a3b8;--green:#10b981;--cyan:#22d3ee}
+:root{--panel:rgba(13,20,36,.82);--card:rgba(21,30,49,.76);--line:rgba(113,139,180,.18);--muted:#94a3b8;--green:#10b981;--cyan:#22d3ee}
+body{background:radial-gradient(ellipse at 12% -8%,rgba(34,211,238,.12),transparent 36%),radial-gradient(ellipse at 92% 8%,rgba(139,92,246,.13),transparent 34%),#060913}
+.panel{backdrop-filter:blur(18px);box-shadow:0 18px 55px rgba(0,0,0,.18)}
+.card{backdrop-filter:blur(12px);box-shadow:inset 0 1px rgba(255,255,255,.025)}
+.btn{background:linear-gradient(110deg,#34d399,#22d3ee);box-shadow:0 5px 22px rgba(34,211,238,.12)}
+.btn2{transition:border-color .18s,background .18s}.btn2:active{transform:translateY(1px)}
+.field:focus{outline:1px solid rgba(34,211,238,.65);border-color:#22d3ee}
 .mono{font-family:"JetBrains Mono",monospace}.panel{background:var(--panel);border:1px solid var(--line)}.card{background:var(--card);border:1px solid var(--line);border-radius:14px}
 .field{background:#0b0e14;border:1px solid var(--line);border-radius:10px;color:white;padding:9px 11px;font:12px "JetBrains Mono",monospace;min-width:0}
 .btn{background:#10b981;color:#06130f;border-radius:10px;padding:10px 13px;font-size:12px;font-weight:800}.btn:disabled{opacity:.5}
@@ -62,6 +68,22 @@
  <section class="grid md:grid-cols-2 gap-4">
   <div class="panel rounded-2xl p-4 space-y-3"><div class="flex justify-between items-center"><b class="text-sm">Structured trade plan</b><span class="text-[10px] text-slate-400" id="planState">Awaiting analysis</span></div><div class="grid grid-cols-3 gap-2"><div class="card p-2"><div class="text-[10px] text-slate-400">Entry</div><div id="entry" class="mono text-xs font-bold mt-1">—</div></div><div class="card p-2"><div class="text-[10px] text-rose-300">Stop loss</div><div id="sl" class="mono text-xs font-bold mt-1 text-rose-300">—</div></div><div class="card p-2"><div class="text-[10px] text-emerald-300">TP1</div><div id="tp" class="mono text-xs font-bold mt-1 text-emerald-300">—</div></div></div><div id="reason" class="text-xs text-slate-400 leading-5">Run an analysis to populate the trade plan. Exact prices are not generated without supporting chart/candle evidence.</div><div id="zones" class="space-y-2"></div></div>
   <div class="panel rounded-2xl p-4 space-y-2"><b class="text-sm">Analysis integrity</b><p class="text-xs text-slate-400 leading-5">Eric receives up to 100 actual OHLC candles from the connected Worker. The model must not invent prices. Confidence is an analysis-strength score, not a win probability. No trade is executed from this terminal.</p><div class="text-xs text-amber-300 border border-amber-500/20 bg-amber-500/5 rounded-xl p-3">Always verify levels, spread, contract size and upcoming news with your broker before considering a trade. Risk capital can be lost.</div></div>
+ </section>
+ <section class="grid lg:grid-cols-2 gap-4">
+  <div class="panel rounded-2xl p-4 space-y-3">
+   <div class="flex items-center justify-between gap-2"><div><b class="text-sm">Chart screenshot intelligence</b><p class="text-[10px] text-slate-400 mt-1">Upload a TradingView or broker chart for Eric's visual SMC review.</p></div><span class="text-[10px] text-cyan-300">IMAGE ANALYSIS</span></div>
+   <label class="block text-xs text-slate-400">Choose chart screenshot <input id="chartUpload" type="file" accept="image/png,image/jpeg,image/webp" class="field w-full mt-2"></label>
+   <img id="chartPreview" alt="Selected chart preview" class="hidden w-full max-h-64 object-contain rounded-xl border border-slate-700 bg-[#060913]">
+   <button id="analyzeScreenshot" type="button" class="btn w-full" disabled>Analyze uploaded chart</button>
+   <div id="screenshotResult" class="card p-3 text-xs leading-5 text-slate-300" aria-live="polite">Select a chart image up to 8 MB. Eric will return BUY, SELL or WAIT and explain the evidence.</div>
+  </div>
+  <div class="panel rounded-2xl p-4 space-y-3">
+   <div class="flex items-center justify-between gap-2"><div><b class="text-sm">News IQ · Signal of the day</b><p class="text-[10px] text-slate-400 mt-1">Calendar risk and evidence-based market scanning.</p></div><span class="text-[10px] text-violet-300">MARKET INTELLIGENCE</span></div>
+   <button id="runNewsIQ" type="button" class="btn2 w-full">Run News IQ for selected market</button>
+   <div id="newsResult" class="card p-3 text-xs leading-5 text-slate-300">News IQ has not been refreshed yet. It will show the calendar source, volatility tier and event guidance returned by the Worker.</div>
+   <div class="border-t border-slate-700/60 pt-3 flex items-center justify-between gap-2"><b class="text-xs">Patwin Pulse · Daily scan</b><button id="runDailySignal" type="button" class="btn2">Find today's setup</button></div>
+   <div id="dailySignalResult" class="card p-3 text-xs leading-5 text-slate-300">No daily signal generated yet. The scanner returns WAIT if verified market data is insufficient.</div>
+  </div>
  </section>
  <section class="panel rounded-2xl p-4 space-y-3">
   <div class="flex flex-wrap justify-between items-center gap-2"><div><b class="text-sm">Direct MT5 order ticket</b><p class="text-[10px] text-slate-400 mt-1">Manual orders only · server-side account and drawdown checks · no auto-execution</p></div><span id="executionReadyLabel" class="text-[10px] text-amber-300">Checking server readiness…</span></div>
@@ -143,6 +165,38 @@ $('sendLiveOrder').addEventListener('click',async()=>{
 });
 
 $('chatForm').addEventListener('submit',async e=>{e.preventDefault();e.stopPropagation();await submitTerminalChat();});
+let selectedChartFile=null;
+$('chartUpload')?.addEventListener('change',e=>{
+ const file=e.target.files?.[0]||null;selectedChartFile=file;
+ const preview=$('chartPreview'),button=$('analyzeScreenshot');
+ if(!file){preview.classList.add('hidden');button.disabled=true;return;}
+ if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>8*1024*1024){selectedChartFile=null;button.disabled=true;$('screenshotResult').textContent='Please choose a PNG, JPEG or WebP image no larger than 8 MB.';return;}
+ preview.src=URL.createObjectURL(file);preview.classList.remove('hidden');button.disabled=false;$('screenshotResult').textContent='Chart selected. Press Analyze uploaded chart.';
+});
+$('analyzeScreenshot')?.addEventListener('click',async()=>{
+ if(!selectedChartFile)return;const b=$('analyzeScreenshot'),out=$('screenshotResult');b.disabled=true;out.textContent='Eric is reading the chart image…';
+ try{const form=new FormData();form.append('file',selectedChartFile);form.append('pair',symbol);form.append('timeframe',tfLabel);
+ const r=await fetch(WORKER+'/api/analyze-chart',{method:'POST',body:form});const d=await r.json().catch(()=>({}));
+ if(!r.ok)throw Error(d.error||'Chart analysis failed (HTTP '+r.status+').');
+ const lines=['Signal: '+(d.signal||'WAIT')+' · Bias: '+(d.bias||'—')+' · Strength: '+(d.confidence??'—')+'/100','Setup: '+(d.setup_type||'—'),'Entry zone: '+(d.entry_zone||'—'),'Stop loss: '+(d.stop_loss||'—'),'Targets: '+(d.tp1||'—')+' / '+(d.tp2||'—'),'Risk/reward: '+(d.risk_reward||'—'),'Reasons: '+((d.reasons||[]).join('; ')||'—'),'Key zones: '+((d.key_zones||[]).join('; ')||'—'),'Invalidation: '+(d.invalidation||'—'),'Confirmation needed: '+(d.confirmation_needed||'—'),'Summary: '+(d.summary||'—')];
+ out.textContent=lines.join('\n');speakEric(lines.join('. '));
+ }catch(err){out.textContent='Screenshot analysis error: '+err.message;}finally{b.disabled=!selectedChartFile;}
+});
+$('runNewsIQ')?.addEventListener('click',async()=>{
+ const b=$('runNewsIQ'),out=$('newsResult');b.disabled=true;out.textContent='Loading verified economic calendar events…';
+ try{const d=await api('/api/news-iq',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol,activeSetup:lastPlan,currencies:['USD','EUR','GBP','JPY']})});
+ const events=(d.events||[]).slice(0,8).map(x=>(x.time||x.datetime||'Time unavailable')+' · '+(x.currency||'')+' · '+(x.title||x.name||'Economic event')+' · '+(x.volatility||x.impact||'Impact not rated'));
+ const lines=['Calendar source: '+(d.source||'Not reported'),'Volatility: '+(d.overall_volatility_score??'—')+'/100 · '+(d.overall_risk_tier||'Unknown'),'Guidance: '+(d.trading_guidance||'No guidance'),'Eric briefing: '+(d.eric_briefing||'No briefing returned.'),'Upcoming events:',...(events.length?events:['No verified events returned.'])];
+ out.textContent=lines.join('\n');speakEric(lines.join('. '));
+ }catch(err){out.textContent='News IQ unavailable: '+err.message;}finally{b.disabled=false;}
+});
+$('runDailySignal')?.addEventListener('click',async()=>{
+ const b=$('runDailySignal'),out=$('dailySignalResult');b.disabled=true;out.textContent='Scanning markets using verified H1 candles…';
+ try{const d=await api('/api/signal-of-day',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({})});
+ const lines=['Signal: '+(d.signal||'WAIT'),'Market: '+(d.symbol||'—'),'Confidence strength: '+(d.confidence??'—')+'/100','Entry zone: '+(d.entry_zone||'—'),'Stop loss: '+(d.stop_loss||'—'),'Targets: '+(d.tp1||'—')+' / '+(d.tp2||'—'),'Risk/reward: '+(d.risk_reward||'—'),'Setup: '+(d.setup_type||'—'),'Reasons: '+((d.reasons||[]).join('; ')||'—'),'Invalidation: '+(d.invalidation||'—')];
+ out.textContent=lines.join('\n');speakEric(lines.join('. '));
+ }catch(err){out.textContent='Daily scan returned no verified signal: '+err.message;}finally{b.disabled=false;}
+});
 async function init(){await populateMarketSymbols();renderChart();try{const h=await api('/health');executionReady=!!h.metaApiExecutionReady;$('connection').textContent=h.geminiConfigured&&h.marketDataConfigured?'Connected':'Partially configured';$('executionReadyLabel').textContent=executionReady?'Server execution configured':'Server execution not armed';$('executionReadyLabel').className='text-[10px] '+(executionReady?'text-emerald-300':'text-amber-300');updateOrderButton();}catch(e){executionReady=false;$('connection').textContent='Unavailable';$('executionReadyLabel').textContent='Worker unavailable';updateOrderButton();}await loadMarket();}
 init();
 </script>

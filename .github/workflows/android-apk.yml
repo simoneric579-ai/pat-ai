@@ -2,6 +2,18 @@ name: Build PATWIN AI Android APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/android-apk.yml'
+      - '.github/workflows/build-apk.yml'
+      - 'worker/**'
+      - 'www/**'
+      - 'native/**'
+      - 'backend/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'capacitor.config.json'
   push:
     branches: [main]
     paths:

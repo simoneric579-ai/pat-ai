@@ -80,7 +80,7 @@ async function marketWatch(url:URL,env:Env){
  const allowed=new Set(MARKET_UNIVERSE.flatMap(g=>g.symbols));
  const symbols=(requested.length?requested:MARKET_UNIVERSE.flatMap(g=>g.symbols)).filter(s=>allowed.has(s)).slice(0,100);
  const results:any[]=[];let cursor=0;
- async function worker(){while(cursor<symbols.length){const s=symbols[cursor++];try{const r=await fetch("https://api.twelvedata.com/price?symbol="+encodeURIComponent(providerSymbol(s))+"&apikey="+encodeURIComponent(apiKey));const d:any=await r.json().catch(()=>({}));if(!r.ok||d.status==="error"||!d.price)throw Error(d.message||"Price unavailable");results.push({symbol:s,price:Number(d.price),status:"live",source:"Twelve Data"});}catch(e){results.push({symbol:s,price:null,status:"unavailable",error:e instanceof Error?e.message:"Feed error"});}}}
+ async function worker(){while(cursor<symbols.length){const s=symbols[cursor++];if(!s)continue;try{const r=await fetch("https://api.twelvedata.com/price?symbol="+encodeURIComponent(providerSymbol(s))+"&apikey="+encodeURIComponent(apiKey));const d:any=await r.json().catch(()=>({}));if(!r.ok||d.status==="error"||!d.price)throw Error(d.message||"Price unavailable");results.push({symbol:s,price:Number(d.price),status:"live",source:"Twelve Data"});}catch(e){results.push({symbol:s,price:null,status:"unavailable",error:e instanceof Error?e.message:"Feed error"});}}}
  await Promise.all(Array.from({length:4},()=>worker()));
  return json({generated_at:new Date().toISOString(),source:"Twelve Data",results:results.sort((a,b)=>symbols.indexOf(a.symbol)-symbols.indexOf(b.symbol))});
 }

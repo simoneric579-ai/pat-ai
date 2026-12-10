@@ -137,7 +137,7 @@ async function executeMetaApiTrade(req:Request,env:Env){
  try{metrics=await fetchTrustedAccountMetrics(env,accountId);}catch(e){return json({error:e instanceof Error?e.message:"Trusted MetaApi account monitor unavailable; live trade blocked."},503);}
  if(metrics.dailyDrawdownPct>=maxDaily)return json({error:`Blocked by PropPass monitor: server daily drawdown ${metrics.dailyDrawdownPct.toFixed(2)}% >= ${maxDaily.toFixed(2)}%.`,metrics},403);
  if(metrics.totalDrawdownPct>=maxTotal)return json({error:`Blocked by PropPass monitor: server total drawdown ${metrics.totalDrawdownPct.toFixed(2)}% >= ${maxTotal.toFixed(2)}%.`,metrics},403);
- const base=(env.METAAPI_REGION_URL||"https://mt-client-api-v1.new-york.agiliumtrade.ai").replace(/\\/+$/,"");
+ const base=(env.METAAPI_REGION_URL||"https://mt-client-api-v1.new-york.agiliumtrade.ai").replace(/\/+$/,"");
  const tradePayload:Record<string,unknown>={actionType:side==="BUY"?"ORDER_TYPE_BUY":"ORDER_TYPE_SELL",symbol,volume:lots,clientId:(`pw_${Date.now().toString(36)}`).slice(0,20),comment:String(body.comment||"PatwinAI").slice(0,25),stopLoss:sl};
  if(tp!==null)tradePayload.takeProfit=tp;
  const response=await fetch(`${base}/users/current/accounts/${encodeURIComponent(accountId)}/trade`,{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json","auth-token":env.METAAPI_TOKEN},body:JSON.stringify(tradePayload)});

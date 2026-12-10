@@ -167,7 +167,7 @@ async function executeMt5Order(request, env) {
 
   // The bridge secret is sent server-to-server only. Never expose it to the app.
   try {
-    const bridgeUrl = env.MT5_BRIDGE_URL.replace(/\\/$/, "") + "/api/mt5/execute";
+    const bridgeUrl = env.MT5_BRIDGE_URL.replace(/\/$/, "") + "/api/mt5/execute";
     const upstream = await fetch(bridgeUrl, {
       method: "POST",
       headers: {

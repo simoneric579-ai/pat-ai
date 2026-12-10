@@ -34,7 +34,9 @@ async function ericCouncil(req:Request,env:Env){
  if(!/^[A-Z0-9._-]{3,24}$/.test(symbol)||!["M5","M15","M30","H1","H4","D1"].includes(tf))return json({error:"Invalid symbol or timeframe."},400);
  const candles=Array.isArray(b.candles)?b.candles.slice(-80).filter((c:any)=>c&&["open","high","low","close"].every(k=>Number.isFinite(Number(c[k])))).map((c:any)=>({datetime:String(c.datetime||""),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)})):[];
  const price=Number(b.currentPrice),verifiedPrice=Number.isFinite(price)&&price>0?price:null;
- const newsText=typeof b.newsContext==="string"?b.newsContext.slice(0,2500):"No verified news context supplied.";
+ const requestedNews=typeof b.newsContext==="string"?b.newsContext.trim():"";
+ const newsFeed=requestedNews?null:await fetchLiveEconomicEvents(env,["USD","EUR","GBP","JPY"]);
+ const newsText=requestedNews?requestedNews:(newsFeed&&newsFeed.events.length?"Verified economic calendar ("+newsFeed.source+"): "+JSON.stringify(newsFeed.events).slice(0,2500):"No verified economic calendar events returned ("+(newsFeed?.source||"unavailable")+"). News risk remains unverified.");
  const trades=Array.isArray(b.tradeHistory)?b.tradeHistory.slice(-20):[];
  const marketEvidence="Symbol: "+symbol+"\nTimeframe: "+tf+"\nVerified current price: "+(verifiedPrice??"NOT PROVIDED")+"\nVerified OHLC candles (oldest to newest): "+JSON.stringify(candles)+"\nNews context: "+newsText+"\nRecent journal records: "+JSON.stringify(trades).slice(0,5000)+"\nUser question: "+String(b.question||"Assess the current market and whether a trade is justified.").slice(0,1500);
  const roles=[

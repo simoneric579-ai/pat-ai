@@ -34,7 +34,7 @@
   <div class="card p-3"><div class="text-[10px] text-slate-400">Live price</div><div id="price" class="mono text-xl font-bold mt-1">—</div><div id="priceTime" class="text-[10px] text-slate-500 mt-1">Waiting for feed</div></div>
   <div class="card p-3"><div class="text-[10px] text-slate-400">Selected market</div><div id="marketLabel" class="mono text-lg font-bold mt-1">XAUUSD</div><div id="tfLabel" class="text-[10px] text-slate-500 mt-1">H1 · 100 candles</div></div>
   <div class="card p-3"><div class="text-[10px] text-slate-400">Eric analysis</div><div id="bias" class="text-lg font-bold mt-1 text-amber-300">WAIT</div><div id="confidence" class="text-[10px] text-slate-500 mt-1">Not analyzed</div></div>
-  <div class="card p-3"><div class="text-[10px] text-slate-400">Worker connection</div><div id="connection" class="text-lg font-bold mt-1 text-emerald-300">Checking</div><div class="text-[10px] text-slate-500 mt-1">Private server-side API keys</div></div>
+  <div class="card p-3"><div class="text-[10px] text-slate-400">Worker connection</div><div id="connection" class="text-lg font-bold mt-1 text-emerald-300">Checking</div><div class="text-[10px] text-slate-500 mt-1">Secure Worker connection · API keys remain private</div></div>
  </section>
  <section class="workspace grid grid-cols-[minmax(0,1.8fr)_minmax(320px,1fr)] gap-4 items-stretch">
   <div class="panel rounded-2xl p-3 sm:p-4 space-y-3">
@@ -71,20 +71,20 @@ const $=id=>document.getElementById(id);
 let symbol='XAUUSD',tf='1h',tfLabel='H1',candles=[],lastPrice=null,lastPlan=null,history=[];
 let autoSpeak=true,availableVoices=[];
 const synth=window.speechSynthesis;
-function preferredVoice(v){const n=(v.name+' '+v.lang).toLowerCase();return /male|daniel|david|james|george|oliver|arthur|google uk english|microsoft ryan|microsoft guy|en-gb/.test(n);}
+function preferredVoice(v){const n=(v.name+' '+v.lang).toLowerCase();return /male|daniel|david|james|george|oliver|arthur|ryan|guy|aaron|fred|alex|tom/i.test(n);}
 function loadVoices(){
  if(!synth)return;
  availableVoices=synth.getVoices().filter(v=>/^en([-_]|$)/i.test(v.lang)||/english/i.test(v.name));
  const sel=$('voiceSelect');if(!sel)return;const previous=localStorage.getItem('patwinEricVoice')||'';
  sel.replaceChildren();availableVoices.forEach(v=>{const o=document.createElement('option');o.value=v.voiceURI;o.textContent=v.name+' · '+v.lang;if(v.voiceURI===previous)o.selected=true;sel.append(o);});
- if(!previous){const best=availableVoices.find(preferredVoice)||availableVoices.find(v=>/en/i.test(v.lang));if(best)sel.value=best.voiceURI;}
+ if(!previous){const best=availableVoices.find(preferredVoice)||availableVoices.find(v=>/en-gb/i.test(v.lang))||availableVoices.find(v=>/en/i.test(v.lang));if(best)sel.value=best.voiceURI;}
  $('voiceStatus').textContent=availableVoices.length?'Voice ready · '+(availableVoices.find(v=>v.voiceURI===sel.value)?.name||'device voice'):'No English voice found yet. Check Android text-to-speech settings.';
 }
 function speakEric(text){
  if(!autoSpeak||!synth||!text)return;
  synth.cancel();const clean=String(text).replace(/\x60\x60\x60[\s\S]*?\x60\x60\x60/g,' code omitted ').replace(/[*#_>|]/g,' ').replace(/\s+/g,' ').trim();
  const utterance=new SpeechSynthesisUtterance(clean);const selected=availableVoices.find(v=>v.voiceURI===$('voiceSelect')?.value);
- if(selected)utterance.voice=selected;utterance.lang=selected?.lang||'en-GB';utterance.rate=.91;utterance.pitch=.76;utterance.volume=1;synth.speak(utterance);
+ if(selected)utterance.voice=selected;utterance.lang=selected?.lang||'en-GB';utterance.rate=.88;utterance.pitch=.60;utterance.volume=1;synth.speak(utterance);
 }
 if(synth){loadVoices();synth.onvoiceschanged=loadVoices;}
 $('voiceToggle')?.addEventListener('click',()=>{autoSpeak=!autoSpeak;$('voiceToggle').textContent=autoSpeak?'🔊 Auto-speak ON':'🔇 Auto-speak OFF';$('voiceToggle').classList.toggle('active',autoSpeak);if(!autoSpeak)synth?.cancel();});

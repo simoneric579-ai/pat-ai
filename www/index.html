@@ -119,23 +119,24 @@
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div class="glass rounded-2xl p-4">
           <p class="text-xs text-slate-400 font-medium">Eric V6.0 Engine</p>
-          <p class="text-xl font-bold text-white mt-1">Active • 91.4%</p>
-          <p class="text-[11px] text-emerald-400 mt-1">SMC + Liquidity Brain</p>
+          <p class="text-xl font-bold text-white mt-1">Awaiting live data</p>
+          <p class="text-[11px] text-slate-400 mt-1">AI analysis requires verified market evidence</p>
         </div>
         <div class="glass rounded-2xl p-4">
           <p class="text-xs text-slate-400 font-medium">XAU/USD Live Spot</p>
-          <p id="kpi-xau" class="text-xl font-bold text-cyan-300 mt-1">2,648.40</p>
-          <p id="kpi-xau-chg" class="text-[11px] text-emerald-400 mt-1">+0.64% Today</p>
+          <p id="kpi-xau" class="text-xl font-bold text-cyan-300 mt-1">--</p>
+          <p id="kpi-xau-chg" class="text-[11px] text-slate-400 mt-1">Awaiting live quote</p>
+          <p id="price-source" class="text-[10px] text-slate-500 mt-1">No quote verified yet</p>
         </div>
         <div class="glass rounded-2xl p-4">
           <p class="text-xs text-slate-400 font-medium">Active Cloud Bots</p>
-          <p id="kpi-bots" class="text-xl font-bold text-white mt-1">3 / 10 MT5</p>
-          <p class="text-[11px] text-violet-300 mt-1">VPS Latency: 4ms</p>
+          <p id="kpi-bots" class="text-xl font-bold text-white mt-1">0 / 10 MT5</p>
+          <p class="text-[11px] text-slate-400 mt-1">No verified bot sessions</p>
         </div>
         <div class="glass rounded-2xl p-4">
           <p class="text-xs text-slate-400 font-medium">PropPass Equity</p>
-          <p id="kpi-equity" class="text-xl font-bold text-emerald-300 mt-1">$106,420</p>
-          <p class="text-[11px] text-slate-400 mt-1">Target: $108,000 (+8%)</p>
+          <p id="kpi-equity" class="text-xl font-bold text-slate-300 mt-1">Not verified</p>
+          <p class="text-[11px] text-slate-400 mt-1">Connect a broker account for live equity</p>
         </div>
       </div>
 
@@ -397,6 +398,7 @@
               <span class="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-300 font-bold">Max DD: <span id="bt-dd">--</span></span>
             </div>
           </div>
+          <p id="bt-result-summary" class="text-xs text-slate-400">No historical test has been run yet.</p>
           <div class="relative h-72 w-full">
             <canvas id="backtestChart"></canvas>
           </div>
@@ -439,7 +441,7 @@
               <p class="text-xs font-bold text-white">MT5 Auto-Trading Execution</p>
               <p class="text-[11px] text-slate-400">Auto-send Eric V6.0 signals to Patwin_Eric_Bridge.mq5</p>
             </div>
-            <button id="btn-auto-trade" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">Auto-Trade: ON</button>
+            <button id="btn-auto-trade" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700">Auto-Trade: OFF</button>
           </div>
           <div class="p-3.5 rounded-xl bg-slate-950/80 border border-cyan-500/25 space-y-2.5 text-xs">
             <div class="flex items-center justify-between">
@@ -447,19 +449,19 @@
               <span id="broker-conn-badge" class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 font-bold text-[10px]">Ready to Connect</span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <input id="mt5-broker-server" type="text" value="Exness-MT5Real" placeholder="Broker Server" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs" />
-              <input id="mt5-account-login" type="text" value="8842190" placeholder="MT5 Login ID" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs" />
-              <input id="mt5-lot-default" type="number" step="0.01" value="0.10" placeholder="Lot Size" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs" />
+              <input id="mt5-broker-server" type="text" value="" placeholder="Broker Server" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs" />
+              <input id="mt5-account-login" type="text" value="" placeholder="MT5 Login ID" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs" />
+              <input id="mt5-lot-default" type="number" step="0.01" value="0.01" placeholder="Lot Size" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs" />
             </div>
             <button id="btn-connect-mt5" class="w-full py-2 rounded-lg bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 font-bold text-xs hover:opacity-90 transition">
-              Connect MT5 Broker &amp; Sync Auto-Execution
+              Check MT5 Connection
             </button>
           </div>
           <div class="pt-2 space-y-2.5" id="bot-list"></div>
           <div class="pt-2">
             <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">MT5 Execution Queue</p>
             <div id="mt5-exec-log" class="max-h-28 overflow-y-auto space-y-1.5 text-[11px] font-mono text-slate-300 bg-slate-950/70 p-2.5 rounded-xl border border-slate-800">
-              <div class="text-emerald-400">[READY] Waiting for Eric V6.0 signal or manual Execute click...</div>
+              <div class="text-slate-400">No verified MT5 session. No order has been submitted.</div>
             </div>
           </div>
         </div>
@@ -520,7 +522,7 @@
           </div>
           <div>
             <label class="block text-slate-400 mb-1">MT5 Bridge Account ID</label>
-            <input id="cfg-mt5-id" type="text" value="MT5-8842190" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-white font-mono" />
+            <input id="cfg-mt5-id" type="text" value="" placeholder="Set in Cloudflare Worker" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-white font-mono" />
           </div>
           <div class="flex flex-wrap gap-3 pt-2">
             <button id="btn-save-cfg" class="px-4 py-2.5 rounded-xl bg-cyan-400 text-slate-950 font-bold hover:bg-cyan-300 transition">Save Configuration</button>
@@ -1110,7 +1112,7 @@
     const levels=document.createElement('p');levels.className='text-xs text-slate-400';levels.textContent='Entry: '+(d.entry_zone||'—')+' | SL: '+(d.stop_loss||'—')+' | TP1: '+(d.tp1||'—')+' | RR: '+(d.risk_reward||'—');
     const source=document.createElement('p');source.className='text-[10px] text-slate-500';source.textContent='Source: '+(d.source||'unknown')+' • Markets checked: '+(d.markets_checked||[]).join(', ');
     card.append(title,detail,levels,source);
-    if(['BUY','SELL'].includes(side)){const explain=document.createElement('button');explain.className='px-3 py-1.5 rounded-lg bg-violet-500/15 text-violet-300 text-xs';explain.textContent='Explain this setup';explain.addEventListener('click',()=>speak(title.textContent+'. '+detail.textContent+'. Entry '+levels.textContent));card.append(explain);}
+    if(['BUY','SELL'].includes(side)){const actions=document.createElement('div');actions.className='flex gap-2';const explain=document.createElement('button');explain.className='px-3 py-1.5 rounded-lg bg-violet-500/15 text-violet-300 text-xs';explain.textContent='Explain this setup';explain.addEventListener('click',()=>speak(title.textContent+'. '+detail.textContent+'. '+levels.textContent));const execute=document.createElement('button');execute.className='px-3 py-1.5 rounded-lg bg-cyan-500/15 text-cyan-300 text-xs';execute.textContent='Review MT5 order';execute.addEventListener('click',()=>executeConfirmedSignal(d).catch(err=>notify(err.message)));actions.append(explain,execute);card.append(actions);}
     list.append(card);setText('scan-summary',side+' • '+(d.symbol||'')+': '+(d.reasons||[]).join(' '));setText('scan-confidence',String(d.confidence||0)+'/100 evidence score');
   }
   async function refreshHeatmap(){

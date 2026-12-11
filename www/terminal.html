@@ -92,6 +92,12 @@ body{background:radial-gradient(ellipse at 12% -8%,rgba(34,211,238,.12),transpar
  </section>
  <section class="panel rounded-2xl p-4 space-y-3">
   <div class="flex flex-wrap justify-between items-center gap-2"><div><b class="text-sm">Direct MT5 order ticket</b><p class="text-[10px] text-slate-400 mt-1">Manual orders only · server-side account and drawdown checks · no auto-execution</p></div><span id="executionReadyLabel" class="text-[10px] text-amber-300">Checking server readiness…</span></div>
+  <div class="card p-3 space-y-2">
+   <div class="flex flex-wrap items-center justify-between gap-2"><b class="text-xs">MT5 account connection</b><button id="refreshMt5Status" type="button" class="btn2">↻ Check now</button></div>
+   <div id="mt5ConnectionStatus" class="text-xs text-amber-300" aria-live="polite">Waiting for secure account check…</div>
+   <div id="mt5BalanceStatus" class="text-[10px] text-slate-400">Balance and connection are checked privately through the Cloudflare Worker. No broker password is stored in this app.</div>
+   <div class="text-[10px] text-slate-500">Patwin checks automatically every 60 seconds. A deposit does not repair incorrect broker credentials or an undeployed MetaApi account; those must be corrected in MetaApi.</div>
+  </div>
   <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
    <label class="text-[10px] text-slate-400">Side<select id="orderSide" class="field mt-1"><option value="BUY">BUY</option><option value="SELL">SELL</option></select></label>
    <label class="text-[10px] text-slate-400">Lot size<input id="orderLots" class="field mt-1 w-full" type="number" min="0.01" max="50" step="0.01" value="0.01"></label>
@@ -251,6 +257,27 @@ document.querySelectorAll('[data-tf]').forEach(b=>b.addEventListener('click',asy
 $('refresh').addEventListener('click',loadMarket);$('analyze').addEventListener('click',()=>analyze());$('runCouncil').addEventListener('click',runEricCouncil);$('runInstitutionalSignal').addEventListener('click',runInstitutionalSignal);document.querySelectorAll('.quick').forEach(b=>b.addEventListener('click',()=>analyze(b.dataset.prompt)));
 async function submitTerminalChat(){const q=$('chatInput').value.trim();if(!q)return;$('chatInput').value='';addMessage('user',q);await sendChat(q);}
 $('send').addEventListener('click',submitTerminalChat);
+async function refreshMt5Status(){
+ const label=$('mt5ConnectionStatus'),balance=$('mt5BalanceStatus'),button=$('refreshMt5Status');
+ if(label)label.textContent='Checking MetaApi account connection…';
+ if(button)button.disabled=true;
+ try{
+  const d=await api('/api/mt5/status');
+  executionReady=!!d.canExecute;
+  if(label){label.textContent=d.message||'MT5 status checked.';label.className='text-xs '+(d.status==='connected'?'text-emerald-300':d.status==='waiting_for_funds'?'text-amber-300':'text-rose-300');}
+  if(balance){const amount=Number.isFinite(Number(d.balance))?' · Balance: '+Number(d.balance).toFixed(2):'';balance.textContent='Connection: '+(d.connectionStatus||'unknown')+' · MetaApi state: '+(d.accountState||'unknown')+amount+' · Checked '+new Date(d.checkedAt||Date.now()).toLocaleTimeString();}
+  $('executionReadyLabel').textContent=executionReady?'MT5 connected · risk checks ready':'MT5 not ready · execution locked';
+  $('executionReadyLabel').className='text-[10px] '+(executionReady?'text-emerald-300':'text-amber-300');
+ }catch(e){
+  executionReady=false;
+  if(label){label.textContent='MT5 status could not be verified: '+e.message;label.className='text-xs text-rose-300';}
+  if(balance)balance.textContent='Live execution remains locked until MetaApi account status and balance can be verified.';
+  $('executionReadyLabel').textContent='MT5 status unverified · execution locked';
+  $('executionReadyLabel').className='text-[10px] text-amber-300';
+ }finally{updateOrderButton();if(button)button.disabled=false;}
+}
+$('refreshMt5Status')?.addEventListener('click',refreshMt5Status);
+setInterval(refreshMt5Status,60000);
 function updateOrderButton(){const b=$('sendLiveOrder');if(b)b.disabled=!executionReady||!$('orderSecret').value.trim()||!$('confirmLiveOrder').checked;}
 $('orderSecret').addEventListener('input',updateOrderButton);
 $('confirmLiveOrder').addEventListener('change',updateOrderButton);
@@ -306,7 +333,7 @@ $('runDailySignal')?.addEventListener('click',async()=>{
  out.textContent=lines.join('\n');speakEric(lines.join('. '));
  }catch(err){out.textContent='Daily scan returned no verified signal: '+err.message;}finally{b.disabled=false;}
 });
-async function init(){window.parent.postMessage({type:'PATWIN_WORKER_STATUS',message:'Terminal loaded. Checking Cloudflare Worker…'},'*');await populateMarketSymbols();renderChart();try{const h=await api('/health');executionReady=!!h.metaApiExecutionReady;$('connection').textContent=h.marketDataConfigured?'Worker online':'Market feed not configured';$('executionReadyLabel').textContent=executionReady?'Server execution configured':'Server execution not armed';$('executionReadyLabel').className='text-[10px] '+(executionReady?'text-emerald-300':'text-amber-300');updateOrderButton();window.parent.postMessage({type:'PATWIN_WORKER_STATUS',message:h.marketDataConfigured?'Cloudflare Worker online. Loading live prices…':'Worker online, but Twelve Data API key is not configured.'},'*');}catch(e){executionReady=false;$('connection').textContent='Unavailable';$('executionReadyLabel').textContent='Worker unavailable';updateOrderButton();$('feedStatus').textContent='Worker health check failed: '+e.message;window.parent.postMessage({type:'PATWIN_WORKER_STATUS',message:'Cloudflare Worker health check failed: '+e.message},'*');}await loadMarket();}
+async function init(){window.parent.postMessage({type:'PATWIN_WORKER_STATUS',message:'Terminal loaded. Checking Cloudflare Worker…'},'*');await populateMarketSymbols();renderChart();try{const h=await api('/health');executionReady=false;$('connection').textContent=h.marketDataConfigured?'Worker online':'Market feed not configured';$('executionReadyLabel').textContent='Verifying MT5 account…';$('executionReadyLabel').className='text-[10px] text-amber-300';updateOrderButton();await refreshMt5Status();window.parent.postMessage({type:'PATWIN_WORKER_STATUS',message:h.marketDataConfigured?'Cloudflare Worker online. Loading live prices…':'Worker online, but Twelve Data API key is not configured.'},'*');}catch(e){executionReady=false;$('connection').textContent='Unavailable';$('executionReadyLabel').textContent='Worker unavailable';updateOrderButton();$('feedStatus').textContent='Worker health check failed: '+e.message;window.parent.postMessage({type:'PATWIN_WORKER_STATUS',message:'Cloudflare Worker health check failed: '+e.message},'*');}await loadMarket();}
 init();
 </script>
 </body></html>

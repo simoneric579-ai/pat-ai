@@ -170,7 +170,18 @@ header .status-dot.ok{background:#54d6a0;box-shadow:0 0 12px rgba(84,214,160,.7)
 <main class="w-full max-w-[1600px] mx-auto p-3 md:p-6 space-y-5">
 <section id="tab-terminal" class="tab active space-y-3">
  <div class="flex flex-wrap justify-between items-end gap-2"><div><div class="text-xs uppercase tracking-widest text-cyan-300">Unified workspace</div><h2 class="text-xl md:text-2xl font-bold mt-1">TradingView + Eric AI Terminal</h2><p class="muted text-xs mt-1">Full interactive chart, market selector, timeframe controls and Eric's spoken analysis.</p></div><span class="pill">Same Patwin AI app</span></div>
- <div class="glass rounded-2xl overflow-hidden" style="height:calc(100vh - 190px);min-height:760px">
+ <div class="glass rounded-2xl p-3 space-y-3">
+  <div class="flex flex-wrap items-center gap-2">
+   <label class="text-xs muted">Market<select id="workspaceSymbol" class="field mt-1"><option value="XAUUSD">XAUUSD · Gold</option><option value="EURUSD">EURUSD · Euro</option><option value="GBPUSD">GBPUSD</option><option value="GBPJPY">GBPJPY</option><option value="USDJPY">USDJPY</option><option value="NAS100">NAS100</option></select></label>
+   <label class="text-xs muted">Timeframe<select id="workspaceTimeframe" class="field mt-1"><option value="15min">M15</option><option value="1h" selected>H1</option><option value="4h">H4</option><option value="1day">D1</option></select></label>
+   <button id="workspaceRefresh" type="button" class="btn">↻ Refresh</button>
+   <button id="workspaceAnalyze" type="button" class="btn">Analyze market</button>
+   <button id="workspaceCouncil" type="button" class="btn">Run Eric Council</button>
+   <button id="workspaceVoice" type="button" class="btn">🔊 Voice ON</button>
+  </div>
+  <div id="workspaceActionStatus" class="text-xs muted" aria-live="polite">Choose a market and timeframe, then run an action. Controls operate the terminal below.</div>
+ </div>
+ <div class="glass rounded-2xl overflow-hidden" style="height:calc(100vh - 260px);min-height:680px">
   <iframe id="terminalFrame" src="./terminal.html" title="Patwin AI TradingView and Eric AI terminal" style="width:100%;height:100%;border:0;background:#0b0e14" allow="clipboard-read; clipboard-write; autoplay; fullscreen" allowfullscreen></iframe>
  </div>
 </section>
@@ -295,7 +306,15 @@ window.addEventListener('DOMContentLoaded',()=>{renderPatwinJournal();renderPuls
 const DEFAULT_WORKER='https://pat-ai.simoneric579.workers.dev';
 let worker=localStorage.getItem('patwin_worker')||DEFAULT_WORKER;if(worker.includes('patwinai.simoneric579.workers.dev')||worker.includes('patwin-ai.simoneric579.workers.dev')){worker=DEFAULT_WORKER;localStorage.setItem('patwin_worker',worker);}let symbol='XAUUSD', timeframe='1h', candles=[], analysis=null, overlays={ob:true,fvg:true,liq:true};
 const $=id=>document.getElementById(id);
-window.addEventListener('message',e=>{if(e.data?.type==='PATWIN_OPEN_MENU')toggleMenu(true);});
+window.addEventListener('message',e=>{if(e.data?.type==='PATWIN_OPEN_MENU')toggleMenu(true);if(e.data?.type==='PATWIN_WORKER_STATUS'){const status=$('workspaceActionStatus');if(status)status.textContent=e.data.message||'Terminal status updated.';}});
+function sendWorkspaceCommand(type,payload={}){const frame=$('terminalFrame');if(!frame?.contentWindow){$('workspaceActionStatus').textContent='Terminal is not ready yet.';return;}frame.contentWindow.postMessage({type,...payload},'*');$('workspaceActionStatus').textContent='Sent '+type.replace('PATWIN_','').toLowerCase().replaceAll('_',' ')+' to Eric AI terminal.';}
+$('workspaceSymbol')?.addEventListener('change',e=>sendWorkspaceCommand('PATWIN_SELECT_SYMBOL',{symbol:e.target.value}));
+$('workspaceTimeframe')?.addEventListener('change',e=>sendWorkspaceCommand('PATWIN_SET_TIMEFRAME',{timeframe:e.target.value}));
+$('workspaceRefresh')?.addEventListener('click',()=>sendWorkspaceCommand('PATWIN_RUN_ACTION',{action:'refresh'}));
+$('workspaceAnalyze')?.addEventListener('click',()=>sendWorkspaceCommand('PATWIN_RUN_ACTION',{action:'analyze'}));
+$('workspaceCouncil')?.addEventListener('click',()=>sendWorkspaceCommand('PATWIN_RUN_ACTION',{action:'council'}));
+$('workspaceVoice')?.addEventListener('click',e=>{const on=e.currentTarget.dataset.on!=='true';e.currentTarget.dataset.on=String(on);e.currentTarget.textContent=on?'🔊 Voice ON':'🔇 Voice OFF';sendWorkspaceCommand('PATWIN_RUN_ACTION',{action:'voice',enabled:on});});
+$('terminalFrame')?.addEventListener('load',()=>{sendWorkspaceCommand('PATWIN_SELECT_SYMBOL',{symbol:$('workspaceSymbol')?.value||'XAUUSD'});sendWorkspaceCommand('PATWIN_SET_TIMEFRAME',{timeframe:$('workspaceTimeframe')?.value||'1h'});});
 function toggleMenu(forceOpen){
  const sidebar=$('sidebar'),scrim=$('scrim');
  if(!sidebar||!scrim)return;

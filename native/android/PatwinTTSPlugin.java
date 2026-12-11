@@ -1,6 +1,8 @@
 package com.patwin.ai;
 
 import android.os.Handler;
+import android.os.Bundle;
+import android.media.AudioAttributes;
 import android.os.Looper;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
@@ -27,6 +29,10 @@ public class PatwinTTSPlugin extends Plugin implements TextToSpeech.OnInitListen
     @Override public void onInit(int status) {
         ready = status == TextToSpeech.SUCCESS;
         if (ready && engine != null) {
+            engine.setAudioAttributes(new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build());
             engine.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                 @Override public void onStart(String id) {}
                 @Override public void onDone(String id) { finish(id, true, null); }
@@ -76,7 +82,9 @@ public class PatwinTTSPlugin extends Plugin implements TextToSpeech.OnInitListen
             engine.setPitch((float)Math.max(0.5, Math.min(1.5, pitch)));
             String id = UUID.randomUUID().toString();
             synchronized (this) { pending.put(id, call); }
-            int result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, id);
+            Bundle speechParams = new Bundle();
+            speechParams.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f);
+            int result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, speechParams, id);
             if (result == TextToSpeech.ERROR) {
                 synchronized (this) { pending.remove(id); }
                 call.reject("Android Text-to-Speech could not start. Check the installed speech engine.");

@@ -999,8 +999,9 @@
     name.textContent=sender+': ';body.className='text-slate-200';body.textContent=message;
     row.append(name,body);log.appendChild(row);log.scrollTop=log.scrollHeight;
   }
-  let activeEricAudio=null,activeEricObjectUrl=null;
+  let activeEricAudio=null,activeEricObjectUrl=null,ericSpeechGeneration=0;
   function stopEricSpeaking(showNotice=true){
+    ericSpeechGeneration++;
     try{if(activeEricAudio){activeEricAudio.pause();activeEricAudio.currentTime=0;activeEricAudio=null;}}catch{}
     try{if(activeEricObjectUrl){URL.revokeObjectURL(activeEricObjectUrl);activeEricObjectUrl=null;}}catch{}
     try{window.speechSynthesis?.cancel();}catch{}
@@ -1009,16 +1010,18 @@
   }
   async function speak(message){
     const text=String(message||'').trim();if(!text)return;
-    stopEricSpeaking(false);
+    stopEricSpeaking(false);const generation=ericSpeechGeneration;
     try{
       const r=await fetch(base()+'/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:text.slice(0,5800)})});
       if(r.ok){
+        if(generation!==ericSpeechGeneration)return;
         const blob=await r.blob(),url=URL.createObjectURL(blob),audio=new Audio(url);
         activeEricAudio=audio;activeEricObjectUrl=url;
         await new Promise((resolve,reject)=>{audio.onended=()=>{if(activeEricAudio===audio)activeEricAudio=null;if(activeEricObjectUrl===url){URL.revokeObjectURL(url);activeEricObjectUrl=null;}resolve(true)};audio.onerror=()=>{if(activeEricObjectUrl===url){URL.revokeObjectURL(url);activeEricObjectUrl=null;}reject(new Error('Cloud voice playback failed'))};audio.play().catch(reject)});
         return;
       }
     }catch(e){console.info('Cloud female voice unavailable; using device voice.',e);}
+    if(generation!==ericSpeechGeneration)return;
     try{
       const tts=window.Capacitor?.Plugins?.PatwinTTS;
       if(tts?.speak){await tts.speak({text,lang:'en-US',rate:0.96,pitch:1.08,volume:1});return;}
@@ -1091,7 +1094,7 @@
   async function askEric(){
     const input=$('trish-input'),message=(input?.value||'').trim();if(!message)return;
     appendChat('You',message);input.value='';
-    if(/\\b(analy[sz]e|analysis|scan|read)\\b.*\\b(market|chart|gold|forex|pair)\\b|\\b(full|automatic) market analysis\\b/i.test(message)){try{await runFullMarketAnalysis(message);}catch{}return;}
+    if(/\b(analy[sz]e|analysis|scan|read)\b.*\b(market|chart|gold|forex|pair)\b|\b(full|automatic) market analysis\b/i.test(message)){try{await runFullMarketAnalysis(message);}catch{}return;}
     try{
       const sym=symbol(),timeframe=tf();
       const [price,rows]=await Promise.all([livePrice(sym),liveCandles(sym,timeframe)]);
@@ -1259,7 +1262,7 @@
   if(chartPick&&chartFile)chartPick.addEventListener('click',()=>chartFile.click());
   intercept('btn-analyze-tv-chart',async()=>{
     const file=chartFile?.files?.[0];if(!file)throw new Error('Upload a TradingView screenshot first.');
-    if(!/^image\\/(png|jpeg|webp)$/.test(file.type)||file.size>8*1024*1024)throw new Error('Use a PNG, JPG or WebP screenshot up to 8 MB.');
+    if(!/^image\/(png|jpeg|webp)$/.test(file.type)||file.size>8*1024*1024)throw new Error('Use a PNG, JPG or WebP screenshot up to 8 MB.');
     const form=new FormData();form.append('file',file);form.append('pair',symbol());form.append('timeframe',tf());
     setText('scan-summary','Eric is reading the uploaded TradingView chart…');
     const d=await request('/api/analyze-chart',{method:'POST',body:form});setAnalysis(d);

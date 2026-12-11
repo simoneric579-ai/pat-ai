@@ -181,6 +181,92 @@ async function marketWatch(url:URL,env:Env){
  return json({generated_at:new Date().toISOString(),source:"Twelve Data",results:results.sort((a,b)=>symbols.indexOf(a.symbol)-symbols.indexOf(b.symbol))});
 }
 
+
+type LiveCandle={datetime:string;open:number;high:number;low:number;close:number;volume?:number};
+async function fetchLiveCandles(env:Env,symbol:string,interval:string,outputsize=200):Promise<LiveCandle[]>{
+ const key=env.TWELVE_DATA_API_KEY;if(!key)throw new Error("TWELVE_DATA_API_KEY is not configured.");
+ const url="https://api.twelvedata.com/time_series?symbol="+encodeURIComponent(providerSymbol(symbol))+"&interval="+encodeURIComponent(interval)+"&outputsize="+Math.min(500,Math.max(20,outputsize))+"&apikey="+encodeURIComponent(key);
+ const r=await fetch(url);const d:any=await r.json().catch(()=>({}));
+ if(!r.ok||d.status==="error"||!Array.isArray(d.values))throw new Error(d.message||"Live historical candles unavailable for "+symbol+".");
+ return d.values.slice().reverse().map((v:any)=>({datetime:String(v.datetime||""),open:Number(v.open),high:Number(v.high),low:Number(v.low),close:Number(v.close),volume:v.volume==null?undefined:Number(v.volume)})).filter((c:LiveCandle)=>[c.open,c.high,c.low,c.close].every(Number.isFinite)&&c.high>=Math.max(c.open,c.close,c.low)&&c.low<=Math.min(c.open,c.close,c.high));
+}
+async function liveCurrencyHeatmap(env:Env){
+ if(!env.TWELVE_DATA_API_KEY)return json({error:"TWELVE_DATA_API_KEY is not configured."},503);
+ const fxGroups=MARKET_UNIVERSE.filter(g=>g.group==="Forex majors"||g.group==="Forex minors");
+ const pairs=fxGroups.flatMap(g=>g.symbols);
+ const changes:{symbol:string;base:string;quote:string;changePct:number}[]=[];
+ const unavailable:{symbol:string;reason:string}[]=[];let cursor=0;
+ async function pull(){while(cursor<pairs.length){const symbol=pairs[cursor++];if(!symbol)continue;try{
+  const rows=await fetchLiveCandles(env,symbol,"1h",2);if(rows.length<2)throw new Error("Not enough hourly candles.");
+  const first=rows[0]!,last=rows[rows.length-1]!,changePct=(last.close-first.close)/first.close*100;
+  changes.push({symbol,base:symbol.slice(0,3),quote:symbol.slice(3,6),changePct});
+ }catch(e){unavailable.push({symbol,reason:e instanceof Error?e.message:"Live feed unavailable"});}}}
+ await Promise.all(Array.from({length:4},()=>pull()));
+ const raw:Record<string,{sum:number;count:number}>={};
+ for(const c of changes){for(const [currency,delta] of [[c.base,c.changePct],[c.quote,-c.changePct]] as [string,number][]){raw[currency]??={sum:0,count:0};raw[currency]!.sum+=delta;raw[currency]!.count++;}}
+ const averages=Object.entries(raw).map(([currency,v])=>({currency,changePct:v.sum/v.count,pairsCovered:v.count}));
+ if(!averages.length)return json({error:"No live FX candle data was returned; heatmap cannot be calculated.",unavailable},503);
+ const min=Math.min(...averages.map(x=>x.changePct)),max=Math.max(...averages.map(x=>x.changePct)),span=max-min||1;
+ const currencies=averages.map(x=>({...x,strength:Math.round(50+((x.changePct-min)/span-0.5)*100)})).sort((a,b)=>b.strength-a.strength);
+ return json({source:"Twelve Data live 1-hour candles",generated_at_utc:new Date().toISOString(),method:"Average percentage move across available major/minor FX pairs; base currency gets pair return and quote currency gets inverse return.",pairs_requested:pairs.length,pairs_covered:changes.length,partial:unavailable.length>0,currencies,pair_changes:changes,unavailable});
+}
+function atrAt(rows:LiveCandle[],end:number,period=14){const start=Math.max(1,end-period+1);let sum=0,n=0;for(let i=start;i<=end;i++){const c=rows[i]!,p=rows[i-1]!;sum+=Math.max(c.high-c.low,Math.abs(c.high-p.close),Math.abs(c.low-p.close));n++;}return n?sum/n:0;}
+function detectHistoricalZone(rows:LiveCandle[],signalIndex:number){
+ const earliest=Math.max(2,signalIndex-40);let best:any=null;
+ for(let start=earliest;start<=signalIndex-4;start++){
+  for(let len=1;len<=3;len++){
+   const end=start+len-1,departEnd=Math.min(signalIndex-1,end+3);if(end+2>signalIndex)continue;
+   const base=rows.slice(start,end+1),atr=atrAt(rows,end,14);if(!(atr>0))continue;
+   const high=Math.max(...base.map(c=>c.high)),low=Math.min(...base.map(c=>c.low));
+   if(high-low>atr*1.15)continue;
+   const bodyHigh=Math.max(...base.map(c=>Math.max(c.open,c.close))),bodyLow=Math.min(...base.map(c=>Math.min(c.open,c.close)));
+   const after=rows.slice(end+1,departEnd+1);if(after.length<2)continue;
+   const up=Math.max(...after.map(c=>c.close))-high,down=low-Math.min(...after.map(c=>c.close));
+   const upBody=after.filter(c=>c.close>c.open).length,downBody=after.filter(c=>c.close<c.open).length;
+   let zone:any=null;
+   if(up>=atr*1.4&&upBody>=2)zone={type:"demand",proximal:bodyHigh,distal:low};
+   else if(down>=atr*1.4&&downBody>=2)zone={type:"supply",proximal:bodyLow,distal:high};
+   if(!zone)continue;
+   const touches=rows.slice(departEnd+1,signalIndex).filter(c=>c.high>=Math.min(zone.proximal,zone.distal)&&c.low<=Math.max(zone.proximal,zone.distal)).length;
+   if(touches>0)continue;
+   if(!best||start>best.start)best={...zone,start,end,departEnd,atr};
+  }
+ }
+ return best;
+}
+async function runHistoricalBacktest(req:Request,env:Env){
+ const b:any=await req.json().catch(()=>null);if(!b||typeof b!=="object")return json({error:"JSON backtest settings required."},400);
+ const symbol=String(b.symbol||"XAUUSD").toUpperCase(),tf=String(b.timeframe||"H1").toUpperCase();
+ const intervalMap:Record<string,string>={M5:"5min",M15:"15min",M30:"30min",H1:"1h",H4:"4h",D1:"1day"};
+ if(!/^[A-Z0-9._-]{3,24}$/.test(symbol)||!intervalMap[tf])return json({error:"Select a supported symbol and timeframe."},400);
+ const riskPct=Math.min(5,Math.max(.1,Number(b.riskPct)||1)),rr=Math.min(6,Math.max(1,Number(b.rewardRisk)||2));
+ const initial=Math.max(100,Number(b.initialBalance)||10000);
+ let rows:LiveCandle[];try{rows=await fetchLiveCandles(env,symbol,intervalMap[tf]!,Math.min(500,Math.max(100,Number(b.candles)||400)));}catch(e){return json({error:e instanceof Error?e.message:"Historical live-feed request failed."},503);}
+ if(rows.length<80)return json({error:"At least 80 verified historical candles are required. Returned: "+rows.length},503);
+ const trades:any[]=[];let equity=initial,peak=initial,maxDd=0,win=0,loss=0,grossWin=0,grossLoss=0;
+ for(let i=40;i<rows.length-2;i++){
+  const zone=detectHistoricalZone(rows,i);if(!zone)continue;
+  const c=rows[i]!,lo=Math.min(zone.proximal,zone.distal),hi=Math.max(zone.proximal,zone.distal);
+  const touched=c.low<=hi&&c.high>=lo;
+  const rejected=zone.type==="demand"?c.close>c.open&&c.close>zone.proximal:c.close<c.open&&c.close<zone.proximal;
+  if(!touched||!rejected)continue;
+  const side=zone.type==="demand"?"BUY":"SELL",entry=rows[i+1]!.open,stop=side==="BUY"?zone.distal-zone.atr*.15:zone.distal+zone.atr*.15,risk=Math.abs(entry-stop);
+  if(!(risk>0))continue;
+  const target=side==="BUY"?entry+risk*rr:entry-risk*rr;let outcome:"WIN"|"LOSS"|"OPEN"="OPEN",exit=rows[rows.length-1]!.close,exitIndex=rows.length-1;
+  for(let j=i+1;j<rows.length;j++){const bar=rows[j]!;const hitStop=side==="BUY"?bar.low<=stop:bar.high>=stop,hitTarget=side==="BUY"?bar.high>=target:bar.low<=target;
+   if(hitStop){outcome="LOSS";exit=stop;exitIndex=j;break;}
+   if(hitTarget){outcome="WIN";exit=target;exitIndex=j;break;}
+  }
+  const rMultiple=outcome==="WIN"?rr:outcome==="LOSS"?-1:((side==="BUY"?exit-entry:entry-exit)/risk);
+  const pnl=equity*riskPct/100*rMultiple;equity+=pnl;if(outcome==="WIN"){win++;grossWin+=pnl;}else if(outcome==="LOSS"){loss++;grossLoss+=Math.abs(pnl);}
+  peak=Math.max(peak,equity);maxDd=Math.max(maxDd,(peak-equity)/peak*100);
+  trades.push({time:rows[i]!.datetime,symbol,side,entry,stop_loss:stop,take_profit:target,outcome,r_multiple:Number(rMultiple.toFixed(2)),pnl:Number(pnl.toFixed(2))});
+  i=Math.max(i,exitIndex-1);
+ }
+ const closed=win+loss,profitFactor=grossLoss?grossWin/grossLoss:grossWin?null:0;
+ return json({symbol,timeframe:tf,source:"Twelve Data historical OHLC",generated_at_utc:new Date().toISOString(),candles_tested:rows.length,first_candle:rows[0]!.datetime,last_candle:rows[rows.length-1]!.datetime,initial_balance:initial,final_equity:Number(equity.toFixed(2)),net_profit:Number((equity-initial).toFixed(2)),return_pct:Number(((equity/initial-1)*100).toFixed(2)),risk_per_trade_pct:riskPct,target_risk_reward:rr,total_trades:trades.length,closed_trades:closed,open_at_end:trades.filter(t=>t.outcome==="OPEN").length,wins:win,losses:loss,win_rate_pct:closed?Number((win/closed*100).toFixed(1)):0,profit_factor:profitFactor===null?"Not meaningful (no losses)":Number(profitFactor.toFixed(2)),max_drawdown_pct:Number(maxDd.toFixed(2)),spread_commission_slippage:"Not included: broker-specific costs were not supplied.",trades,equity_curve:[{label:"Start",equity:initial},...trades.map((t,i)=>({label:t.time,equity:Number((trades.slice(0,i+1).reduce((a,x)=>a+x.pnl,initial)).toFixed(2))}))]});
+}
+
 const DAILY_CANDIDATES=["EURUSD","GBPUSD","USDJPY","AUDUSD","XAUUSD","XAGUSD","BTCUSD","ETHUSD","WTI"];
 const DAILY_SCHEMA:any={type:"OBJECT",properties:{signal:{type:"STRING",enum:["BUY","SELL","WAIT"]},symbol:{type:"STRING"},confidence:{type:"INTEGER"},entry_zone:{type:"STRING"},stop_loss:{type:"STRING"},tp1:{type:"STRING"},tp2:{type:"STRING"},risk_reward:{type:"STRING"},reasons:{type:"ARRAY",items:{type:"STRING"}},invalidation:{type:"STRING"},setup_type:{type:"STRING"}},required:["signal","symbol","confidence","entry_zone","stop_loss","tp1","tp2","risk_reward","reasons","invalidation","setup_type"]};
 async function signalOfDay(_req:Request,env:Env){
@@ -347,4 +433,4 @@ async function institutionalSignal(req:Request,env:Env){
  return json({engine:"Patwin Institutional Signal Engine",version:"1.0",symbol,generated_at_utc:new Date().toISOString(),decision,score,score_meaning:"Evidence score, not win probability.",components,timeframe_bias:{H4:h4.trend,H1:h1.trend,M15:m15.trend,M5:m5.trend},alignment:bull?"Bullish across all four timeframes":bear?"Bearish across all four timeframes":"Mixed / conflicting",liquidity_sweep:sweep?"Confirmed": "Not confirmed",zone_proximity:zoneNear?"Recent range-edge reaction candidate":"Not confirmed",entry_trigger:trigger?"M5 directional momentum confirmed":"Waiting for M5 confirmation",news:{source:calendar.source,verified:newsVerified,blocked:newsBlocked,blocking_events:blockers},plan:entry===null?null:{entry,stop_loss:stop,tp1:targets[0],tp2:targets[1],tp3:targets[2],risk_reward:["1:1.5","1:2","1:3"]},reasons,missing_evidence:[],execution:"ANALYSIS_ONLY — no order was placed."});
 }
 
-export default {async fetch(request:Request,env:Env):Promise<Response>{const u=new URL(request.url);if(request.method==="OPTIONS")return new Response(null,{status:204,headers:CORS});try{if(u.pathname==="/api/tts"&&request.method==="POST")return await geminiTTS(request,env);if(u.pathname==="/api/mt5/status"&&request.method==="GET")return await mt5ConnectionStatus(env);if(u.pathname==="/health")return json({status:"ok",platform:"Patwin AI",assistant:"Eric",geminiConfigured:!!env.GEMINI_API_KEY,marketDataConfigured:!!env.TWELVE_DATA_API_KEY,metaApiCredentialsPresent:!!(env.METAAPI_TOKEN&&env.METAAPI_ACCOUNT_ID),metaApiExecutionReady:!!(env.METAAPI_TOKEN&&env.METAAPI_ACCOUNT_ID&&env.MT5_EXECUTION_SECRET&&env.EQUITY_STATE&&Number(env.INITIAL_ACCOUNT_BALANCE)>0),serverSideDrawdownMonitor:!!env.EQUITY_STATE,mt5BridgeConfigured:!!(env.MT5_BRIDGE_URL&&env.MT5_BRIDGE_SECRET),liveExecution:"requires_verified_account_metrics"});if(u.pathname==="/api/supply-demand/analyze"&&request.method==="POST")return await sd(request,env);if(u.pathname==="/api/eric/council"&&request.method==="POST")return await ericCouncil(request,env);if(["/api/eric/chat","/chat"].includes(u.pathname)&&request.method==="POST")return await chat(request,env);if(u.pathname==="/api/news-iq"&&request.method==="POST")return await news(request,env);if(u.pathname==="/api/signal-of-day"&&request.method==="POST")return await signalOfDay(request,env);if(u.pathname==="/api/institutional-signal"&&request.method==="POST")return await institutionalSignal(request,env);if(u.pathname==="/market-universe"&&request.method==="GET")return await marketUniverse();if(u.pathname==="/market-watch"&&request.method==="GET")return await marketWatch(u,env);if(u.pathname==="/market-data"&&request.method==="GET")return await cachedMarket(request,env);if(u.pathname==="/market-candles"&&request.method==="GET")return await cachedMarket(request,env,true);if(u.pathname==="/api/mt5/execute"&&request.method==="POST")return await executeMetaApiTrade(request,env);if(u.pathname==="/api/execute-mt5"&&request.method==="POST")return await mt5(request,env);if(u.pathname==="/api/analyze-chart"&&request.method==="POST"){const f=await request.formData(),file=f.get("file") as File|null;if(!file||typeof file.arrayBuffer!=="function")return json({error:"Chart image required."},400);if(!file.type.startsWith("image/")||file.size>8*1024*1024)return json({error:"Upload an image up to 8 MB."},415);const prompt="Analyze the uploaded "+String(f.get("pair")||"XAUUSD")+" "+String(f.get("timeframe")||"H1")+" chart screenshot as a professional SMC trader. Read visible price scale and candles carefully. Identify trend and market structure, liquidity sweep, fresh supply/demand or order-block reaction, fair value gap, confirmation candle and invalidation. Return BUY only when the image clearly supports a high-quality long setup, SELL only for a high-quality short setup, otherwise WAIT. Never invent unreadable prices: write Not visible in that field and use WAIT if exact levels cannot be grounded. Confidence is setup-evidence strength, not probability of profit. Give concise explicit reasons and confirmation still required.";const schema={type:"OBJECT",properties:{pair:{type:"STRING"},timeframe:{type:"STRING"},signal:{type:"STRING",enum:["BUY","SELL","WAIT"]},setup_type:{type:"STRING"},bias:{type:"STRING",enum:["Bullish","Bearish","Range"]},confidence:{type:"INTEGER"},entry_zone:{type:"STRING"},stop_loss:{type:"STRING"},tp1:{type:"STRING"},tp2:{type:"STRING"},risk_reward:{type:"STRING"},invalidation:{type:"STRING"},key_zones:{type:"ARRAY",items:{type:"STRING"}},reasons:{type:"ARRAY",items:{type:"STRING"}},confirmation_needed:{type:"STRING"},summary:{type:"STRING"}},required:["pair","timeframe","signal","setup_type","bias","confidence","entry_zone","stop_loss","tp1","tp2","risk_reward","invalidation","key_zones","reasons","confirmation_needed","summary"]};const raw=await ai(env,[{role:"user",parts:[{inline_data:{mime_type:file.type,data:enc(new Uint8Array(await file.arrayBuffer()))}},{text:prompt}]}],"You are a disciplined chart analyst. Analysis only; no order claims.",schema);try{return json(JSON.parse(raw))}catch{return json({error:"Invalid chart analysis JSON."},502)}}if(u.pathname.startsWith("/api/"))return json({error:"Not found"},404);return env.ASSETS.fetch(request)}catch(e){return json({error:e instanceof Error?e.message:"Worker error"},500)}}};
+export default {async fetch(request:Request,env:Env):Promise<Response>{const u=new URL(request.url);if(request.method==="OPTIONS")return new Response(null,{status:204,headers:CORS});try{if(u.pathname==="/api/tts"&&request.method==="POST")return await geminiTTS(request,env);if(u.pathname==="/api/mt5/status"&&request.method==="GET")return await mt5ConnectionStatus(env);if(u.pathname==="/health")return json({status:"ok",platform:"Patwin AI",assistant:"Eric",geminiConfigured:!!env.GEMINI_API_KEY,marketDataConfigured:!!env.TWELVE_DATA_API_KEY,metaApiCredentialsPresent:!!(env.METAAPI_TOKEN&&env.METAAPI_ACCOUNT_ID),metaApiExecutionReady:!!(env.METAAPI_TOKEN&&env.METAAPI_ACCOUNT_ID&&env.MT5_EXECUTION_SECRET&&env.EQUITY_STATE&&Number(env.INITIAL_ACCOUNT_BALANCE)>0),serverSideDrawdownMonitor:!!env.EQUITY_STATE,mt5BridgeConfigured:!!(env.MT5_BRIDGE_URL&&env.MT5_BRIDGE_SECRET),liveExecution:"requires_verified_account_metrics"});if(u.pathname==="/api/supply-demand/analyze"&&request.method==="POST")return await sd(request,env);if(u.pathname==="/api/eric/council"&&request.method==="POST")return await ericCouncil(request,env);if(["/api/eric/chat","/chat"].includes(u.pathname)&&request.method==="POST")return await chat(request,env);if(u.pathname==="/api/news-iq"&&request.method==="POST")return await news(request,env);if(u.pathname==="/api/signal-of-day"&&request.method==="POST")return await signalOfDay(request,env);if(u.pathname==="/api/market/heatmap"&&request.method==="GET")return await liveCurrencyHeatmap(env);if(u.pathname==="/api/backtest"&&request.method==="POST")return await runHistoricalBacktest(request,env);if(u.pathname==="/api/institutional-signal"&&request.method==="POST")return await institutionalSignal(request,env);if(u.pathname==="/market-universe"&&request.method==="GET")return await marketUniverse();if(u.pathname==="/market-watch"&&request.method==="GET")return await marketWatch(u,env);if(u.pathname==="/market-data"&&request.method==="GET")return await cachedMarket(request,env);if(u.pathname==="/market-candles"&&request.method==="GET")return await cachedMarket(request,env,true);if(u.pathname==="/api/mt5/execute"&&request.method==="POST")return await executeMetaApiTrade(request,env);if(u.pathname==="/api/execute-mt5"&&request.method==="POST")return await mt5(request,env);if(u.pathname==="/api/analyze-chart"&&request.method==="POST"){const f=await request.formData(),file=f.get("file") as File|null;if(!file||typeof file.arrayBuffer!=="function")return json({error:"Chart image required."},400);if(!file.type.startsWith("image/")||file.size>8*1024*1024)return json({error:"Upload an image up to 8 MB."},415);const prompt="Analyze the uploaded "+String(f.get("pair")||"XAUUSD")+" "+String(f.get("timeframe")||"H1")+" chart screenshot as a professional SMC trader. Read visible price scale and candles carefully. Identify trend and market structure, liquidity sweep, fresh supply/demand or order-block reaction, fair value gap, confirmation candle and invalidation. Return BUY only when the image clearly supports a high-quality long setup, SELL only for a high-quality short setup, otherwise WAIT. Never invent unreadable prices: write Not visible in that field and use WAIT if exact levels cannot be grounded. Confidence is setup-evidence strength, not probability of profit. Give concise explicit reasons and confirmation still required.";const schema={type:"OBJECT",properties:{pair:{type:"STRING"},timeframe:{type:"STRING"},signal:{type:"STRING",enum:["BUY","SELL","WAIT"]},setup_type:{type:"STRING"},bias:{type:"STRING",enum:["Bullish","Bearish","Range"]},confidence:{type:"INTEGER"},entry_zone:{type:"STRING"},stop_loss:{type:"STRING"},tp1:{type:"STRING"},tp2:{type:"STRING"},risk_reward:{type:"STRING"},invalidation:{type:"STRING"},key_zones:{type:"ARRAY",items:{type:"STRING"}},reasons:{type:"ARRAY",items:{type:"STRING"}},confirmation_needed:{type:"STRING"},summary:{type:"STRING"}},required:["pair","timeframe","signal","setup_type","bias","confidence","entry_zone","stop_loss","tp1","tp2","risk_reward","invalidation","key_zones","reasons","confirmation_needed","summary"]};const raw=await ai(env,[{role:"user",parts:[{inline_data:{mime_type:file.type,data:enc(new Uint8Array(await file.arrayBuffer()))}},{text:prompt}]}],"You are a disciplined chart analyst. Analysis only; no order claims.",schema);try{return json(JSON.parse(raw))}catch{return json({error:"Invalid chart analysis JSON."},502)}}if(u.pathname.startsWith("/api/"))return json({error:"Not found"},404);return env.ASSETS.fetch(request)}catch(e){return json({error:e instanceof Error?e.message:"Worker error"},500)}}};

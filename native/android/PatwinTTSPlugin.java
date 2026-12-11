@@ -89,6 +89,12 @@ public class PatwinTTSPlugin extends Plugin implements TextToSpeech.OnInitListen
             if (result == TextToSpeech.ERROR) {
                 synchronized (this) { pending.remove(id); }
                 call.reject("Android Text-to-Speech could not start. Check the installed speech engine.");
+            } else {
+                // Avoid leaving the app stuck on "Eric is speaking" if Android
+                // never sends an utterance completion or error callback.
+                long timeoutMs = Math.max(8000L, Math.min(60000L, text.length() * 120L));
+                handler.postDelayed(() -> finish(id, false,
+                    "Android speech did not report completion. Check media volume and the selected speech engine."), timeoutMs);
             }
         } catch (Exception ex) {
             call.reject("Android voice error: " + ex.getMessage());

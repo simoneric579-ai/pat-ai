@@ -1038,6 +1038,14 @@
     setText('lens-tp',[d.tp1,d.tp2].filter(Boolean).join(' / ')||'—');
     setText('lens-rr',d.risk_reward||'—');
     setText('lens-notes',d.summary||(d.reasons||[]).join(' ')||'No additional notes.');
+    setText('sd-total-score',String(d.confidence??0)+'/100 evidence score');
+    const bestZone=(d.zones||[])[0]||null;
+    setText('sd-fresh',bestZone?.freshness||'No validated zone');
+    setText('sd-pattern',bestZone?.pattern||'Not detected');
+    setText('sd-bos',d.market_structure||'Not confirmed');
+    setText('sd-htf',d.timeframes_checked?.length?d.timeframes_checked.join(' / '):'Not checked');
+    const allReasons=(d.reasons||d.why_we_take_trade||[]).join(' ').toLowerCase();
+    setText('sd-sweep',/sweep|liquidity grab/.test(allReasons)?'Evidence noted':'Not confirmed');
     if(d.reasons?.length)appendChat('Eric',d.reasons.join(' '));
   }
   async function runSupplyDemand(){

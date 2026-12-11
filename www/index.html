@@ -1015,7 +1015,7 @@
   async function speak(message){
     const text=String(message||'').trim();if(!text)return;
     try{
-      const tts=window.Capacitor?.Plugins?.TextToSpeech;
+      const tts=window.Capacitor?.Plugins?.PatwinTTS;
       if(tts?.speak){await tts.speak({text,lang:'en-US',rate:0.96,pitch:0.95,volume:1});return;}
     }catch{}
     try{
@@ -1205,10 +1205,20 @@
   const mic=$('btn-trish-mic');
   if(mic)mic.addEventListener('click',e=>{
     e.preventDefault();e.stopImmediatePropagation();
+    const nativeSpeech=window.Capacitor?.Plugins?.PatwinSTT;
+    if(nativeSpeech?.listen){
+      notify('Listening… speak your market question.');
+      nativeSpeech.listen({lang:'en-US'}).then(result=>{
+        const heard=String(result?.text||'').trim();
+        if($('trish-input'))$('trish-input').value=heard;
+        if(heard)askEric();else notify('No speech was recognized. Try again.');
+      }).catch(err=>notify(err.message||'Android microphone input failed.'));
+      return;
+    }
     const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-    if(!SR){notify('Voice input is not supported in this Android browser. Type your question instead.');return;}
+    if(!SR){notify('Voice input is unavailable in this browser. Type your question instead.');return;}
     const rec=new SR();rec.lang='en-US';rec.interimResults=false;rec.maxAlternatives=1;
-    rec.onresult=ev=>{const heard=ev.results?.[0]?.[0]?.transcript||'';if($('trish-input'))$('trish-input').value=heard;askEric();};
+    rec.onresult=ev=>{const heard=ev.results?.[0]?.[0]?.transcript||'';if($('trish-input'))$('trish-input').value=heard;if(heard)askEric();};
     rec.onerror=()=>notify('Microphone input failed. Check app microphone permission.');
     rec.start();notify('Listening… speak your market question.');
   },true);

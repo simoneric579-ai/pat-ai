@@ -30,13 +30,14 @@ public class PatwinTTSPlugin extends Plugin implements TextToSpeech.OnInitListen
         ready = status == TextToSpeech.SUCCESS;
         if (ready && engine != null) {
             engine.setAudioAttributes(new AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+                .setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                 .build());
             engine.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                @Override public void onStart(String id) {}
+                @Override public void onStart(String id) { handler.post(() -> { /* playback has actually started */ }); }
                 @Override public void onDone(String id) { finish(id, true, null); }
                 @Override public void onError(String id) { finish(id, false, "Android speech engine failed while speaking."); }
+                @Override public void onError(String id, int errorCode) { finish(id, false, "Android speech engine error code: " + errorCode); }
                 @Override public void onStop(String id, boolean interrupted) { finish(id, false, "Speech stopped."); }
             });
         }

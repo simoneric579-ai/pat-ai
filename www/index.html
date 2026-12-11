@@ -335,18 +335,18 @@
             <div class="p-3.5 rounded-xl bg-slate-900/80 border border-emerald-500/25 space-y-2 text-xs">
               <div class="flex items-center justify-between">
                 <span class="font-bold text-emerald-300">Supply &amp; Demand Zone Validity</span>
-                <span id="sd-total-score" class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">94 / 100 (A+ Valid)</span>
+                <span id="sd-total-score" class="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-bold">Not scored</span>
               </div>
               <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px] text-center">
-                <div class="p-1.5 rounded-lg bg-slate-950/80 border border-slate-800"><span class="text-slate-400 block">Freshness</span><span id="sd-fresh" class="font-bold text-emerald-300">Unmitigated</span></div>
-                <div class="p-1.5 rounded-lg bg-slate-950/80 border border-slate-800"><span class="text-slate-400 block">Pattern</span><span id="sd-pattern" class="font-bold text-cyan-300">DBR Demand</span></div>
-                <div class="p-1.5 rounded-lg bg-slate-950/80 border border-slate-800"><span class="text-slate-400 block">BOS</span><span id="sd-bos" class="font-bold text-emerald-300">Confirmed</span></div>
-                <div class="p-1.5 rounded-lg bg-slate-950/80 border border-slate-800"><span class="text-slate-400 block">HTF Align</span><span id="sd-htf" class="font-bold text-emerald-300">H4 Bullish</span></div>
-                <div class="p-1.5 rounded-lg bg-slate-950/80 border border-slate-800"><span class="text-slate-400 block">Sweep</span><span id="sd-sweep" class="font-bold text-cyan-300">Asian Low</span></div>
+                <div class="p-1.5 rounded-lg bg-slate-950/80 border border-slate-800"><span class="text-slate-400 block">Freshness</span><span id="sd-fresh" class="font-bold text-slate-300">Awaiting analysis</span></div>
+                <div class="p-1.5 rounded-lg bg-slate-950/80 border border-slate-800"><span class="text-slate-400 block">Pattern</span><span id="sd-pattern" class="font-bold text-slate-300">Not detected</span></div>
+                <div class="p-1.5 rounded-lg bg-slate-950/80 border border-slate-800"><span class="text-slate-400 block">BOS</span><span id="sd-bos" class="font-bold text-slate-300">Not checked</span></div>
+                <div class="p-1.5 rounded-lg bg-slate-950/80 border border-slate-800"><span class="text-slate-400 block">HTF Align</span><span id="sd-htf" class="font-bold text-slate-300">Not checked</span></div>
+                <div class="p-1.5 rounded-lg bg-slate-950/80 border border-slate-800"><span class="text-slate-400 block">Sweep</span><span id="sd-sweep" class="font-bold text-slate-300">Not confirmed</span></div>
               </div>
             </div>
             <p id="lens-notes" class="text-xs text-slate-300 leading-relaxed bg-slate-900/50 p-3.5 rounded-xl border border-slate-800/80">
-              Eric detected a fresh Drop-Base-Rally (DBR) Demand Zone after sweeping Asian session lows. Explosive departure broke H1 structure (BOS) with an unmitigated Fair Value Gap.
+              No analysis has been run. Zone details will appear only after verified live candles are checked.
             </p>
           </div>
         </div>
@@ -361,7 +361,7 @@
           <h2 class="text-base font-bold text-white">Prompt Trading &amp; AI Strategy Builder</h2>
           <div>
             <label class="block text-xs font-semibold text-slate-400 mb-1.5">Natural Language Prompt</label>
-            <textarea id="prompt-input" rows="3" class="w-full bg-slate-900/90 border border-slate-700 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-cyan-400" placeholder="e.g., Buy XAUUSD on London liquidity sweep with 1% risk and 1:3 RR">Buy XAUUSD when H1 sweeps Asian low and closes bullish with 1% risk and 1:3 RR</textarea>
+            <textarea id="prompt-input" rows="3" class="w-full bg-slate-900/90 border border-slate-700 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-cyan-400" placeholder="e.g., Buy XAUUSD on London liquidity sweep with 1% risk and 1:3 RR"></textarea>
           </div>
           <div class="grid grid-cols-2 gap-3 text-xs">
             <div>
@@ -446,7 +446,7 @@
           <div class="p-3.5 rounded-xl bg-slate-950/80 border border-cyan-500/25 space-y-2.5 text-xs">
             <div class="flex items-center justify-between">
               <span class="font-bold text-white">MT5 Broker Direct Connection</span>
-              <span id="broker-conn-badge" class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 font-bold text-[10px]">Ready to Connect</span>
+              <span id="broker-conn-badge" class="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-bold text-[10px]">Not verified</span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <input id="mt5-broker-server" type="text" value="" placeholder="Broker Server" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs" />
@@ -879,24 +879,7 @@
       log.scrollTop = log.scrollHeight;
     }
 
-    function answerTrishQuestion(q) {
-      const clean = q.trim();
-      if (!clean) return;
-      appendTrishChat('You', clean);
-      const lower = clean.toLowerCase();
-      let reply = '';
-      if (lower.includes('why') || lower.includes('reason') || lower.includes('trade')) {
-        reply = `We're watching ${currentPair} on ${currentTf} because price swept prior session liquidity, displaced with institutional volume, and left an unmitigated Fair Value Gap. Risk is strictly capped at 1% with invalidation below the order block.`;
-      } else if (lower.includes('gold') || lower.includes('xau')) {
-        reply = `XAU/USD is currently showing bullish order flow above 2,640. Look for pullbacks into the H1 discount zone before targeting 2,658 liquidity.`;
-      } else if (lower.includes('mt5') || lower.includes('auto') || lower.includes('bot')) {
-        reply = `MT5 Auto-Trade is ${autoTradeEnabled ? 'ON' : 'OFF'}. When enabled, any new Eric V6.0 signal is queued to your Cloudflare Worker so Patwin_Eric_Bridge.mq5 executes it on your MetaTrader 5 terminal.`;
-      } else {
-        reply = `${currentPair} (${currentTf}) structure remains intact. ${document.getElementById('scan-summary').textContent} Always wait for candle close confirmation before sizing up.`;
-      }
-      appendTrishChat('Eric V6.0', reply);
-      speakText(reply);
-    }
+    function answerTrishQuestion() { return; }
 
     document.getElementById('btn-trish-speak').addEventListener('click', () => {
       const summary = document.getElementById('scan-summary').textContent;

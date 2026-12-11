@@ -164,24 +164,21 @@
           </div>
           <div class="flex items-center justify-between text-[11px]">
             <div class="flex gap-1.5">
-              <button id="btn-mode-eric" class="px-2.5 py-1 rounded-lg bg-cyan-500/20 text-cyan-300 font-bold border border-cyan-500/35">Eric S&amp;D Drawn Chart</button>
-              <button id="btn-mode-tv" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-semibold border border-slate-700 hover:text-white">Live TradingView Chart</button>
+              <button id="btn-mode-eric" class="hidden" type="button" aria-hidden="true">Legacy chart disabled</button>
+              <button id="btn-mode-tv" class="px-2.5 py-1 rounded-lg bg-cyan-500/20 text-cyan-300 font-bold border border-cyan-500/35">Live TradingView Chart</button>
             </div>
-            <span id="zone-score-pill" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 font-bold">Valid Zone Score: 94/100 (A+)</span>
+            <span id="zone-score-pill" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-semibold">Zone validation: waiting for live analysis</span>
           </div>
-          <div id="eric-chart-wrap" class="relative h-72 w-full rounded-xl overflow-hidden bg-slate-950/80 border border-slate-800">
-            <canvas id="ericZoneCanvas" class="w-full h-full block"></canvas>
-            <canvas id="marketChart" class="hidden"></canvas>
-          </div>
-          <div id="tv-chart-wrap" class="hidden relative h-72 w-full rounded-xl overflow-hidden border border-slate-800 bg-slate-950">
+          <div id="eric-chart-wrap" class="hidden" aria-hidden="true"></div>
+          <div id="tv-chart-wrap" class="relative h-72 w-full rounded-xl overflow-hidden border border-slate-800 bg-slate-950">
             <div id="tv_widget_container" class="w-full h-full"></div>
           </div>
           <div id="ai-scan-banner" class="p-3.5 rounded-xl bg-slate-900/75 border border-cyan-500/25 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div>
               <span class="font-bold text-cyan-300">Eric V6.0 Market Read:</span>
-              <span id="scan-summary" class="text-slate-200 ml-1">Bullish Order Block holding at 2,641.50 on H1; liquidity sweep above 2,655.00 targeted.</span>
+              <span id="scan-summary" class="text-slate-200 ml-1">Awaiting verified live price and candle analysis.</span>
             </div>
-            <span id="scan-confidence" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 font-bold">92% Confidence</span>
+            <span id="scan-confidence" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-bold">Not scored</span>
           </div>
           <!-- Eric V6.0 Interactive Voice & Reasoning Console -->
           <div class="p-4 rounded-xl bg-slate-950/70 border border-violet-500/30 space-y-3">
@@ -200,7 +197,7 @@
               </div>
             </div>
             <div id="trish-chat-log" class="max-h-36 overflow-y-auto space-y-2 text-xs text-slate-300 bg-slate-900/60 p-3 rounded-xl border border-slate-800">
-              <div><span class="font-bold text-cyan-300">Eric V6.0:</span> Gold (XAU/USD) swept Asian session lows at 2,638.20 and displaced upward, leaving a clean H1 Bullish Order Block at 2,641.50. We take this BUY because institutional buyers defended discount pricing with a 1:3.2 RR targeting buy-side liquidity at 2,658.00.</div>
+              <div><span class="font-bold text-cyan-300">Eric:</span> I will explain only verified live market evidence. Select a pair and run an analysis to begin.</div>
             </div>
             <div class="flex gap-2">
               <input id="trish-input" type="text" placeholder="Ask Eric why we're taking this trade, market bias, or risk..." class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400" />
@@ -234,22 +231,7 @@
             <h2 class="text-sm font-bold text-white uppercase tracking-wider">AI News Trading (NFP / CPI)</h2>
             <span class="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 text-[11px] font-semibold">High Impact Ready</span>
           </div>
-          <div class="space-y-2.5 text-xs">
-            <div class="p-3 rounded-xl bg-slate-900/70 border border-slate-800 flex items-center justify-between">
-              <div>
-                <p class="font-bold text-white">US Core CPI (m/m)</p>
-                <p class="text-slate-400">Forecast: 0.3% • AI Bias: Straddle Buy Stop / Sell Stop</p>
-              </div>
-              <span class="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-300 font-bold">USD</span>
-            </div>
-            <div class="p-3 rounded-xl bg-slate-900/70 border border-slate-800 flex items-center justify-between">
-              <div>
-                <p class="font-bold text-white">US Non-Farm Payrolls</p>
-                <p class="text-slate-400">Auto-hedge enabled 2 mins prior on Platinum bots</p>
-              </div>
-              <span class="px-2.5 py-1 rounded-lg bg-cyan-500/15 text-cyan-300 font-bold">XAU/USD</span>
-            </div>
-          </div>
+          <div id="dashboard-news-events" class="space-y-2.5 text-xs text-slate-400">Waiting for verified live economic calendar events…</div>
         </div>
       </div>
     </section>
@@ -262,14 +244,14 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 class="text-base font-bold text-white">Eric V6.0 — AI News IQ &amp; Macro Predictor</h2>
-              <p class="text-xs text-slate-400">Predicts surprise direction, hawkish/dovish central bank tone, and exact post-news execution.</p>
+              <p class="text-xs text-slate-400">Analyzes verified calendar data and clearly labeled headline scenarios. It cannot know an unreleased result or guarantee a market reaction.</p>
             </div>
             <span class="px-2.5 py-1 rounded-lg bg-violet-500/20 text-violet-300 border border-violet-500/35 text-xs font-bold">News IQ Engine Active</span>
           </div>
 
           <div class="space-y-2.5">
             <label class="block text-xs font-semibold text-slate-300">Analyze Breaking Headline, Fed/ECB Speech, or Economic Release</label>
-            <textarea id="newsiq-input" rows="3" class="w-full bg-slate-900/90 border border-slate-700 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-cyan-400" placeholder="Paste any headline or data release (e.g. US Core CPI comes in at 0.2% vs 0.3% forecast; Fed signals rate cut)...">US Core CPI m/m prints 0.2% vs 0.3% consensus; Fed officials note cooling labor market and disinflation progress.</textarea>
+            <textarea id="newsiq-input" rows="3" class="w-full bg-slate-900/90 border border-slate-700 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-cyan-400" placeholder="Optional: paste a headline or actual release. Eric will label it as user-supplied until independently verified..."></textarea>
             <div class="flex flex-wrap gap-2">
               <button id="btn-analyze-news" class="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950 font-bold text-xs hover:opacity-90 transition">Run AI News IQ Prediction</button>
               <button id="btn-speak-news" class="px-3.5 py-2 rounded-xl bg-violet-500/20 text-violet-200 border border-violet-500/35 text-xs font-semibold hover:bg-violet-500/30 transition">🔊 Speak Briefing</button>
@@ -282,32 +264,30 @@
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
               <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800">
                 <p class="text-[11px] text-slate-400">Fed / Policy Tone</p>
-                <p id="niq-tone" class="text-sm font-extrabold text-emerald-300 mt-0.5">Dovish (-68)</p>
+                <p id="niq-tone" class="text-sm font-extrabold text-slate-300 mt-0.5">Awaiting live calendar</p>
               </div>
               <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800">
                 <p class="text-[11px] text-slate-400">DXY (USD) Bias</p>
-                <p id="niq-usd" class="text-sm font-extrabold text-rose-400 mt-0.5">BEARISH</p>
+                <p id="niq-usd" class="text-sm font-extrabold text-slate-300 mt-0.5">Unverified</p>
               </div>
               <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800">
                 <p class="text-[11px] text-slate-400">Gold (XAU/USD)</p>
-                <p id="niq-xau" class="text-sm font-extrabold text-emerald-300 mt-0.5">STRONG BUY</p>
+                <p id="niq-xau" class="text-sm font-extrabold text-slate-300 mt-0.5">No prediction yet</p>
               </div>
               <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800">
                 <p class="text-[11px] text-slate-400">Expected Spike</p>
-                <p id="niq-spike" class="text-sm font-extrabold text-cyan-300 mt-0.5">+180 Pips</p>
+                <p id="niq-spike" class="text-sm font-extrabold text-slate-300 mt-0.5">No volatility estimate</p>
               </div>
             </div>
-            <p id="niq-thesis" class="text-xs text-slate-300 leading-relaxed">
-              <span class="font-bold text-cyan-300">Eric News IQ Playbook:</span> Cooler Core CPI increases probability of dovish rate path, weakening USD yields and driving institutional inflows into XAU/USD and EUR/USD. Wait 60 seconds after release for spread compression, then execute BUY on pullback to M5 FVG with 1% risk.
-            </p>
+            <p id="niq-thesis" class="text-xs text-slate-300 leading-relaxed">Waiting for verified live calendar data and AI analysis. No trade direction has been assumed.</p>
           </div>
         </div>
 
         <!-- Right: Upcoming High-Impact Economic Calendar Predictor -->
         <div class="glass rounded-2xl p-5 space-y-3">
           <div class="flex items-center justify-between">
-            <h3 class="text-sm font-bold text-white uppercase tracking-wider">High-Impact Predictions</h3>
-            <span class="text-[11px] text-cyan-300 font-semibold">Click to Load</span>
+            <h3 class="text-sm font-bold text-white uppercase tracking-wider">Live Economic Calendar</h3>
+            <span class="text-[11px] text-cyan-300 font-semibold">Verified source only</span>
           </div>
           <div id="news-calendar-list" class="space-y-2.5"></div>
         </div>
@@ -333,9 +313,7 @@
             <button id="btn-analyze-chart" class="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950 font-bold text-sm hover:opacity-90 transition">
               Analyze Chart with Eric V6.0
             </button>
-            <button id="btn-sample-chart" class="py-2.5 px-4 rounded-xl glass text-xs font-semibold text-slate-200 hover:text-white">
-              Load Sample Setup
-            </button>
+            <button id="btn-sample-chart" class="hidden" type="button" disabled>Sample setups disabled</button>
           </div>
         </div>
 
@@ -346,12 +324,12 @@
           </div>
           <div id="lens-result" class="space-y-3 text-sm">
             <div class="p-4 rounded-xl bg-slate-900/75 border border-slate-800 space-y-2">
-              <div class="flex justify-between"><span class="text-slate-400">Detected Structure</span><span id="lens-structure" class="font-bold text-emerald-300">Bullish BOS + H1 Order Block</span></div>
-              <div class="flex justify-between"><span class="text-slate-400">Recommended Bias</span><span id="lens-bias" class="font-bold text-white">BUY LIMIT (XAU/USD)</span></div>
-              <div class="flex justify-between"><span class="text-slate-400">Entry Zone</span><span id="lens-entry" class="font-mono text-cyan-300">2,642.50 – 2,644.00</span></div>
-              <div class="flex justify-between"><span class="text-slate-400">Stop Loss (SL)</span><span id="lens-sl" class="font-mono text-rose-400">2,636.00 (-65 pips)</span></div>
-              <div class="flex justify-between"><span class="text-slate-400">Take Profit 1 / 2</span><span id="lens-tp" class="font-mono text-emerald-400">2,656.00 / 2,668.00</span></div>
-              <div class="flex justify-between"><span class="text-slate-400">Risk : Reward</span><span id="lens-rr" class="font-bold text-violet-300">1 : 3.2</span></div>
+              <div class="flex justify-between"><span class="text-slate-400">Detected Structure</span><span id="lens-structure" class="font-bold text-slate-300">Not analyzed</span></div>
+              <div class="flex justify-between"><span class="text-slate-400">Recommended Bias</span><span id="lens-bias" class="font-bold text-slate-300">WAIT</span></div>
+              <div class="flex justify-between"><span class="text-slate-400">Entry Zone</span><span id="lens-entry" class="font-mono text-slate-300">—</span></div>
+              <div class="flex justify-between"><span class="text-slate-400">Stop Loss (SL)</span><span id="lens-sl" class="font-mono text-slate-300">—</span></div>
+              <div class="flex justify-between"><span class="text-slate-400">Take Profit 1 / 2</span><span id="lens-tp" class="font-mono text-slate-300">—</span></div>
+              <div class="flex justify-between"><span class="text-slate-400">Risk : Reward</span><span id="lens-rr" class="font-bold text-slate-300">—</span></div>
             </div>
             <div class="p-3.5 rounded-xl bg-slate-900/80 border border-emerald-500/25 space-y-2 text-xs">
               <div class="flex items-center justify-between">
@@ -388,9 +366,7 @@
             <div>
               <label class="block text-slate-400 mb-1">Strategy Model</label>
               <select id="bt-model" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-white">
-                <option value="smc">SMC Liquidity Sweep</option>
-                <option value="ema">EMA 20/50 Momentum</option>
-                <option value="rsi">RSI Divergence</option>
+                <option value="smc">Supply &amp; Demand (DBR / RBD)</option>
               </select>
             </div>
             <div>
@@ -402,12 +378,12 @@
               <input id="bt-rr" type="number" step="0.5" min="1" max="6" value="2.5" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-white" />
             </div>
             <div>
-              <label class="block text-slate-400 mb-1">Sample Trades</label>
-              <input id="bt-trades" type="number" min="20" max="200" value="60" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-white" />
+              <label class="block text-slate-400 mb-1">Historical Candles</label>
+              <input id="bt-trades" type="number" min="100" max="500" value="400" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-white" />
             </div>
           </div>
           <button id="btn-run-backtest" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950 font-bold text-xs hover:opacity-90 transition">
-            Generate EA &amp; Run Backtest
+            Run Live-History S&amp;D Backtest
           </button>
         </div>
 
@@ -416,9 +392,9 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="text-base font-bold text-white">Backtesting Studio — Equity Curve</h3>
             <div class="flex gap-3 text-xs">
-              <span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 font-bold">Win Rate: <span id="bt-winrate">64.2%</span></span>
-              <span class="px-2.5 py-1 rounded-lg bg-cyan-500/15 text-cyan-300 font-bold">Profit Factor: <span id="bt-pf">2.41</span></span>
-              <span class="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-300 font-bold">Max DD: <span id="bt-dd">4.1%</span></span>
+              <span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 font-bold">Win Rate: <span id="bt-winrate">--</span></span>
+              <span class="px-2.5 py-1 rounded-lg bg-cyan-500/15 text-cyan-300 font-bold">Profit Factor: <span id="bt-pf">--</span></span>
+              <span class="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-300 font-bold">Max DD: <span id="bt-dd">--</span></span>
             </div>
           </div>
           <div class="relative h-72 w-full">
@@ -435,25 +411,25 @@
         <div class="glass rounded-2xl p-5 space-y-4">
           <div class="flex items-center justify-between">
             <h2 class="text-base font-bold text-white">Patwin PropPass &amp; MT5 Cloud Bots</h2>
-            <span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 text-xs font-bold">VPS Online</span>
+            <span id="vps-status" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 text-xs font-bold">Status unverified</span>
           </div>
           <div class="space-y-3">
             <div>
               <div class="flex justify-between text-xs mb-1">
-                <span class="text-slate-400">Challenge Profit Progress ($6,420 / $8,000)</span>
-                <span class="text-emerald-300 font-bold">80.3%</span>
+                <span class="text-slate-400">Challenge Profit Progress</span>
+                <span id="proppass-progress" class="text-slate-300 font-bold">Awaiting verified account metrics</span>
               </div>
               <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
-                <div class="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 rounded-full" style="width: 80.3%"></div>
+                <div id="proppass-progress-bar" class="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 rounded-full" style="width: 0%"></div>
               </div>
             </div>
             <div>
               <div class="flex justify-between text-xs mb-1">
-                <span class="text-slate-400">Daily Drawdown Used (1.2% / 5.0% Max)</span>
-                <span class="text-cyan-300 font-bold">Safe</span>
+                <span class="text-slate-400">Daily Drawdown Used</span>
+                <span id="daily-dd-status" class="text-slate-300 font-bold">Unverified</span>
               </div>
               <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
-                <div class="h-full bg-cyan-400 rounded-full" style="width: 24%"></div>
+                <div id="daily-dd-bar" class="h-full bg-cyan-400 rounded-full" style="width: 0%"></div>
               </div>
             </div>
           </div>
@@ -608,100 +584,17 @@
     let currentTf = 'H1';
     let marketChart = null;
 
-    function generateSeries(pair, tf) {
-      const cfg = pairBases[pair];
-      const mult = tf === 'M15' ? 0.6 : tf === 'H1' ? 1 : tf === 'H4' ? 1.8 : 2.8;
-      let val = cfg.base;
-      const labels = [];
-      const data = [];
-      for (let i = 24; i >= 0; i--) {
-        labels.push(i === 0 ? 'Now' : `-${i}${tf[0].toLowerCase()}`);
-        val += (Math.sin(i * 0.65) * 0.6 + (Math.random() - 0.46)) * cfg.step * mult;
-        data.push(Number(val.toFixed(cfg.decimals)));
-      }
-      return { labels, data };
-    }
+    function generateSeries() { return { labels: [], data: [] }; }
 
-    let chartMode = 'eric';
+    let chartMode = 'tv';
 
-    function drawEricZoneChart() {
-      const canvas = document.getElementById('ericZoneCanvas');
-      if (!canvas) return;
-      const rect = canvas.parentElement.getBoundingClientRect();
-      const dpr = window.devicePixelRatio || 1;
-      const w = Math.max(300, rect.width || 640);
-      const h = Math.max(240, rect.height || 288);
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
-      const ctx = canvas.getContext('2d');
-      ctx.scale(dpr, dpr);
-
-      ctx.fillStyle = '#060913';
-      ctx.fillRect(0, 0, w, h);
-
-      // Subtle grid
-      ctx.strokeStyle = 'rgba(148,163,184,0.08)';
-      ctx.lineWidth = 1;
-      for (let y = 36; y < h - 20; y += 44) {
-        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
-      }
-
-      // Draw Supply Zone (top) and Demand Zone (bottom)
-      const supplyY = 26, supplyH = 38;
-      ctx.fillStyle = 'rgba(244, 63, 94, 0.16)';
-      ctx.fillRect(w * 0.12, supplyY, w * 0.82, supplyH);
-      ctx.strokeStyle = 'rgba(244, 63, 94, 0.55)';
-      ctx.strokeRect(w * 0.12, supplyY, w * 0.82, supplyH);
-      ctx.fillStyle = '#fda4af';
-      ctx.font = 'bold 10px Inter, sans-serif';
-      ctx.fillText('RBD SUPPLY ZONE (TP2 / LIQUIDITY)', w * 0.14, supplyY + 15);
-
-      const demandY = h - 78, demandH = 44;
-      ctx.fillStyle = 'rgba(16, 185, 129, 0.18)';
-      ctx.fillRect(w * 0.10, demandY, w * 0.84, demandH);
-      ctx.strokeStyle = 'rgba(16, 185, 129, 0.65)';
-      ctx.strokeRect(w * 0.10, demandY, w * 0.84, demandH);
-      ctx.fillStyle = '#6ee7b7';
-      ctx.fillText('FRESH DBR DEMAND ZONE (SCORE 94/100 A+)', w * 0.12, demandY + 16);
-
-      // Generate realistic candlesticks dipping into Demand then rallying
-      const candles = 28;
-      const stepX = (w * 0.84) / candles;
-      const startX = w * 0.08;
-      const pts = [0.42,0.48,0.52,0.47,0.55,0.62,0.68,0.74,0.78,0.71,0.60,0.51,0.45,0.38,0.44,0.52,0.65,0.73,0.69,0.61,0.54,0.46,0.36,0.30,0.26,0.22,0.19,0.16];
-      for (let i = 0; i < candles; i++) {
-        const o = pts[i] * (h - 50) + 25;
-        const c = (pts[Math.min(candles - 1, i + 1)] + (i % 2 === 0 ? -0.02 : 0.02)) * (h - 50) + 25;
-        const bull = c < o;
-        const x = startX + i * stepX;
-        const hi = Math.min(o, c) - 8;
-        const lo = Math.max(o, c) + 8;
-        ctx.strokeStyle = bull ? '#10b981' : '#f43f5e';
-        ctx.beginPath(); ctx.moveTo(x + 4, hi); ctx.lineTo(x + 4, lo); ctx.stroke();
-        ctx.fillStyle = bull ? '#10b981' : '#f43f5e';
-        ctx.fillRect(x, Math.min(o, c), Math.max(5, stepX * 0.55), Math.max(4, Math.abs(c - o)));
-      }
-
-      // Entry, SL, TP dashed lines drawn by Eric
-      const drawLine = (y, color, label) => {
-        ctx.save();
-        ctx.setLineDash([5, 4]);
-        ctx.strokeStyle = color;
-        ctx.beginPath(); ctx.moveTo(w * 0.45, y); ctx.lineTo(w * 0.96, y); ctx.stroke();
-        ctx.restore();
-        ctx.fillStyle = color;
-        ctx.font = 'bold 10px Inter, sans-serif';
-        ctx.fillText(label, w * 0.72, y - 4);
-      };
-      drawLine(demandY + 6, '#00e5ff', 'ERIC BUY ENTRY');
-      drawLine(demandY + demandH + 10, '#f43f5e', 'SL (INVALIDATION)');
-      drawLine(supplyY + supplyH - 4, '#10b981', 'TP TARGET (1:3.2 RR)');
-    }
+    function drawEricZoneChart() { return; }
 
     function loadTradingViewWidget() {
       const container = document.getElementById('tv_widget_container');
       if (!container) return;
-      const tvSym = currentPair === 'XAU/USD' ? 'OANDA:XAUUSD' : currentPair === 'EUR/USD' ? 'FX:EURUSD' : currentPair === 'GBP/USD' ? 'FX:GBPUSD' : 'FX:USDJPY';
+      const rawSymbol = currentPair.replaceAll('/', '').toUpperCase();
+      const tvSym = rawSymbol === 'XAUUSD' ? 'OANDA:XAUUSD' : rawSymbol === 'XAGUSD' ? 'OANDA:XAGUSD' : /^[A-Z]{6}$/.test(rawSymbol) ? 'FX:' + rawSymbol : 'TVC:' + rawSymbol;
       const tvInterval = currentTf === 'M15' ? '15' : currentTf === 'H1' ? '60' : currentTf === 'H4' ? '240' : 'D';
       container.innerHTML = '';
       if (typeof TradingView !== 'undefined') {
@@ -718,21 +611,11 @@
           container_id: 'tv_widget_container'
         });
       } else {
-        container.innerHTML = '<div class="flex items-center justify-center h-full text-xs text-slate-400">TradingView live feed loading or offline — switch to Eric S&amp;D Drawn Chart.</div>';
+        container.innerHTML = '<div class="flex items-center justify-center h-full text-xs text-slate-400">Live chart provider unavailable for this symbol. Verified Twelve Data prices and analysis remain available when connected.</div>';
       }
     }
 
-    function renderMarketChart() {
-      if (chartMode === 'eric') {
-        drawEricZoneChart();
-      } else {
-        loadTradingViewWidget();
-      }
-      const cfg = pairBases[currentPair];
-      if (currentPair === 'XAU/USD') {
-        document.getElementById('kpi-xau').textContent = (cfg.base + 4.2).toLocaleString(undefined, { minimumFractionDigits: 2 });
-      }
-    }
+    function renderMarketChart() { loadTradingViewWidget(); }
 
     document.getElementById('btn-mode-eric').addEventListener('click', () => {
       chartMode = 'eric';
@@ -782,21 +665,8 @@
     });
 
     // Pulse Signals with Trade Reasoning & MT5 Execution
-    let autoTradeEnabled = true;
-    const signals = [
-      {
-        pair: 'XAU/USD', side: 'BUY', entry: '2,642.50', sl: '2,636.00', tp: '2,658.00', conf: '93%',
-        reason: 'Swept Asian low + H1 Bullish Order Block mitigation with DXY rejection.'
-      },
-      {
-        pair: 'GBP/USD', side: 'SELL', entry: '1.2710', sl: '1.2745', tp: '1.2620', conf: '88%',
-        reason: 'London equal highs liquidity sweep + M15 Bearish CHoCH into FVG.'
-      },
-      {
-        pair: 'EUR/USD', side: 'BUY', entry: '1.0830', sl: '1.0805', tp: '1.0905', conf: '90%',
-        reason: 'Higher-timeframe demand zone bounce + bullish RSI divergence on H1.'
-      }
-    ];
+    let autoTradeEnabled = false;
+    const signals = [];
 
     function logMt5Exec(msg, cls = 'text-cyan-300') {
       const log = document.getElementById('mt5-exec-log');
@@ -883,25 +753,7 @@
     });
 
     // Currency Strength Heatmap
-    const strengths = [
-      { cur: 'XAU', score: 86, chg: '+1.2%' },
-      { cur: 'USD', score: 72, chg: '+0.4%' },
-      { cur: 'GBP', score: 61, chg: '+0.1%' },
-      { cur: 'EUR', score: 48, chg: '-0.2%' },
-      { cur: 'AUD', score: 42, chg: '-0.5%' },
-      { cur: 'JPY', score: 29, chg: '-0.9%' }
-    ];
-    document.getElementById('heatmap-grid').innerHTML = strengths.map(x => `
-      <div class="p-3 rounded-xl bg-slate-900/75 border border-slate-800">
-        <div class="flex justify-between items-center text-xs font-bold">
-          <span class="text-white">${x.cur}</span>
-          <span class="${x.score >= 60 ? 'text-emerald-400' : 'text-rose-400'}">${x.chg}</span>
-        </div>
-        <div class="w-full h-1.5 bg-slate-800 rounded-full mt-2 overflow-hidden">
-          <div class="h-full ${x.score >= 60 ? 'bg-emerald-400' : 'bg-rose-400'} rounded-full" style="width:${x.score}%"></div>
-        </div>
-      </div>
-    `).join('');
+    document.getElementById('heatmap-grid').textContent = 'Waiting for verified live FX candles…';
 
     // Trade Lens Upload & Analysis
     document.getElementById('chart-upload').addEventListener('change', (e) => {
@@ -916,37 +768,9 @@
       reader.readAsDataURL(file);
     });
 
-    function runLensAnalysis(label) {
-      document.getElementById('lens-badge').textContent = label;
-      const scenarios = [
-        {
-          structure: 'Bullish BOS + H1 Order Block',
-          bias: 'BUY LIMIT (XAU/USD)',
-          entry: '2,642.50 – 2,644.00',
-          sl: '2,636.00 (-65 pips)',
-          tp: '2,656.00 / 2,668.00',
-          rr: '1 : 3.2',
-          notes: 'Liquidity sweep below Asian session low confirmed. Institutional displacement candle created a clean Fair Value Gap.'
-        },
-        {
-          structure: 'Bearish Liquidity Sweep + FVG',
-          bias: 'SELL LIMIT (GBP/USD)',
-          entry: '1.2715 – 1.2725',
-          sl: '1.2755 (-35 pips)',
-          tp: '1.2640 / 1.2600',
-          rr: '1 : 2.9',
-          notes: 'Equal highs swept at London open followed by M15 Change of Character. Targeting sell-side liquidity.'
-        }
-      ];
-      const pick = scenarios[Math.floor(Math.random() * scenarios.length)];
-      document.getElementById('lens-structure').textContent = pick.structure;
-      document.getElementById('lens-bias').textContent = pick.bias;
-      document.getElementById('lens-entry').textContent = pick.entry;
-      document.getElementById('lens-sl').textContent = pick.sl;
-      document.getElementById('lens-tp').textContent = pick.tp;
-      document.getElementById('lens-rr').textContent = pick.rr;
-      document.getElementById('lens-notes').textContent = pick.notes;
-      showToast('Eric V6.0 chart analysis complete', 'bg-emerald-400');
+    function runLensAnalysis() {
+      document.getElementById('lens-badge').textContent = 'Live data required';
+      document.getElementById('lens-notes').textContent = 'No sample setups are available. Upload a real chart or run live market analysis.';
     }
 
     document.getElementById('btn-analyze-chart').addEventListener('click', () => runLensAnalysis('Eric V6.0 Analyzed'));
@@ -955,84 +779,15 @@
     // Backtesting Studio
     let backtestChart = null;
     function runBacktest() {
-      const model = document.getElementById('bt-model').value;
-      const risk = Math.max(0.1, parseFloat(document.getElementById('bt-risk').value) || 1);
-      const rr = Math.max(0.5, parseFloat(document.getElementById('bt-rr').value) || 2.5);
-      const trades = Math.min(200, Math.max(10, parseInt(document.getElementById('bt-trades').value, 10) || 60));
-
-      const baseWinProb = model === 'smc' ? 0.54 : model === 'ema' ? 0.46 : 0.49;
-      let equity = 10000;
-      let peak = equity;
-      let maxDd = 0;
-      let wins = 0;
-      let grossWin = 0;
-      let grossLoss = 0;
-
-      const labels = ['Start'];
-      const curve = [equity];
-
-      for (let i = 1; i <= trades; i++) {
-        const isWin = Math.random() < baseWinProb;
-        const riskAmt = equity * (risk / 100);
-        if (isWin) {
-          const pnl = riskAmt * rr;
-          equity += pnl;
-          wins++;
-          grossWin += pnl;
-        } else {
-          equity -= riskAmt;
-          grossLoss += riskAmt;
-        }
-        if (equity > peak) peak = equity;
-        const dd = ((peak - equity) / peak) * 100;
-        if (dd > maxDd) maxDd = dd;
-        labels.push(`T${i}`);
-        curve.push(Math.round(equity));
-      }
-
-      const winRate = ((wins / trades) * 100).toFixed(1);
-      const pf = grossLoss > 0 ? (grossWin / grossLoss).toFixed(2) : '3.00';
-      document.getElementById('bt-winrate').textContent = `${winRate}%`;
-      document.getElementById('bt-pf').textContent = pf;
-      document.getElementById('bt-dd').textContent = `${maxDd.toFixed(1)}%`;
-
-      const ctx = document.getElementById('backtestChart').getContext('2d');
-      if (backtestChart) backtestChart.destroy();      backtestChart = new Chart(ctx, {
-        type: 'line',
-        data: {
-          labels,
-          datasets: [{
-            label: 'Equity ($)',
-            data: curve,
-            borderColor: '#10b981',
-            backgroundColor: 'rgba(16, 185, 129, 0.14)',
-            borderWidth: 2,
-            fill: true,
-            tension: 0.25,
-            pointRadius: 0
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: { legend: { display: false } },
-          scales: {
-            x: { grid: { color: 'rgba(148,163,184,0.08)' }, ticks: { color: '#94a3b8', maxTicksLimit: 8 } },
-            y: { grid: { color: 'rgba(148,163,184,0.08)' }, ticks: { color: '#94a3b8' } }
-          }
-        }
-      });
-      showToast(`Backtest complete: $${Math.round(equity).toLocaleString()} final equity`, 'bg-emerald-400');
+      document.getElementById('bt-winrate').textContent = '--';
+      document.getElementById('bt-pf').textContent = '--';
+      document.getElementById('bt-dd').textContent = '--';
     }
 
     document.getElementById('btn-run-backtest').addEventListener('click', runBacktest);
 
     // MT5 Cloud Bots
-    const bots = store.get('patwin_bots', [
-      { id: 'b1', name: 'Eric V6.0 Gold Scalper', pair: 'XAU/USD', active: true, pnl: '+$1,840' },
-      { id: 'b2', name: 'London Sweep PropPass EA', pair: 'EUR/USD', active: true, pnl: '+$920' },
-      { id: 'b3', name: 'NY Session NFP Straddle', pair: 'GBP/USD', active: false, pnl: '+$410' }
-    ]);
+    const bots = [];
 
     function renderBots() {
       const container = document.getElementById('bot-list');

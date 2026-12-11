@@ -185,9 +185,10 @@ async function news(req:Request,env:Env){
   "Overall Volatility Score: "+overallScore+"/100 ("+overallTier+").",
   "Recommended Guidance: "+tradingGuidance+".",
   "Calendar source: "+source+".",
+  b?.headline?("User-supplied headline/data (not independently verified): "+String(b.headline).slice(0,2000)):"",
   events.length?"Scored events: "+JSON.stringify(events):"No verified calendar events were returned. Do not invent events or release times.",
   b?.activeSetup?"Active S&D setup: "+JSON.stringify(b.activeSetup).slice(0,2500):"",
-  "Explain concisely: the highest-risk event, possible liquidity sweep scenarios near supply/demand, and risk discipline around release times. Clearly distinguish scenarios from facts."
+  "If a user-supplied headline is present, analyze its conditional implications but label it unverified; do not treat it as a confirmed release. Explain the actual/forecast/previous values only when the live calendar supplies them. Describe possible bullish and bearish surprise scenarios, market transmission to USD, EUR, GBP, JPY and gold, supply/demand liquidity-sweep risks, and what price confirmation is needed. Do not output a guaranteed direction, exact pip spike, or automatic trade instruction."
  ].filter(Boolean).join("\n");
  const briefing=await ai(env,[{role:"user",parts:[{text:prompt}]}],"You are Eric running News IQ inside Patwin AI. Translate verified economic calendar data into practical Supply & Demand risk rules. Never invent events, prices, outcomes or guarantees.");
  const report={source,generated_at_utc:new Date().toISOString(),overall_volatility_score:overallScore,overall_risk_tier:overallTier,trading_guidance:tradingGuidance,events,eric_briefing:briefing};
@@ -314,7 +315,7 @@ async function runHistoricalBacktest(req:Request,env:Env){
  return json({symbol,timeframe:tf,source:"Twelve Data historical OHLC",generated_at_utc:new Date().toISOString(),candles_tested:rows.length,first_candle:rows[0]!.datetime,last_candle:rows[rows.length-1]!.datetime,initial_balance:initial,final_equity:Number(equity.toFixed(2)),net_profit:Number((equity-initial).toFixed(2)),return_pct:Number(((equity/initial-1)*100).toFixed(2)),risk_per_trade_pct:riskPct,target_risk_reward:rr,total_trades:trades.length,closed_trades:closed,open_at_end:trades.filter(t=>t.outcome==="OPEN").length,wins:win,losses:loss,win_rate_pct:closed?Number((win/closed*100).toFixed(1)):0,profit_factor:profitFactor===null?"Not meaningful (no losses)":Number(profitFactor.toFixed(2)),max_drawdown_pct:Number(maxDd.toFixed(2)),spread_commission_slippage:"Not included: broker-specific costs were not supplied.",trades,equity_curve:[{label:"Start",equity:initial},...trades.map((t,i)=>({label:t.time,equity:Number((trades.slice(0,i+1).reduce((a,x)=>a+x.pnl,initial)).toFixed(2))}))]});
 }
 
-const DAILY_CANDIDATES=["EURUSD","GBPUSD","USDJPY","AUDUSD","XAUUSD","XAGUSD","BTCUSD","ETHUSD","WTI"];
+const DAILY_CANDIDATES=["XAUUSD","EURUSD","GBPUSD","USDJPY","AUDUSD","USDCAD","USDCHF","NZDUSD","EURJPY","GBPJPY"];
 const DAILY_SCHEMA:any={type:"OBJECT",properties:{signal:{type:"STRING",enum:["BUY","SELL","WAIT"]},symbol:{type:"STRING"},confidence:{type:"INTEGER"},entry_zone:{type:"STRING"},stop_loss:{type:"STRING"},tp1:{type:"STRING"},tp2:{type:"STRING"},risk_reward:{type:"STRING"},reasons:{type:"ARRAY",items:{type:"STRING"}},invalidation:{type:"STRING"},setup_type:{type:"STRING"}},required:["signal","symbol","confidence","entry_zone","stop_loss","tp1","tp2","risk_reward","reasons","invalidation","setup_type"]};
 async function signalOfDay(_req:Request,env:Env){
  const key=env.TWELVE_DATA_API_KEY;if(!key)return json({error:"TWELVE_DATA_API_KEY is not configured."},503);

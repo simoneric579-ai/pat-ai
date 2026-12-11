@@ -202,7 +202,7 @@ async function fetchTrustedAccountMetrics(env:Env,accountId:string):Promise<Trus
 }
 async function mt5ConnectionStatus(env:Env){
  if(!env.METAAPI_TOKEN||!env.METAAPI_ACCOUNT_ID)return json({configured:false,connected:false,canExecute:false,status:"not_configured",message:"MT5 credentials are not configured on the Worker."});
- const base=(env.METAAPI_REGION_URL||"https://mt-client-api-v1.new-york.agiliumtrade.ai").replace(/\\/+$/,"");
+ const base=(env.METAAPI_REGION_URL||"https://mt-client-api-v1.new-york.agiliumtrade.ai").replace(/\/+$/,"");
  const headers={"Accept":"application/json","auth-token":env.METAAPI_TOKEN};
  const accountRes=await fetch(`${base}/users/current/accounts/${encodeURIComponent(env.METAAPI_ACCOUNT_ID)}`,{headers});
  if(!accountRes.ok)return json({configured:true,connected:false,canExecute:false,status:"account_check_failed",message:`MetaApi account check failed (${accountRes.status}). Check the account in MetaApi dashboard.`},502);

@@ -202,7 +202,7 @@
             </div>
             <div class="flex gap-2">
               <input id="trish-input" type="text" placeholder="Ask Eric why we're taking this trade, market bias, or risk..." class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400" />
-              <button id="btn-trish-ask" class="px-4 py-2 rounded-xl bg-cyan-400 text-slate-950 font-bold text-xs hover:bg-cyan-300 transition">Ask Eric</button>
+              <button id="btn-trish-ask" class="px-4 py-2 rounded-xl bg-cyan-400 text-slate-950 font-bold text-xs hover:bg-cyan-300 transition">Ask Eric</button><button id="btn-eric-council" type="button" class="px-3 py-2 rounded-xl bg-violet-500/20 border border-violet-500/40 text-violet-200 font-bold text-xs">5-Agent Council</button>
             </div>
           </div>
         </div>
@@ -968,7 +968,8 @@
   const symbol=()=>String($('pair-select')?.value||'XAUUSD').replaceAll('/','').toUpperCase();
   const tf=()=>document.querySelector('#tf-buttons .tf-btn.bg-cyan-500\\/20')?.dataset.tf||'H1';
   const intervals={M5:'5min',M15:'15min',M30:'30min',H1:'1h',H4:'4h',D1:'1day'};
-  const history=[];
+  const history=(()=>{try{const saved=JSON.parse(localStorage.getItem('patwin_eric_history')||'[]');return Array.isArray(saved)?saved.filter(x=>x&&['user','assistant'].includes(x.role)&&typeof x.text==='string').slice(-20):[]}catch{return []}})();
+  const saveHistory=()=>{try{localStorage.setItem('patwin_eric_history',JSON.stringify(history.slice(-20)))}catch{}};
   let lastAnalysis=null,lastNews=null,lastPulse=null;
   const notify=m=>{if(typeof window.showToast==='function')window.showToast(m);else console.info(m)};
   async function request(path,options={}){
@@ -988,14 +989,20 @@
   async function speak(message){
     const text=String(message||'').trim();if(!text)return;
     try{
-      const tts=window.Capacitor?.Plugins?.PatwinTTS;
-      if(tts?.speak){await tts.speak({text,lang:'en-US',rate:0.96,pitch:0.95,volume:1});return;}
-    }catch{}
+      const r=await fetch(base()+'/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:text.slice(0,5800)})});
+      if(r.ok){
+        const blob=await r.blob(),url=URL.createObjectURL(blob),audio=new Audio(url);
+        await new Promise((resolve,reject)=>{audio.onended=()=>{URL.revokeObjectURL(url);resolve(true)};audio.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('Cloud voice playback failed'))};audio.play().catch(reject)});
+        return;
+      }
+    }catch(e){console.info('Cloud female voice unavailable; using device voice.',e);}
     try{
+      const tts=window.Capacitor?.Plugins?.PatwinTTS;
+      if(tts?.speak){await tts.speak({text,lang:'en-US',rate:0.96,pitch:1.08,volume:1});return;}
       if(!('speechSynthesis' in window))throw new Error('Speech output is not supported on this device.');
       window.speechSynthesis.cancel();
-      const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=0.96;u.pitch=0.95;
-      const voices=window.speechSynthesis.getVoices();const v=voices.find(x=>/en/i.test(x.lang)&&/male|daniel|david|google/i.test(x.name))||voices.find(x=>/en/i.test(x.lang));
+      const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=0.96;u.pitch=1.08;
+      const voices=window.speechSynthesis.getVoices();const v=voices.find(x=>/en/i.test(x.lang)&&/female|samantha|zira|karen/i.test(x.name))||voices.find(x=>/en/i.test(x.lang));
       if(v)u.voice=v;window.speechSynthesis.speak(u);
     }catch(e){notify(e.message||'Voice output unavailable');}
   }
@@ -1071,8 +1078,31 @@
       }));
       const newsContext=lastNews?.events?.length?JSON.stringify(lastNews.events.slice(0,10)):'No verified live news context loaded.';
       const d=await request('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message,history:history.slice(-8),marketContext:{symbol:sym,timeframe,currentPrice:price,candles:rows,timeframes:Object.fromEntries(entries),activeSetup:lastAnalysis,newsContext}})});
-      const reply=d.reply||'Eric returned no answer.';history.push({role:'user',text:message},{role:'assistant',text:reply});appendChat('Eric',reply);await speak(reply);
+      const reply=d.reply||'Eric returned no answer.';history.push({role:'user',text:message},{role:'assistant',text:reply});saveHistory();appendChat('Eric',reply);await speak(reply);
     }catch(e){appendChat('Eric','I cannot complete a verified live analysis right now: '+e.message+'. I will not invent prices or a setup.');}
+  }
+  async function runEricCouncil(){
+    const input=$('trish-input'),message=(input?.value||'').trim()||'Run a complete institutional review of the selected market. Identify the strongest valid supply or demand setup, or explain why we should wait.';
+    if(input)input.value='';
+    appendChat('You',message+' [5-Agent Council]');
+    try{
+      const sym=symbol(),timeframe=tf();
+      const [price,selected]=await Promise.all([livePrice(sym),liveCandles(sym,timeframe)]);
+      const map={H4:'4h',H1:'1h',M15:'15min',M5:'5min'};
+      const entries=await Promise.all(Object.entries(map).map(async ([name,iv])=>{
+        const d=await request('/market-candles?symbol='+encodeURIComponent(sym)+'&interval='+iv);
+        return [name,(d.values||[]).map(c=>({datetime:c.datetime,open:+c.open,high:+c.high,low:+c.low,close:+c.close}))];
+      }));
+      const timeframes=Object.fromEntries(entries);
+      const newsContext=lastNews?.events?.length?JSON.stringify(lastNews.events.slice(0,10)):'No verified live news context loaded.';
+      const d=await request('/api/eric/council',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:sym,timeframe,currentPrice:price,candles:selected,timeframes,newsContext,question:message})});
+      const agents=(d.agents||[]).map(a=>a.name+': '+a.assessment).join('\n\n');
+      const summary='Eric AI 5-Agent Council — '+(d.decision||'WAIT')+' | Evidence strength '+(d.confidence_strength??0)+'/100 (not win probability). Market bias: '+(d.market_bias||'Unverified')+'. Timeframe alignment: '+(d.timeframe_alignment||'Unverified')+'. Consensus: '+(d.consensus||'No consensus')+'. Key evidence: '+(d.key_evidence||[]).join('; ')+'. Entry trigger: '+(d.entry_trigger||'Not confirmed')+'. Invalidation: '+(d.invalidation||'Not supplied')+'. Risk verdict: '+(d.risk_verdict||'Unverified')+'. News verdict: '+(d.news_verdict||'Unverified')+'. Missing evidence: '+(d.missing_evidence||[]).join('; ')+'.';
+      history.push({role:'user',text:message},{role:'assistant',text:summary});saveHistory();
+      appendChat('Eric Council',summary);
+      if(agents)appendChat('Specialist Review',agents.slice(0,9000));
+      await speak(summary);
+    }catch(e){appendChat('Eric Council','Council analysis unavailable: '+e.message+'. No trade decision has been approved.');}
   }
   async function runPulse(){
     setText('signal-list','Eric is scanning the live gold and FX candidate universe…');
@@ -1182,6 +1212,7 @@
   intercept('btn-analyze-news',runNewsIQ);
   intercept('btn-analyze-chart',analyzeUploadedChart);
   intercept('btn-trish-ask',askEric);
+  intercept('btn-eric-council',runEricCouncil);
   intercept('btn-new-signal',runPulse);
   intercept('btn-run-backtest',runBacktest);
   intercept('btn-connect-mt5',connectStatus);

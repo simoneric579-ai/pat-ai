@@ -242,7 +242,7 @@ header .status-dot.ok{background:#54d6a0;box-shadow:0 0 12px rgba(84,214,160,.7)
    <textarea id="chatInput" class="field min-h-12 max-h-32 resize-y" rows="2" maxlength="3000" placeholder="Ask Patwin AI…" aria-label="Message Patwin AI"></textarea>
    <button id="chatSend" class="btn shrink-0" type="button" onclick="submitPatwinChat()">Send</button>
   </form>
-  <div class="flex flex-wrap items-center justify-between gap-2"><div id="chatVoiceStatus" class="text-[10px] muted">Gemini female voice · Kore · Ready to test.</div><div class="flex flex-wrap gap-2"><button id="explainMarketBtn" type="button" class="btn" onclick="askEricToExplainMarket()">Explain market aloud</button><button id="replayEricBtn" type="button" class="btn" onclick="replayEricVoice()">Replay voice</button><button id="chatVoiceTest" type="button" class="btn" onclick="testChatEricVoice()">Test voice</button></div></div><div class="text-[10px] muted">AI responses can be wrong. Verify prices and risk before trading. Chat does not execute trades.</div>
+  <div class="flex flex-wrap items-center justify-between gap-2"><div id="chatVoiceStatus" class="text-[10px] muted">Gemini female voice · Kore · Ready to test.</div><div class="flex flex-wrap gap-2"><button id="chatAutoSpeak" type="button" class="btn active" onclick="toggleChatAutoSpeak()">🔊 Auto-speak ON</button><button id="stopChatVoice" type="button" class="btn" onclick="stopEricVoice()">Stop speaking</button><button id="explainMarketBtn" type="button" class="btn" onclick="askEricToExplainMarket()">Explain market aloud</button><button id="replayEricBtn" type="button" class="btn" onclick="replayEricVoice()">Replay voice</button><button id="chatVoiceTest" type="button" class="btn" onclick="testChatEricVoice()">Test voice</button></div></div><div class="text-[10px] muted">AI responses can be wrong. Verify prices and risk before trading. Chat does not execute trades.</div>
  </div>
 </section>
 <footer class="text-[10px] muted text-center py-4">PATWIN AI · Independent analysis software · Trading involves substantial risk.</footer>
@@ -442,11 +442,13 @@ async function runHostedSignal(){try{const data=await api('/signal?symbol='+enco
 function runAnalysisCore(){// analysis is recalculated by the market data pipeline
  let a=candles;if(a.length<12)return;let zs=detectZones(a),sw=swings(a),last=a.at(-1),prev=a.at(-2),h=sw.highs.at(-1),l=sw.lows.at(-1),bull=h&&last.close>h.p,bear=l&&last.close<l.p,eng=(last.close>last.open&&last.close>prev.high)||(last.close<last.open&&last.close<prev.low),near=zs.slice().reverse().find(z=>last.close>=z.low&&last.close<=z.high);let score=(bull||bear?1:0)+(near?1:0)+(eng?1:0)+(h&&last.close>h.p?1:0)+(l&&last.close<l.p?1:0),bias=bull?'BUY BIAS':bear?'SELL BIAS':'WAIT';analysis={bias,score,zones:zs,last,sw};$('bias').textContent=bias;$('confidence').textContent=score+'/5';$('structureKpi').textContent=bull?'BULLISH':bear?'BEARISH':'RANGE';$('zonesKpi').textContent=zs.length;$('engineKpi').textContent='Active';$('analysisText').textContent='Rule-based structure: '+(bull?'bullish break':bear?'bearish break':'no confirmed break')+'. '+(near?'Price is near '+near.type+'. ':'No nearby zone. ')+(eng?'Engulfing-style candle confirmation found. ':'No engulfing confirmation. ')+'Wait for confirmation; this is not a trade instruction.';let entry=near?(near.low+near.high)/2:last.close,stop=near?(near.side==='buy'?near.low:near.high):null,r=stop?Math.abs(entry-stop):0;$('levels').innerHTML=[['Reference',fmt(entry)],['Invalidation',stop?fmt(stop):'—'],['Target 1',r?fmt(bias==='BUY BIAS'?entry+2*r:entry-2*r):'—'],['Target 2',r?fmt(bias==='BUY BIAS'?entry+3*r:entry-3*r):'—']].map(([k,v])=>'<div class="zone"><span class="muted">'+k+'</span><br><b>'+v+'</b></div>').join('');$('zoneList').innerHTML=zs.slice(-8).reverse().map(z=>'<div class="zone flex justify-between gap-2"><span>'+z.type+'</span><b>'+fmt(z.low)+' – '+fmt(z.high)+'</b></div>').join('')||'No valid zones detected.';drawChart();}
 let chatSpeaking=false;
+let chatAutoSpeak=true;
 let lastEricSpokenText='';
 function getNativeEricVoice(){try{return window.Capacitor?.Plugins?.PatwinTTS||window.Capacitor?.Plugins?.PatwinTTSPlugin||window.parent?.Capacitor?.Plugins?.PatwinTTS||window.parent?.Capacitor?.Plugins?.PatwinTTSPlugin||null;}catch(e){return null;}}
 function setChatVoiceStatus(message){const el=$('chatVoiceStatus');if(el)el.textContent=message;}
 let geminiChatAudio=null;
-async function speakChatEric(text){
+async function speakChatEric(text,force=false){
+ if(!chatAutoSpeak&&!force)return false;
  const clean=String(text||'').replace(/[*#_>|]/g,' ').replace(/\s+/g,' ').trim();
  if(!clean)return false;
  lastEricSpokenText=clean;
@@ -465,8 +467,10 @@ async function speakChatEric(text){
   return false;
  }
 }
-function replayEricVoice(){if(lastEricSpokenText)speakChatEric(lastEricSpokenText);else testChatEricVoice();}
-function testChatEricVoice(){speakChatEric('Hello, I am Eric, your Patwin AI analyst. I will explain the market direction, the evidence behind my analysis, important price levels, possible risks, and what would change my view.');}
+function stopEricVoice(){if(geminiChatAudio){geminiChatAudio.pause();geminiChatAudio.currentTime=0;geminiChatAudio=null;}const voice=getNativeEricVoice();if(voice?.stop){try{voice.stop();}catch(e){}}chatSpeaking=false;setChatVoiceStatus('Speech stopped.');}
+function toggleChatAutoSpeak(){chatAutoSpeak=!chatAutoSpeak;const button=$('chatAutoSpeak');if(button){button.textContent=chatAutoSpeak?'🔊 Auto-speak ON':'🔇 Auto-speak OFF';button.classList.toggle('active',chatAutoSpeak);}if(!chatAutoSpeak)stopEricVoice();else setChatVoiceStatus('Auto-speak enabled. New Eric replies will be spoken aloud.');}
+function replayEricVoice(){if(lastEricSpokenText)speakChatEric(lastEricSpokenText,true);else testChatEricVoice();}
+function testChatEricVoice(){speakChatEric('Hello, I am Eric, your Patwin AI analyst. I will explain the market direction, the evidence behind my analysis, important price levels, possible risks, and what would change my view.',true);}
 function askEricToExplainMarket(){const symbol=$('topSymbol')?.value||'the selected market';const tf=typeof timeframe==='string'?timeframe:'H1';const price=$('priceKpi')?.textContent||'not currently available';const input=$('chatInput');if(input)input.value='Explain the current '+symbol+' market on '+tf+' in detail. Use only verified live price and candle data available to you. Explain the trend, market structure, liquidity, supply and demand, bullish and bearish evidence, key levels, what confirms a trade, what invalidates it, and why the correct action may be BUY, SELL or WAIT. Speak the explanation aloud.';submitPatwinChat();}
  function addChatMessage(role,text){const box=$('chatMessages'),el=document.createElement('div');el.className='zone max-w-[95%] whitespace-pre-wrap break-words '+(role==='user'?'ml-auto border-cyan-500/30':'');const label=document.createElement('div');label.className='text-[10px] uppercase tracking-wider muted mb-1';label.textContent=role==='user'?'You':'Patwin AI';const body=document.createElement('div');body.textContent=text;el.append(label,body);box.appendChild(el);box.scrollTop=box.scrollHeight;return el;}
 async function sendChatMessage(message){

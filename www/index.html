@@ -1235,10 +1235,19 @@
     const d=await request('/api/analyze-chart',{method:'POST',body:form});setAnalysis(d);return d;
   }
   async function refreshStatus(){
+    // Keep Worker health independent from MetaApi/MT5 account status. A broker
+    // outage must never be displayed as a Cloudflare Worker outage.
     try{
-      const h=await request('/health');setText('worker-status','Cloudflare '+h.status+' • Twelve Data '+(h.marketDataConfigured?'configured':'missing')+' • Gemini '+(h.geminiConfigured?'configured':'missing')+' • Finnhub '+(h.finnhubConfigured?'configured':'missing'));
+      const h=await request('/health',{cache:'no-store'});
+      setText('worker-status','Cloudflare '+(h.status||'online')+' • Twelve Data '+(h.marketDataConfigured?'configured':'missing')+' • Gemini '+(h.geminiConfigured?'configured':'missing')+' • Finnhub '+(h.finnhubConfigured?'configured':'missing'));
       setText('vps-status','Worker online');
-      const s=await request('/api/mt5/status');
+    }catch(e){
+      setText('worker-status','Cloudflare health check failed: '+e.message);
+      setText('vps-status','Worker health unavailable');
+      return;
+    }
+    try{
+      const s=await request('/api/mt5/status',{cache:'no-store'});
       const badge=$('broker-conn-badge');
       if(badge){badge.textContent=s.connected?'MT5 connected':(s.status||'Not connected');badge.className='px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-bold text-[10px]';}
       setText('kpi-bots',s.canExecute?'MT5 ready':'0 / 10 MT5');
@@ -1247,7 +1256,14 @@
       if(s.dailyDrawdownPct!=null){setText('daily-dd-status',s.dailyDrawdownPct.toFixed(2)+'%');const bar=$('daily-dd-bar');if(bar)bar.style.width=Math.max(0,Math.min(100,s.dailyDrawdownPct/5*100))+'%';}
       else setText('daily-dd-status','Not verified by broker monitor');
       if(!s.connected)setText('vps-status','Worker online • MT5 offline');
-    }catch(e){setText('worker-status','Worker unavailable: '+e.message);setText('vps-status','Status unavailable');}
+    }catch(e){
+      const badge=$('broker-conn-badge');
+      if(badge){badge.textContent='MT5 status unavailable';badge.className='px-2 py-0.5 rounded bg-amber-900/40 text-amber-300 font-bold text-[10px]';}
+      setText('kpi-bots','MT5 unavailable');
+      setText('kpi-equity','Not verified');
+      setText('daily-dd-status','Broker monitor unavailable');
+      setText('vps-status','Worker online • MT5 status unavailable');
+    }
   }
   async function loadUniverse(){
     const select=$('pair-select');if(!select)return;

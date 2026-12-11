@@ -662,19 +662,8 @@
       log.prepend(row);
     }
 
-    async function sendSignalToMt5(sig) {
-      logMt5Exec(`QUEUED ${sig.side} ${sig.pair} @ ${sig.entry} (SL ${sig.sl}, TP ${sig.tp})`, 'text-emerald-400');
-      showToast(`Sent ${sig.pair} ${sig.side} to MT5 queue`, 'bg-emerald-400');
-      const cfg = store.get('patwin_cfg', { workerUrl: 'https://pat-ai.simoneric579.workers.dev', mt5Id: '' });
-      if (cfg.workerUrl && cfg.workerUrl.startsWith('https://')) {
-        try {
-          await fetch(`${cfg.workerUrl.replace(/\/$/, '')}/api/mt5-queue`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ accountId: cfg.mt5Id, ...sig })
-          });
-        } catch {}
-      }
+    async function sendSignalToMt5() {
+      showToast('Legacy MT5 queue is disabled. Use the live, guarded order review after account and drawdown verification.', 'bg-amber-400');
     }
 
     function renderSignals() {

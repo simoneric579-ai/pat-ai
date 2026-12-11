@@ -30,13 +30,14 @@ public class PatwinTTSPlugin extends Plugin implements TextToSpeech.OnInitListen
         ready = status == TextToSpeech.SUCCESS;
         if (ready && engine != null) {
             engine.setAudioAttributes(new AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+                .setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                 .build());
             engine.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                @Override public void onStart(String id) {}
+                @Override public void onStart(String id) { handler.post(() -> { /* playback has actually started */ }); }
                 @Override public void onDone(String id) { finish(id, true, null); }
                 @Override public void onError(String id) { finish(id, false, "Android speech engine failed while speaking."); }
+                @Override public void onError(String id, int errorCode) { finish(id, false, "Android speech engine error code: " + errorCode); }
                 @Override public void onStop(String id, boolean interrupted) { finish(id, false, "Speech stopped."); }
             });
         }
@@ -88,6 +89,12 @@ public class PatwinTTSPlugin extends Plugin implements TextToSpeech.OnInitListen
             if (result == TextToSpeech.ERROR) {
                 synchronized (this) { pending.remove(id); }
                 call.reject("Android Text-to-Speech could not start. Check the installed speech engine.");
+            } else {
+                // Avoid leaving the app stuck on "Eric is speaking" if Android
+                // never sends an utterance completion or error callback.
+                long timeoutMs = Math.max(8000L, Math.min(60000L, text.length() * 120L));
+                handler.postDelayed(() -> finish(id, false,
+                    "Android speech did not report completion. Check media volume and the selected speech engine."), timeoutMs);
             }
         } catch (Exception ex) {
             call.reject("Android voice error: " + ex.getMessage());

@@ -43,10 +43,12 @@ async function sd(req:Request,env:Env){
  const nearZone=!!alignedZone&&price>=zlo-atrAt(candles,candles.length-1,14)*.6&&price<=zhi+atrAt(candles,candles.length-1,14)*.6;
  const directionValid=side==="BUY"?stop>0&&stop<entry&&tp>entry:side==="SELL"?stop>entry&&tp<entry:false;
  const rr=directionValid&&Math.abs(entry-stop)>0?Math.abs(tp-entry)/Math.abs(entry-stop):0;
- const qualified=side!=="WAIT"&&d.confidence>=70&&alignedZone&&nearZone&&directionValid&&rr>=1.5&&entry>=lo&&entry<=hi;
+ const atrNow=atrAt(candles,candles.length-1,14),entryInsideZone=!!alignedZone&&entry>=zlo-atrNow*.15&&entry<=zhi+atrNow*.15;
+ const qualified=side!=="WAIT"&&d.confidence>=70&&alignedZone&&nearZone&&entryInsideZone&&directionValid&&rr>=1.5&&entry>=lo&&entry<=hi;
  const reasons=Array.isArray(d.why_we_take_trade)?d.why_we_take_trade.filter((x:any)=>typeof x==="string"):[];
  if(!alignedZone)reasons.push("No verified fresh zone of the required direction survived candle-by-candle validation.");
  if(alignedZone&&!nearZone)reasons.push("Live price is not near the validated zone; wait for a pullback.");
+ if(alignedZone&&nearZone&&!entryInsideZone)reasons.push("The proposed entry is outside the validated zone; wait for a price inside the zone.");
  if(!directionValid)reasons.push("AI entry, stop and target failed directional price validation.");
  if(directionValid&&rr<1.5)reasons.push("Risk-to-reward is below the 1:1.5 minimum.");
  if(!qualified){d.signal="WAIT";d.bias="Wait for Pullback";d.entry_price=0;d.stop_loss=0;d.tp1=0;d.tp2=0;d.risk_reward="—";d.summary="WAIT — no trade passed all live Supply & Demand validation gates.";d.reasons=reasons.length?reasons:["No strong, validated setup is currently present."]; }
@@ -335,7 +337,8 @@ async function signalOfDay(_req:Request,env:Env){
  const numeric=(v:any)=>{const n=Number(String(v??"").replace(/,/g,"").match(/-?\d+(?:\.\d+)?/)?.[0]);return Number.isFinite(n)?n:null;};
  const entry=numeric(d.entry_zone),stop=numeric(d.stop_loss),tp=numeric(d.tp1),confidence=Math.max(0,Math.min(100,Math.round(Number(d.confidence)||0)));
  const validDirection=side==="BUY"?entry!==null&&stop!==null&&tp!==null&&stop<entry&&tp>entry:side==="SELL"?entry!==null&&stop!==null&&tp!==null&&stop>entry&&tp<entry:false;
- const valid=candidateSymbol===selected.symbol&&["BUY","SELL"].includes(side)&&confidence>=75&&validDirection&&String(d.invalidation||"").trim().length>8;
+ const rr=validDirection&&entry!==null&&stop!==null&&tp!==null?Math.abs(tp-entry)/Math.abs(entry-stop):0;
+ const valid=candidateSymbol===selected.symbol&&["BUY","SELL"].includes(side)&&confidence>=75&&validDirection&&rr>=2&&String(d.invalidation||"").trim().length>8;
  d.confidence=confidence;d.signal=valid?side:"WAIT";
  if(!valid){d.entry_zone="No trade";d.stop_loss="—";d.tp1="—";d.tp2="—";d.risk_reward="—";d.invalidation="No setup qualified across verified H4/H1/M15/M5 evidence.";d.reasons=Array.isArray(d.reasons)&&d.reasons.length?d.reasons:["No market met the strict multi-timeframe S&D criteria."];}
  return json({...d,symbol:selected.symbol,generated_at_utc:new Date().toISOString(),timeframes_checked:["H4","H1","M15","M5"],markets_checked:h1Candidates.map(x=>x.symbol),source:"Twelve Data live H1 shortlist + H4/H1/M15/M5 validation + Eric AI",evidence_only:true,execution:"ANALYSIS_ONLY — no order was placed."});

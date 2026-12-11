@@ -26,7 +26,7 @@ async function sd(req:Request,env:Env){
   const base=candles.slice(si,ei+1);if(!base.length||!base.some((c:any)=>c.high>=low&&c.low<=high))return false;
   const atr=atrAt(candles,ei,14);if(!(atr>0)||high-low>atr*2.2)return false;
   const after=candles.slice(ei+1,Math.min(candles.length,ei+4));
-  const departure=z.type==="demand"?Math.max(...after.map((c:any)=>c.close))-high:low-Math.min(...after.map(c=>c.close));
+  const departure=z.type==="demand"?Math.max(...after.map((c:any)=>c.close))-high:low-Math.min(...after.map((c:any)=>c.close));
   if(after.length<2||departure<atr*1.2)return false;
   const touches=candles.slice(ei+1).filter((c:any)=>c.high>=low&&c.low<=high).length;
   z.freshness=touches===0?"Fresh (Untested)":touches===1?"Tested Once":"Mitigated";
@@ -271,7 +271,7 @@ function detectHistoricalZone(rows:LiveCandle[],signalIndex:number){
    if(high-low>atr*1.15)continue;
    const bodyHigh=Math.max(...base.map(c=>Math.max(c.open,c.close))),bodyLow=Math.min(...base.map(c=>Math.min(c.open,c.close)));
    const after=rows.slice(end+1,departEnd+1);if(after.length<2)continue;
-   const up=Math.max(...after.map(c=>c.close))-high,down=low-Math.min(...after.map(c=>c.close));
+   const up=Math.max(...after.map((c:any)=>c.close))-high,down=low-Math.min(...after.map((c:any)=>c.close));
    const upBody=after.filter(c=>c.close>c.open).length,downBody=after.filter(c=>c.close<c.open).length;
    let zone:any=null;
    if(up>=atr*1.4&&upBody>=2)zone={type:"demand",proximal:bodyHigh,distal:low};

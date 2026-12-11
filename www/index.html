@@ -159,9 +159,10 @@
                 <button data-tf="D1" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">D1</button>
               </div>
             </div>
-            <button id="btn-scan-market" class="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950 font-bold text-xs hover:opacity-90 transition">
-              Run Eric V6.0 Scan
-            </button>
+            <div class="flex flex-wrap gap-2">
+              <button id="btn-scan-market" class="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950 font-bold text-xs hover:opacity-90 transition">Run Eric V6.0 Scan</button>
+              <button id="btn-full-market-analysis" type="button" class="px-4 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-200 font-bold text-xs">✦ Analyze Market Automatically</button>
+            </div>
           </div>
           <div class="flex items-center justify-between text-[11px]">
             <div class="flex gap-1.5">
@@ -174,6 +175,13 @@
           <div id="tv-chart-wrap" class="relative h-72 w-full rounded-xl overflow-hidden border border-slate-800 bg-slate-950">
             <div id="tv_widget_container" class="w-full h-full"></div>
           </div>
+          <div class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+            <span class="text-xs text-slate-300 flex-1">Chart vision: upload a TradingView screenshot for Eric to read candles, drawn zones, indicators and visible levels.</span>
+            <input id="dashboard-chart-upload" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+            <button id="btn-pick-tv-chart" type="button" class="px-3 py-2 rounded-lg bg-slate-800 text-slate-100 text-xs font-semibold border border-slate-700">Upload chart screenshot</button>
+            <button id="btn-analyze-tv-chart" type="button" class="px-3 py-2 rounded-lg bg-cyan-500/20 text-cyan-200 text-xs font-semibold border border-cyan-500/35">Analyze screenshot</button>
+          </div>
+          <p class="text-[10px] text-slate-500">TradingView's embedded chart is isolated by the provider; Eric cannot silently read its private canvas or your drawings. Upload a screenshot to let chart vision inspect what is visible.</p>
           <div id="ai-scan-banner" class="p-3.5 rounded-xl bg-slate-900/75 border border-cyan-500/25 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div>
               <span class="font-bold text-cyan-300">Eric V6.0 Market Read:</span>
@@ -195,6 +203,7 @@
                 <button id="btn-trish-mic" class="px-3 py-1.5 rounded-lg bg-cyan-500/20 text-cyan-200 border border-cyan-500/35 text-xs font-semibold hover:bg-cyan-500/30 transition">
                   🎙️ Talk to Eric
                 </button>
+                <button id="btn-stop-eric" type="button" class="px-3 py-1.5 rounded-lg bg-rose-500/15 text-rose-200 border border-rose-500/35 text-xs font-semibold">■ Stop Speaking</button>
               </div>
             </div>
             <div id="trish-chat-log" class="max-h-36 overflow-y-auto space-y-2 text-xs text-slate-300 bg-slate-900/60 p-3 rounded-xl border border-slate-800">
@@ -603,6 +612,10 @@
           locale: 'en',
           enable_publishing: false,
           hide_top_toolbar: false,
+          hide_side_toolbar: false,
+          allow_symbol_change: true,
+          withdateranges: true,
+          save_image: true,
           container_id: 'tv_widget_container'
         });
       } else {
@@ -986,16 +999,29 @@
     name.textContent=sender+': ';body.className='text-slate-200';body.textContent=message;
     row.append(name,body);log.appendChild(row);log.scrollTop=log.scrollHeight;
   }
+  let activeEricAudio=null,activeEricObjectUrl=null,ericSpeechGeneration=0;
+  function stopEricSpeaking(showNotice=true){
+    ericSpeechGeneration++;
+    try{if(activeEricAudio){activeEricAudio.pause();activeEricAudio.currentTime=0;activeEricAudio=null;}}catch{}
+    try{if(activeEricObjectUrl){URL.revokeObjectURL(activeEricObjectUrl);activeEricObjectUrl=null;}}catch{}
+    try{window.speechSynthesis?.cancel();}catch{}
+    try{const tts=window.Capacitor?.Plugins?.PatwinTTS;if(tts?.stop)tts.stop();else if(tts?.stopSpeaking)tts.stopSpeaking();}catch{}
+    if(showNotice)notify('Eric speech stopped.');
+  }
   async function speak(message){
     const text=String(message||'').trim();if(!text)return;
+    stopEricSpeaking(false);const generation=ericSpeechGeneration;
     try{
       const r=await fetch(base()+'/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:text.slice(0,5800)})});
       if(r.ok){
+        if(generation!==ericSpeechGeneration)return;
         const blob=await r.blob(),url=URL.createObjectURL(blob),audio=new Audio(url);
-        await new Promise((resolve,reject)=>{audio.onended=()=>{URL.revokeObjectURL(url);resolve(true)};audio.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('Cloud voice playback failed'))};audio.play().catch(reject)});
+        activeEricAudio=audio;activeEricObjectUrl=url;
+        await new Promise((resolve,reject)=>{audio.onended=()=>{if(activeEricAudio===audio)activeEricAudio=null;if(activeEricObjectUrl===url){URL.revokeObjectURL(url);activeEricObjectUrl=null;}resolve(true)};audio.onerror=()=>{if(activeEricObjectUrl===url){URL.revokeObjectURL(url);activeEricObjectUrl=null;}reject(new Error('Cloud voice playback failed'))};audio.play().catch(reject)});
         return;
       }
     }catch(e){console.info('Cloud female voice unavailable; using device voice.',e);}
+    if(generation!==ericSpeechGeneration)return;
     try{
       const tts=window.Capacitor?.Plugins?.PatwinTTS;
       if(tts?.speak){await tts.speak({text,lang:'en-US',rate:0.96,pitch:1.08,volume:1});return;}
@@ -1068,6 +1094,7 @@
   async function askEric(){
     const input=$('trish-input'),message=(input?.value||'').trim();if(!message)return;
     appendChat('You',message);input.value='';
+    if(/\b(analy[sz]e|analysis|scan|read)\b.*\b(market|chart|gold|forex|pair)\b|\b(full|automatic) market analysis\b/i.test(message)){try{await runFullMarketAnalysis(message);}catch{}return;}
     try{
       const sym=symbol(),timeframe=tf();
       const [price,rows]=await Promise.all([livePrice(sym),liveCandles(sym,timeframe)]);
@@ -1080,6 +1107,26 @@
       const d=await request('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message,history:history.slice(-8),marketContext:{symbol:sym,timeframe,currentPrice:price,candles:rows,timeframes:Object.fromEntries(entries),activeSetup:lastAnalysis,newsContext}})});
       const reply=d.reply||'Eric returned no answer.';history.push({role:'user',text:message},{role:'assistant',text:reply});saveHistory();appendChat('Eric',reply);await speak(reply);
     }catch(e){appendChat('Eric','I cannot complete a verified live analysis right now: '+e.message+'. I will not invent prices or a setup.');}
+  }
+  async function runFullMarketAnalysis(question='Run a complete automatic market analysis. Explain structure, supply and demand, liquidity, momentum, news risk and what would invalidate the setup.'){
+    appendChat('You',question+' [Automatic full-market analysis]');
+    setText('scan-summary','Eric is collecting live H4, H1, M15 and M5 evidence…');
+    try{
+      const sym=symbol(),timeframe=tf(),price=await livePrice(sym);
+      const specs={H4:'4h',H1:'1h',M15:'15min',M5:'5min'};
+      const entries=await Promise.all(Object.entries(specs).map(async ([name,iv])=>{
+        const d=await request('/market-candles?symbol='+encodeURIComponent(sym)+'&interval='+iv);
+        const rows=(d.values||[]).map(c=>({datetime:c.datetime,open:+c.open,high:+c.high,low:+c.low,close:+c.close,volume:+c.volume||0}));
+        if(rows.length<20)throw new Error(name+' returned only '+rows.length+' candles; 20 are required.');
+        return [name,rows];
+      }));
+      const timeframes=Object.fromEntries(entries),selected=timeframes[timeframe]||timeframes.H1;
+      const sd=await request('/api/supply-demand/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:sym,timeframe,currentPrice:price,candles:selected.slice(-100),question:'Explain market structure, fresh supply and demand zones, zone strength, liquidity sweeps, displacement, mitigation, premium/discount, confirmation and invalidation. Return WAIT if evidence is incomplete.'})});
+      setAnalysis(sd);
+      const council=await request('/api/eric/council',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:sym,timeframe,currentPrice:price,candles:selected,timeframes,newsContext:lastNews?.events?.length?JSON.stringify(lastNews.events.slice(0,12)):'No verified live news context loaded.',question})});
+      const summary='Automatic market analysis for '+sym+' on '+timeframe+'. Live price: '+price+'. Supply and demand read: '+(sd.summary||sd.market_structure||'No confirmed structure returned')+'. Bias: '+(sd.signal||sd.bias||'WAIT')+'. Zones: '+((sd.zones||[]).slice(0,4).map(z=>(z.type||'zone')+' '+(z.proximal_price??z.proximal??'?')+' to '+(z.distal_price??z.distal??'?')+', '+(z.freshness||'freshness unverified')+', strength '+(z.strength_score??'unscored')+'/100').join('; ')||'No validated zones supplied')+'. Council decision: '+(council.decision||'WAIT')+'. Evidence strength: '+(council.confidence_strength??0)+'/100, not win probability. Market bias: '+(council.market_bias||'Unverified')+'. Structure and timeframe alignment: '+(council.timeframe_alignment||'Not confirmed')+'. Liquidity and confirmation: '+((council.key_evidence||[]).join('; ')||'No complete evidence supplied')+'. Entry trigger: '+(council.entry_trigger||'Wait for confirmation')+'. Risk verdict: '+(council.risk_verdict||'Unverified')+'. Invalidation: '+(council.invalidation||'Not supplied')+'. Missing evidence: '+((council.missing_evidence||[]).join('; ')||'None reported')+'. This is analysis only; no order was placed.';
+      appendChat('Eric',summary);history.push({role:'user',text:question},{role:'assistant',text:summary});saveHistory();setText('scan-summary',summary);setText('scan-confidence',String(council.confidence_strength??sd.confidence??0)+'/100 evidence strength — not win probability');await speak(summary);return {sd,council};
+    }catch(e){const msg='Automatic market analysis could not finish: '+e.message+'. No trade should be taken until the missing live evidence is available.';appendChat('Eric',msg);setText('scan-summary',msg);throw e;}
   }
   async function runEricCouncil(){
     const input=$('trish-input'),message=(input?.value||'').trim()||'Run a complete institutional review of the selected market. Identify the strongest valid supply or demand setup, or explain why we should wait.';
@@ -1209,6 +1256,19 @@
     }
   }catch{}
   intercept('btn-scan-market',runSupplyDemand);
+  intercept('btn-full-market-analysis',()=>runFullMarketAnalysis());
+  intercept('btn-stop-eric',()=>stopEricSpeaking());
+  const chartPick=$('btn-pick-tv-chart'),chartFile=$('dashboard-chart-upload');
+  if(chartPick&&chartFile)chartPick.addEventListener('click',()=>chartFile.click());
+  intercept('btn-analyze-tv-chart',async()=>{
+    const file=chartFile?.files?.[0];if(!file)throw new Error('Upload a TradingView screenshot first.');
+    if(!/^image\/(png|jpeg|webp)$/.test(file.type)||file.size>8*1024*1024)throw new Error('Use a PNG, JPG or WebP screenshot up to 8 MB.');
+    const form=new FormData();form.append('file',file);form.append('pair',symbol());form.append('timeframe',tf());
+    setText('scan-summary','Eric is reading the uploaded TradingView chart…');
+    const d=await request('/api/analyze-chart',{method:'POST',body:form});setAnalysis(d);
+    const spoken='TradingView screenshot analysis for '+symbol()+' '+tf()+'. '+(d.summary||'')+' Bias '+(d.bias||'WAIT')+'. Setup '+(d.setup_type||'not confirmed')+'. Visible tools: '+((d.visible_tools||[]).join('; ')||'not clearly identifiable')+'. Drawings: '+((d.visible_drawings||[]).join('; ')||'none clearly visible')+'. Indicator readings: '+((d.indicator_readings||[]).join('; ')||'not legible')+'. Visible zones: '+((d.key_zones||[]).join('; ')||'none reliably identified')+'. Reasons: '+((d.reasons||[]).join('; ')||'No clear confirmation')+'. Invalidation: '+(d.invalidation||'not visible')+'.';
+    appendChat('Eric Chart Vision',spoken);await speak(spoken);
+  });
   intercept('btn-analyze-news',runNewsIQ);
   intercept('btn-analyze-chart',analyzeUploadedChart);
   intercept('btn-trish-ask',askEric);

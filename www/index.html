@@ -1140,7 +1140,7 @@
   }
   async function refreshStatus(){
     try{
-      const h=await request('/health');setText('worker-status','Cloudflare '+h.status+' • Market data '+(h.marketDataConfigured?'configured':'missing')+' • Gemini '+(h.geminiConfigured?'configured':'missing'));
+      const h=await request('/health');setText('worker-status','Cloudflare '+h.status+' • Twelve Data '+(h.marketDataConfigured?'configured':'missing')+' • Gemini '+(h.geminiConfigured?'configured':'missing')+' • Finnhub '+(h.finnhubConfigured?'configured':'missing'));
       setText('vps-status','Worker online');
       const s=await request('/api/mt5/status');
       const badge=$('broker-conn-badge');

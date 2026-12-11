@@ -652,17 +652,7 @@
       });
     });
 
-    document.getElementById('btn-scan-market').addEventListener('click', () => {
-      const setups = [
-        { text: `Bullish Order Block holding on ${currentPair} ${currentTf}; liquidity sweep targeted.`, conf: '92% Confidence' },
-        { text: `Bearish FVG rejection on ${currentPair} ${currentTf}; institutional sell-side imbalance.`, conf: '89% Confidence' },
-        { text: `Break of Structure confirmed on ${currentPair} ${currentTf}; 1:3.1 RR long setup.`, conf: '94% Confidence' }
-      ];
-      const pick = setups[Math.floor(Math.random() * setups.length)];
-      document.getElementById('scan-summary').textContent = pick.text;
-      document.getElementById('scan-confidence').textContent = pick.conf;
-      showToast(`Eric V6.0 scan completed for ${currentPair}`);
-    });
+    document.getElementById('btn-scan-market').addEventListener('click', () => {});
 
     // Pulse Signals with Trade Reasoning & MT5 Execution
     let autoTradeEnabled = false;
@@ -730,27 +720,7 @@
       });
     }
 
-    document.getElementById('btn-new-signal').addEventListener('click', () => {
-      const pairs = ['XAU/USD', 'EUR/USD', 'GBP/USD', 'USD/JPY'];
-      const p = pairs[Math.floor(Math.random() * pairs.length)];
-      const side = Math.random() > 0.45 ? 'BUY' : 'SELL';
-      const cfg = pairBases[p];
-      const e = cfg.base + (Math.random() - 0.5) * cfg.step * 2;
-      const sl = side === 'BUY' ? e - cfg.step * 2 : e + cfg.step * 2;
-      const tp = side === 'BUY' ? e + cfg.step * 5 : e - cfg.step * 5;
-      signals.unshift({
-        pair: p,
-        side,
-        entry: e.toFixed(cfg.decimals),
-        sl: sl.toFixed(cfg.decimals),
-        tp: tp.toFixed(cfg.decimals),
-        conf: `${Math.floor(87 + Math.random() * 8)}%`
-      });
-      if (signals.length > 6) signals.pop();
-      renderSignals();
-    renderNewsCalendar();
-      showToast(`New ${p} ${side} Pulse signal generated`, 'bg-emerald-400');
-    });
+    document.getElementById('btn-new-signal').addEventListener('click', () => {});
 
     // Currency Strength Heatmap
     document.getElementById('heatmap-grid').textContent = 'Waiting for verified live FX candles…';
@@ -769,8 +739,8 @@
     });
 
     function runLensAnalysis() {
-      document.getElementById('lens-badge').textContent = 'Live data required';
-      document.getElementById('lens-notes').textContent = 'No sample setups are available. Upload a real chart or run live market analysis.';
+      document.getElementById('lens-badge').textContent = 'No demo data';
+      document.getElementById('lens-notes').textContent = 'Upload a real chart screenshot or use the live pair analyzer. No sample trade is generated.';
     }
 
     document.getElementById('btn-analyze-chart').addEventListener('click', () => runLensAnalysis('Eric V6.0 Analyzed'));
@@ -980,127 +950,13 @@
     });
 
     // AI News IQ & Macro Predictor Engine
-    const newsEvents = [
-      {
-        title: 'US Non-Farm Payrolls (NFP)',
-        cur: 'USD • XAU/USD',
-        prev: '185K',
-        forecast: '175K',
-        aiPred: '158K (Miss)',
-        bias: 'BUY XAU/USD',
-        tone: 'Dovish (-62)',
-        usd: 'BEARISH',
-        xau: 'STRONG BUY',
-        spike: '+220 Pips',
-        headline: 'US Non-Farm Payrolls expected to miss at 158K vs 175K forecast as hiring slows.',
-        thesis: 'Softer NFP print pressures Treasury yields lower and triggers a sharp USD sell-off. Eric V6.0 recommends buying XAU/USD after the first 60-second liquidity sweep.'
-      },
-      {
-        title: 'US Core CPI (m/m)',
-        cur: 'USD • EUR/USD',
-        prev: '0.3%',
-        forecast: '0.3%',
-        aiPred: '0.2% (Cooler)',
-        bias: 'BUY EUR/USD',
-        tone: 'Dovish (-68)',
-        usd: 'BEARISH',
-        xau: 'STRONG BUY',
-        spike: '+180 Pips',
-        headline: 'US Core CPI m/m prints 0.2% vs 0.3% consensus; disinflation momentum strengthens.',
-        thesis: 'Cooler Core CPI weakens USD yields and boosts EUR/USD and XAU/USD. Wait 60s for spread normalization, then enter on M5 Fair Value Gap.'
-      },
-      {
-        title: 'FOMC Rate Decision & Powell',
-        cur: 'USD • ALL MAJORS',
-        prev: '4.50%',
-        forecast: '4.50%',
-        aiPred: 'Hawkish Hold',
-        bias: 'SELL GBP/USD',
-        tone: 'Hawkish (+74)',
-        usd: 'BULLISH',
-        xau: 'BEARISH',
-        spike: '+250 Pips',
-        headline: 'FOMC holds rates steady; Chair Powell emphasizes higher-for-longer stance on sticky services inflation.',
-        thesis: 'Hawkish dot-plot surprise lifts DXY above resistance. Eric V6.0 favors USD longs against GBP/USD and JPY on retest of broken structure.'
-      },
-      {
-        title: 'ECB Interest Rate & Lagarde',
-        cur: 'EUR/USD',
-        prev: '3.00%',
-        forecast: '2.75%',
-        aiPred: '2.75% (Dovish)',
-        bias: 'SELL EUR/USD',
-        tone: 'Dovish (-55)',
-        usd: 'NEUTRAL',
-        xau: 'BULLISH',
-        spike: '+115 Pips',
-        headline: 'ECB cuts 25bps to 2.75% and signals further easing amid weak Eurozone PMI data.',
-        thesis: 'Rate differential widens in favor of USD. Look for Bearish Order Block rejections on EUR/USD H1.'
-      }
-    ];
-
-    let lastNewsTrade = { pair: 'XAU/USD', side: 'BUY', entry: '2,645.00', sl: '2,635.00', tp: '2,672.00', conf: '91%', reason: 'AI News IQ Dovish CPI Playbook' };
-
+    let lastNewsTrade = null;
     function renderNewsCalendar() {
       const list = document.getElementById('news-calendar-list');
-      list.innerHTML = newsEvents.map((ev, i) => `
-        <button data-news-idx="${i}" class="news-preset-btn w-full text-left p-3 rounded-xl bg-slate-900/75 hover:bg-slate-900 border border-slate-800 hover:border-cyan-500/40 transition space-y-1">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-bold text-white">${ev.title}</span>
-            <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-500/15 text-cyan-300">${ev.bias}</span>
-          </div>
-          <div class="flex justify-between text-[11px] text-slate-400">
-            <span>Fcst: ${ev.forecast}</span>
-            <span class="text-emerald-300 font-semibold">AI Pred: ${ev.aiPred}</span>
-          </div>
-        </button>
-      `).join('');
-
-      document.querySelectorAll('.news-preset-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const ev = newsEvents[parseInt(btn.dataset.newsIdx, 10)];
-          if (!ev) return;
-          document.getElementById('newsiq-input').value = ev.headline;
-          applyNewsPrediction(ev);
-          showToast(`Loaded ${ev.title} prediction`);
-        });
-      });
+      if (list) list.textContent = 'Waiting for verified live economic calendar events…';
     }
-
-    function applyNewsPrediction(ev) {
-      document.getElementById('niq-tone').textContent = ev.tone;
-      document.getElementById('niq-tone').className = `text-sm font-extrabold mt-0.5 ${ev.tone.includes('Hawkish') ? 'text-amber-300' : 'text-emerald-300'}`;
-      document.getElementById('niq-usd').textContent = ev.usd;
-      document.getElementById('niq-usd').className = `text-sm font-extrabold mt-0.5 ${ev.usd === 'BULLISH' ? 'text-emerald-300' : ev.usd === 'BEARISH' ? 'text-rose-400' : 'text-slate-300'}`;
-      document.getElementById('niq-xau').textContent = ev.xau;
-      document.getElementById('niq-xau').className = `text-sm font-extrabold mt-0.5 ${ev.xau.includes('BUY') || ev.xau === 'BULLISH' ? 'text-emerald-300' : 'text-rose-400'}`;
-      document.getElementById('niq-spike').textContent = ev.spike;
-      document.getElementById('niq-thesis').innerHTML = `<span class="font-bold text-cyan-300">Eric News IQ Playbook:</span> ${ev.thesis}`;
-
-      const isSell = ev.bias.includes('SELL');
-      const pair = ev.bias.includes('EUR') ? 'EUR/USD' : ev.bias.includes('GBP') ? 'GBP/USD' : 'XAU/USD';
-      lastNewsTrade = {
-        pair,
-        side: isSell ? 'SELL' : 'BUY',
-        entry: pair === 'XAU/USD' ? '2,645.00' : pair === 'EUR/USD' ? '1.0840' : '1.2680',
-        sl: pair === 'XAU/USD' ? (isSell ? '2,655.00' : '2,635.00') : (isSell ? '1.2720' : '1.0805'),
-        tp: pair === 'XAU/USD' ? (isSell ? '2,618.00' : '2,672.00') : (isSell ? '1.2580' : '1.0935'),
-        conf: '91%',
-        reason: ev.thesis
-      };
-    }
-
-    document.getElementById('btn-analyze-news').addEventListener('click', () => {
-      const txt = document.getElementById('newsiq-input').value.toLowerCase();
-      const hawkish = /hike|hawkish|hotter|beat|strong|sticky|surge|higher/i.test(txt);
-      const dovish = /cut|dovish|cooler|miss|slow|cooling|disinflation|weak/i.test(txt);
-      if (hawkish && !dovish) {
-        applyNewsPrediction(newsEvents[2]);
-      } else {
-        applyNewsPrediction(newsEvents[1]);
-      }
-      showToast('Eric News IQ analysis updated', 'bg-emerald-400');
-    });
+    function applyNewsPrediction() { return; }
+    document.getElementById('btn-analyze-news').addEventListener('click', () => {});
 
     document.getElementById('btn-speak-news').addEventListener('click', () => {
       const thesis = document.getElementById('niq-thesis').textContent;

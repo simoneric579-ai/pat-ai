@@ -59,9 +59,9 @@ body{background:radial-gradient(ellipse at 12% -8%,rgba(34,211,238,.12),transpar
     <div id="institutionalSignalStatus" class="text-[10px] text-slate-400 mt-1" aria-live="polite">Strict H4/H1/M15/M5 confluence · liquidity sweep · zone reaction · M5 trigger · news guard.</div>
     <div class="grid grid-cols-2 gap-2 mt-2"><button class="btn2 quick" data-prompt="Analyze the latest candle-backed market structure and identify liquidity sweeps.">SMC structure</button><button class="btn2 quick" data-prompt="Evaluate whether a valid supply or demand zone is active. Return WAIT if evidence is insufficient.">Supply & demand</button><button class="btn2 quick" data-prompt="Assess risk and whether there is a high-quality trade setup.">Risk review</button><button class="btn2 quick" data-prompt="Explain the current market context and what confirmation is still needed.">Explain market</button></div>
     <div class="mt-3 rounded-xl border border-indigo-400/20 bg-indigo-500/5 p-3 space-y-2">
-     <div class="flex flex-wrap items-center justify-between gap-2"><div><div class="text-xs font-semibold text-white">Eric voice · Gemini female voice</div><div class="text-[10px] text-slate-400">Natural Google Gemini speech · Female preset Kore</div></div><button id="voiceToggle" type="button" class="btn2 active">🔊 Auto-speak ON</button></div>
-     <div class="flex gap-2"><select id="voiceSelect" class="field flex-1 text-xs" aria-label="Eric voice"><option value="">Loading available voices…</option></select><button id="testVoice" type="button" class="btn2">Test voice</button></div>
-     <div id="voiceStatus" class="text-[10px] text-slate-400">Replies will be spoken aloud. Choose the deepest available English voice.</div>
+     <div class="flex flex-wrap items-center justify-between gap-2"><div><div class="text-xs font-semibold text-white">Eric voice · Android Text-to-Speech</div><div class="text-[10px] text-slate-400">Uses the English voice selected on this Android device.</div></div><button id="voiceToggle" type="button" class="btn2 active">🔊 Auto-speak ON</button></div>
+     <div class="flex flex-wrap gap-2"><button id="testVoice" type="button" class="btn2">Test voice</button><button id="stopVoice" type="button" class="btn2">Stop speaking</button></div>
+     <div id="voiceStatus" class="text-[10px] text-slate-400">Android voice ready to test. Change voice or install female voice data in Android Text-to-Speech settings.</div>
     </div>
    </div>
    <div class="scroll flex-1 p-3 space-y-3" id="messages">
@@ -120,30 +120,24 @@ let symbol='XAUUSD',tf='1h',tfLabel='H1',candles=[],lastPrice=null,lastPlan=null
 let autoSpeak=true,executionReady=false;
 function getNativeEricVoice(){try{return window.Capacitor?.Plugins?.PatwinTTS||window.Capacitor?.Plugins?.PatwinTTSPlugin||window.parent?.Capacitor?.Plugins?.PatwinTTS||window.parent?.Capacitor?.Plugins?.PatwinTTSPlugin||null;}catch{return null;}}
 function setEricVoiceStatus(message){const el=$('voiceStatus');if(el)el.textContent=message;}
-let geminiAudio=null;
 async function speakEric(text){
  if(!autoSpeak)return false;
  const clean=String(text||'').replace(/[*#_>|]/g,' ').replace(/\s+/g,' ').trim();
  if(!clean)return false;
+ const native=getNativeEricVoice();
+ if(!native?.speak){setEricVoiceStatus('Android Text-to-Speech plugin unavailable. Reinstall the latest Patwin AI APK.');return false;}
  try{
-  if(geminiAudio){geminiAudio.pause();geminiAudio=null;}
-  setEricVoiceStatus('Generating Eric’s Gemini female voice…');
-  const response=await fetch(WORKER+'/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:clean})});
-  if(!response.ok){const err=await response.json().catch(()=>({}));throw Error(err.error||'Gemini voice request failed.');}
-  const url=URL.createObjectURL(await response.blob());geminiAudio=new Audio(url);
-  setEricVoiceStatus('Eric is speaking with Gemini voice Kore…');
-  await new Promise((resolve,reject)=>{geminiAudio.onended=resolve;geminiAudio.onerror=()=>reject(Error('Audio playback failed on this device.'));geminiAudio.play().catch(reject);});
-  URL.revokeObjectURL(url);geminiAudio=null;setEricVoiceStatus('Eric finished speaking.');return true;
- }catch(e){
-  setEricVoiceStatus('Gemini voice unavailable: '+(e?.message||'Check Gemini TTS access.')+' Trying Android voice…');
-  const native=getNativeEricVoice();if(native?.speak){try{await native.speak({text:clean,lang:'en-GB',rate:.92,pitch:.95});setEricVoiceStatus('Finished with Android fallback voice.');return true;}catch{}}
-  return false;
- }
+  setEricVoiceStatus('Eric is speaking with Android Text-to-Speech…');
+  await native.speak({text:clean,lang:'en-GB',rate:0.92,pitch:1.05});
+  setEricVoiceStatus('Eric finished speaking.');return true;
+ }catch(e){setEricVoiceStatus('Android voice unavailable: '+(e?.message||'Check Android Text-to-Speech settings.'));return false;}
 }
-$('voiceToggle')?.addEventListener('click',()=>{autoSpeak=!autoSpeak;$('voiceToggle').textContent=autoSpeak?'🔊 Auto-speak ON':'🔇 Auto-speak OFF';$('voiceToggle').classList.toggle('active',autoSpeak);if(!autoSpeak){if(geminiAudio){geminiAudio.pause();geminiAudio=null;}getNativeEricVoice()?.stop?.().catch(()=>{});}});
-$('voiceSelect')?.replaceChildren(Object.assign(document.createElement('option'),{value:'android-default',textContent:'Gemini female voice · Kore'}));
-$('voiceStatus').textContent='Gemini female voice · Kore · Ready to test';
+function stopEricVoice(){try{getNativeEricVoice()?.stop?.();}catch{}setEricVoiceStatus('Speech stopped.');}
+$('voiceToggle')?.addEventListener('click',()=>{autoSpeak=!autoSpeak;$('voiceToggle').textContent=autoSpeak?'🔊 Auto-speak ON':'🔇 Auto-speak OFF';$('voiceToggle').classList.toggle('active',autoSpeak);if(!autoSpeak)stopEricVoice();else setEricVoiceStatus('Android auto-speak enabled.');});
 $('testVoice')?.addEventListener('click',()=>{autoSpeak=true;$('voiceToggle').textContent='🔊 Auto-speak ON';$('voiceToggle').classList.add('active');speakEric("Hello, I am Eric, your Patwin AI trading analyst. I will explain market structure, supply and demand, liquidity, trade risks and what the market needs to confirm.");});
+$('stopVoice')?.addEventListener('click',stopEricVoice);
+$('symbol')?.addEventListener('change',()=>{symbol=$('symbol').value;window.parent.postMessage({type:'PATWIN_SELECT_SYMBOL',symbol},'*');renderChart();loadMarket();});
+
 
 async function populateMarketSymbols(){
  try{const d=await api('/market-universe');const sel=$('symbol'),current=symbol;sel.replaceChildren();(d.groups||[]).forEach(g=>{const group=document.createElement('optgroup');group.label=g.group;(g.symbols||[]).forEach(s=>{const o=document.createElement('option');o.value=s;o.textContent=s;group.append(o);});sel.append(group);});sel.value=current;}
@@ -152,7 +146,7 @@ async function populateMarketSymbols(){
 window.addEventListener('message',e=>{
  if(e.data?.type==='PATWIN_SELECT_SYMBOL'&&typeof e.data.symbol==='string'){const sel=$('symbol');if([...sel.options].some(o=>o.value===e.data.symbol)){sel.value=e.data.symbol;symbol=e.data.symbol;renderChart();loadMarket();}}
  if(e.data?.type==='PATWIN_SET_TIMEFRAME'){const v=String(e.data.timeframe||'');if(['15min','1h','4h','1day'].includes(v)){tf=v;tfLabel=intervalLabel(v);document.querySelectorAll('[data-tf]').forEach(x=>x.classList.toggle('active',x.dataset.tf===v));renderChart();loadMarket();}}
- if(e.data?.type==='PATWIN_RUN_ACTION'){const action=e.data.action;if(action==='refresh')loadMarket();if(action==='analyze')analyze();if(action==='council')runEricCouncil();if(action==='voice'){autoSpeak=!!e.data.enabled;if(!autoSpeak&&geminiAudio){geminiAudio.pause();geminiAudio=null;}const b=$('voiceToggle');if(b){b.textContent=autoSpeak?'🔊 Auto-speak ON':'🔇 Auto-speak OFF';b.classList.toggle('active',autoSpeak);}setEricVoiceStatus(autoSpeak?'Voice enabled from workspace controls.':'Voice disabled from workspace controls.');}}
+ if(e.data?.type==='PATWIN_RUN_ACTION'){const action=e.data.action;if(action==='refresh')loadMarket();if(action==='analyze')analyze();if(action==='council')runEricCouncil();if(action==='voice'){autoSpeak=!!e.data.enabled;if(!autoSpeak)stopEricVoice();const b=$('voiceToggle');if(b){b.textContent=autoSpeak?'🔊 Auto-speak ON':'🔇 Auto-speak OFF';b.classList.toggle('active',autoSpeak);}setEricVoiceStatus(autoSpeak?'Voice enabled from workspace controls.':'Voice disabled from workspace controls.');}}
 });
 function intervalLabel(v){return ({'15min':'M15','1h':'H1','4h':'H4','1day':'D1'})[v]||v;}
 function tvSymbol(s){
@@ -164,7 +158,16 @@ function tvSymbol(s){
  return commodity[s]||s;
 }
 function renderChart(){const c=$('tvChart');c.innerHTML='';const wrap=document.createElement('div');wrap.className='tradingview-widget-container';wrap.style.height='100%';wrap.style.width='100%';const inner=document.createElement('div');inner.className='tradingview-widget-container__widget';inner.style.height='100%';inner.style.width='100%';const script=document.createElement('script');script.src='https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';script.async=true;script.type='text/javascript';script.text=JSON.stringify({autosize:true,symbol:tvSymbol(symbol),interval:tf==='15min'?'15':tf==='1h'?'60':tf==='4h'?'240':'D',timezone:'Etc/UTC',theme:'dark',style:'1',locale:'en',backgroundColor:'#0b0e14',gridColor:'#252b3b',allow_symbol_change:true,calendar:false,support_host:'https://www.tradingview.com',studies:['STD;RSI','STD;EMA'],hide_side_toolbar:false,details:false,hotlist:false});wrap.append(inner,script);c.append(wrap);}
-async function api(path,options={}){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);try{const r=await fetch(WORKER+path,{...options,signal:controller.signal,headers:{'Accept':'application/json',...(options.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||d.message||('HTTP '+r.status));return d;}catch(e){if(e.name==='AbortError')throw Error('Worker request timed out after 15 seconds.');throw e;}finally{clearTimeout(timer);}}
+const marketApiCache=new Map(),marketApiPending=new Map();
+async function api(path,options={}){
+ const method=String(options.method||'GET').toUpperCase();
+ const ttl=method==='GET'?(path.startsWith('/market-data')?12000:path.startsWith('/market-candles')?60000:path==='/market-universe'?3600000:0):0;
+ const key=method+':'+path,now=Date.now();
+ if(ttl){const hit=marketApiCache.get(key);if(hit&&now-hit.time<ttl)return hit.data;if(marketApiPending.has(key))return marketApiPending.get(key);}
+ const request=(async()=>{const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);try{const r=await fetch(WORKER+path,{...options,signal:controller.signal,headers:{'Accept':'application/json',...(options.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||d.message||('HTTP '+r.status));if(ttl)marketApiCache.set(key,{time:Date.now(),data:d});return d;}catch(e){if(e.name==='AbortError')throw Error('Worker request timed out after 15 seconds.');throw e;}finally{clearTimeout(timer);if(ttl)marketApiPending.delete(key);}})();
+ if(ttl)marketApiPending.set(key,request);
+ return request;
+}
 async function runConnectionTest(){
  const b=$('diagnose'),status=$('feedStatus');if(b)b.disabled=true;
  const results=[];
@@ -192,7 +195,8 @@ async function runEricCouncil(){
  const button=$('runCouncil');button.disabled=true;$('aiStatus').textContent='Loading H4 · H1 · M15 · M5…';$('councilStatus').textContent='Fetching four verified Twelve Data candle sets before convening the five specialists…';
  try{
   const specs={H4:'4h',H1:'1h',M15:'15min',M5:'5min'};
-  const entries=await Promise.all(Object.entries(specs).map(async([name,interval])=>{
+  const entries=[];
+  for(const [name,interval] of Object.entries(specs)){
    const d=await api('/market-candles?symbol='+encodeURIComponent(symbol)+'&interval='+interval);
    const rows=Array.isArray(d.values)?d.values:[];
    if(rows.length<20)throw Error(name+' returned only '+rows.length+' candles; 20 are required.');
@@ -206,8 +210,8 @@ async function runEricCouncil(){
    if(!valid)throw Error(name+' candles failed OHLC or chronological validation.');
    const last=sample.at(-1),lastMs=Date.parse(String(last.datetime||'').replace(' ','T')+'Z');
    if(Number.isFinite(lastMs)&&lastMs>Date.now()+30*60*1000)throw Error(name+' feed contains future-dated candles.');
-   return [name,sample];
-  }));
+   entries.push([name,sample]);
+  }
   const timeframes=Object.fromEntries(entries);
   $('aiStatus').textContent='Convene five specialists…';
   $('councilStatus').textContent='Four feeds validated. Eric AI is comparing institutional bias, structure, zones and entry confirmation…';
@@ -226,7 +230,8 @@ async function runInstitutionalSignal(){
  $('institutionalSignalStatus').textContent='Validating H4, H1, M15 and M5 candle feeds…';
  try{
   const specs={H4:'4h',H1:'1h',M15:'15min',M5:'5min'};
-  const pairs=await Promise.all(Object.entries(specs).map(async([name,interval])=>{
+  const pairs=[];
+  for(const [name,interval] of Object.entries(specs)){
    const d=await api('/market-candles?symbol='+encodeURIComponent(symbol)+'&interval='+interval);
    const rows=Array.isArray(d.values)?d.values.slice(-60):[];
    if(rows.length<20)throw Error(name+' has fewer than 20 candles.');
@@ -239,8 +244,8 @@ async function runInstitutionalSignal(){
    if(!valid)throw Error(name+' failed candle validation.');
    const ms=Date.parse(String(rows.at(-1).datetime||'').replace(' ','T')+'Z');
    if(Number.isFinite(ms)&&ms>Date.now()+1800000)throw Error(name+' feed has future-dated candles.');
-   return [name,rows];
-  }));
+   pairs.push([name,rows]);
+  }
   const d=await api('/api/institutional-signal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol,timeframes:Object.fromEntries(pairs)})});
   const c=d.components||{},p=d.plan;
   const lines=['PATWIN INSTITUTIONAL SIGNAL ENGINE','Market: '+symbol,'Decision: '+(d.decision||'WAIT'),'Evidence score: '+(d.score??0)+'/100 (not win probability)','H4 / H1 / M15 / M5: '+Object.entries(d.timeframe_bias||{}).map(([k,v])=>k+' '+v).join(' · '),'Alignment: '+(d.alignment||'Not established'),'Liquidity sweep: '+(d.liquidity_sweep||'Not confirmed'),'Zone reaction: '+(d.zone_proximity||'Not confirmed'),'Entry trigger: '+(d.entry_trigger||'Waiting'),'Score breakdown: Structure '+(c.structure??0)+' · Confluence '+(c.timeframe_confluence??0)+' · Liquidity '+(c.liquidity_sweep??0)+' · Zone '+(c.supply_demand_proximity??0)+' · Momentum '+(c.entry_momentum??0),'News: '+(d.news?.verified?'Verified calendar':'Calendar unverified')+' · '+(d.news?.blocked?'BLOCKED by high-impact event':'No detected high-impact event within 30 minutes'),'Trade plan: '+(p?'Entry '+p.entry+' · SL '+p.stop_loss+' · TP1 '+p.tp1+' · TP2 '+p.tp2+' · TP3 '+p.tp3:'No levels — WAIT'),'Reasons: '+((d.reasons||[]).join(' | ')||'All required gates passed.'),'Execution: analysis only; no order placed.'];

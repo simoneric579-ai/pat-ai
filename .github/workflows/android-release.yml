@@ -5,6 +5,7 @@ on:
     branches: ["main"]
     paths:
       - ".github/workflows/android-release.yml"
+      - "native/**"
       - "www/**"
       - "src/**"
       - "backend/**"
@@ -55,6 +56,11 @@ jobs:
           if [ ! -d "android" ]; then
             npx cap add android
           fi
+          mkdir -p android/app/src/main/java/com/patwin/ai
+          cp native/android/PatwinTTSPlugin.java android/app/src/main/java/com/patwin/ai/PatwinTTSPlugin.java
+          cp native/android/PatwinSTTPlugin.java android/app/src/main/java/com/patwin/ai/PatwinSTTPlugin.java
+          cp native/android/MainActivity.java android/app/src/main/java/com/patwin/ai/MainActivity.java
+          sed -i '/<manifest/a\    <uses-permission android:name="android.permission.RECORD_AUDIO" />' android/app/src/main/AndroidManifest.xml
           npx cap sync android
 
       - name: Decode Android Keystore

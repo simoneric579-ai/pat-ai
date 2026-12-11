@@ -147,20 +147,17 @@ async function news(req:Request,env:Env){
  return json(report);
 }
 
+const marketResponseCache=new Map<string,{expires:number,response:Response}>();
 async function cachedMarket(request:Request,env:Env,candles=false){
- const key=new Request(new URL(request.url).toString(),{method:"GET"});
- const cache=caches.default;
- const cached=await cache.match(key);
- if(cached)return cached;
+ const key=new URL(request.url).toString();
+ const cached=marketResponseCache.get(key);
+ if(cached&&cached.expires>Date.now())return cached.response.clone();
+ if(cached)marketResponseCache.delete(key);
  const response=await market(new URL(request.url),env,candles);
  if(!response.ok)return response;
  const ttl=candles?60:12;
- const headers=new Headers(response.headers);
- headers.set("Cache-Control","public, max-age="+ttl);
- const body=await response.arrayBuffer();
- const result=new Response(body,{status:response.status,statusText:response.statusText,headers});
- await cache.put(key,result.clone());
- return result;
+ marketResponseCache.set(key,{expires:Date.now()+ttl*1000,response:response.clone()});
+ return response;
 }
 async function market(url:URL,env:Env,candles=false){const apiKey=env.TWELVE_DATA_API_KEY;if(!apiKey)return json({error:"TWELVE_DATA_API_KEY is not configured."},503);const symbol=(url.searchParams.get("symbol")||"XAUUSD").toUpperCase(),mapped=providerSymbol(symbol);if(!candles){const r=await fetch("https://api.twelvedata.com/price?symbol="+encodeURIComponent(mapped)+"&apikey="+encodeURIComponent(apiKey!));const d:any=await r.json().catch(()=>({}));if(!r.ok||d.status==="error"||!d.price)return json({error:d.message||"Price unavailable."},502);return json({symbol,price:Number(d.price),source:"Twelve Data",timestamp:new Date().toISOString()});}const interval=url.searchParams.get("interval")||"15min";if(!["1min","5min","15min","30min","45min","1h","2h","4h","1day"].includes(interval))return json({error:"Unsupported interval."},400);const r=await fetch("https://api.twelvedata.com/time_series?symbol="+encodeURIComponent(mapped)+"&interval="+interval+"&outputsize=100&apikey="+encodeURIComponent(apiKey!));const d:any=await r.json().catch(()=>({}));if(!r.ok||d.status==="error"||!Array.isArray(d.values))return json({error:d.message||"Candles unavailable."},502);return json({symbol,interval,values:d.values.map((v:any)=>({datetime:v.datetime,open:+v.open,high:+v.high,low:+v.low,close:+v.close,volume:v.volume?+v.volume:undefined})).reverse(),source:"Twelve Data"});}
 const MARKET_UNIVERSE=[

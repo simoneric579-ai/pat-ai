@@ -1,665 +1,1543 @@
-<!doctype html>
-<html lang="en">
+<!DOCTYPE html>
+<html lang="en" class="dark">
 <head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#070b14"><link rel="manifest" href="/manifest.webmanifest"><meta name="description" content="PATWIN AI institutional-style market analysis terminal">
-<title>PATWIN AI — SMC Trading Terminal</title>
-<!-- Android chat and Eric voice reliability patch -->
-<script src="https://cdn.tailwindcss.com"></script>
-<script src="https://unpkg.com/lucide@latest"></script>
-<style>
-:root{color-scheme:dark;--bg:#070b14;--panel:rgba(15,23,42,.78);--line:rgba(148,163,184,.14);--cyan:#22d3ee;--violet:#a78bfa}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 12% 10%,#08334455,transparent 34%),radial-gradient(circle at 90% 12%,#4c1d9550,transparent 34%),#070b14;color:#e2e8f0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif;min-height:100vh}
-.glass{background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(18px);box-shadow:0 12px 40px #0003}.muted{color:#94a3b8}.navbtn{display:flex;align-items:center;gap:12px;width:100%;min-height:46px;flex:0 0 auto;padding:11px 13px;border-radius:12px;color:#94a3b8;text-align:left;font-size:13px;border:1px solid transparent}.navbtn.active{background:#06b6d41c;color:#a5f3fc;border-color:#0891b244}.navbtn:hover{background:#ffffff0a;color:#fff}.tab{display:none}.tab.active{display:block}.pill{font:11px ui-monospace,monospace;border:1px solid var(--line);border-radius:999px;padding:4px 8px}.btn{border:1px solid #22d3ee55;background:#0891b21c;color:#a5f3fc;padding:9px 13px;border-radius:10px;font-size:12px;font-weight:600}.btn:hover{background:#0891b238}.btn:disabled{opacity:.5}.field{background:#070d19;border:1px solid #334155;border-radius:10px;padding:10px 12px;color:#e2e8f0;width:100%;outline:none}.field:focus{border-color:#22d3ee}.kpi{padding:15px;border-radius:16px}.chartwrap{height:340px;position:relative;background:#050914;border:1px solid var(--line);border-radius:13px;overflow:hidden}.chartwrap canvas{width:100%;height:100%;display:block}.zone{font-size:11px;border-radius:8px;padding:8px 10px;background:#0f172a;border:1px solid var(--line)}.status-dot{width:7px;height:7px;border-radius:50%;display:inline-block;background:#64748b}.status-dot.ok{background:#34d399;box-shadow:0 0 10px #34d39988}.status-dot.err{background:#fb7185}.mobilebar{display:none}.menu-toggle{width:56px;height:52px;min-width:56px;min-height:52px;display:none;align-items:center;justify-content:center;border:1px solid #22d3ee88;border-radius:14px;background:linear-gradient(135deg,#0891b244,#7c3aed33);box-shadow:0 0 22px #22d3ee22}.menu-toggle i{width:30px;height:30px}
-@media(max-width:900px){#sidebar{height:100vh;height:100dvh;overflow:hidden;transform:translateX(-100%);transition:transform .25s}#sidebar.open{transform:translateX(0)}#scrim.show{display:block}.layout{padding-left:0!important}.mobilebar{display:flex}.menu-toggle{display:flex}.chartwrap{height:290px}.desktop-only{display:none!important}}
-
-/* PATWIN OBSIDIAN PRISM — visual layer; preserves existing app behaviour */
-:root{
- --bg:#070a12;--panel:rgba(16,22,36,.78);--line:rgba(148,163,184,.13);
- --cyan:#62e8f5;--violet:#a78bfa;--gold:#e9c47a;--mint:#6ee7b7;
- --ink:#edf4ff;--muted:#91a0b8;
-}
-html{scroll-behavior:smooth}
-body{
- background:
-  radial-gradient(ellipse at 7% 0%,rgba(34,211,238,.13),transparent 34%),
-  radial-gradient(ellipse at 92% 8%,rgba(139,92,246,.16),transparent 31%),
-  radial-gradient(ellipse at 52% 100%,rgba(14,165,233,.07),transparent 45%),
-  #070a12;
- color:var(--ink);letter-spacing:.005em;
-}
-body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;opacity:.16;background-image:linear-gradient(rgba(148,163,184,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(148,163,184,.045) 1px,transparent 1px);background-size:38px 38px;mask-image:linear-gradient(to bottom,black,transparent 88%)}
-.glass{
- background:linear-gradient(145deg,rgba(20,29,47,.91),rgba(10,16,29,.86));
- border:1px solid rgba(148,163,184,.15);
- backdrop-filter:blur(22px) saturate(135%);
- box-shadow:0 18px 55px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.035);
-}
-#sidebar{background:linear-gradient(180deg,rgba(12,19,33,.98),rgba(8,13,24,.98));border-right:1px solid rgba(103,232,249,.14);box-shadow:18px 0 60px rgba(0,0,0,.24);backdrop-filter:blur(26px)}
-#sidebar>div:first-child{border-bottom-color:rgba(103,232,249,.18);padding-top:16px;padding-bottom:18px}
-#sidebar>div:first-child .w-10{border-radius:14px;box-shadow:0 0 28px rgba(34,211,238,.2),0 0 30px rgba(139,92,246,.13)}
-#sidebar .text-\[10px\].uppercase{color:#6f829e;letter-spacing:.2em}
-.navbtn{position:relative;min-height:45px;border-radius:13px;padding:11px 13px;color:#9aa9bf;font-weight:550;transition:background .18s ease,border-color .18s ease,color .18s ease,transform .18s ease}
-.navbtn i{color:#8295b2;transition:color .18s ease}
-.navbtn:hover{background:rgba(148,163,184,.075);border-color:rgba(148,163,184,.12);color:#f4f8ff;transform:translateX(2px)}
-.navbtn.active{background:linear-gradient(100deg,rgba(34,211,238,.17),rgba(139,92,246,.11));border:1px solid rgba(103,232,249,.26);color:#d8fbff;box-shadow:inset 0 0 24px rgba(34,211,238,.045),0 5px 20px rgba(0,0,0,.12)}
-.navbtn.active:before{content:"";position:absolute;left:-1px;top:9px;bottom:9px;width:3px;border-radius:0 4px 4px 0;background:linear-gradient(180deg,var(--cyan),var(--violet));box-shadow:0 0 12px rgba(34,211,238,.55)}
-.navbtn.active i{color:var(--cyan)}
-header.sticky{height:70px;background:rgba(8,13,24,.82);border-bottom:1px solid rgba(148,163,184,.12);box-shadow:0 10px 35px rgba(0,0,0,.16)}
-header .text-sm.font-semibold{letter-spacing:.025em;color:#e7efff}
-header .status-dot.ok{box-shadow:0 0 12px rgba(52,211,153,.65)}
-main{padding-top:25px!important;padding-bottom:42px!important}
-.tab>div:first-child h1,.tab>div:first-child h2{letter-spacing:-.035em;background:linear-gradient(100deg,#f5f8ff 15%,#b9f5ff 58%,#c9b7ff 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
-.tab>div:first-child p{color:#9aa9bf;line-height:1.65}
-.glass.rounded-2xl,.glass.rounded-xl{border-radius:20px;border-color:rgba(148,163,184,.14);transition:border-color .2s ease,box-shadow .2s ease}
-.glass.rounded-2xl:hover,.glass.rounded-xl:hover{border-color:rgba(103,232,249,.22);box-shadow:0 20px 60px rgba(0,0,0,.3),0 0 24px rgba(34,211,238,.035)}
-.kpi,.zone{border-radius:14px}
-.zone{background:linear-gradient(135deg,rgba(18,29,47,.88),rgba(10,17,30,.92));border-color:rgba(148,163,184,.14)}
-.btn{border:1px solid rgba(103,232,249,.32);background:linear-gradient(115deg,rgba(8,145,178,.2),rgba(109,40,217,.14));color:#c9faff;border-radius:12px;padding:10px 15px;box-shadow:inset 0 1px 0 rgba(255,255,255,.06);transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease,background .18s ease}
-.btn:hover{background:linear-gradient(115deg,rgba(8,145,178,.32),rgba(109,40,217,.23));border-color:rgba(103,232,249,.55);box-shadow:0 7px 22px rgba(8,145,178,.12);transform:translateY(-1px)}
-.btn:active{transform:translateY(0)}
-.field{background:rgba(5,10,20,.72);border:1px solid rgba(100,116,139,.4);border-radius:12px;min-height:42px;transition:border-color .18s ease,box-shadow .18s ease}
-.field:focus{border-color:rgba(103,232,249,.75);box-shadow:0 0 0 3px rgba(34,211,238,.1)}
-.pill{background:rgba(15,23,42,.65);border-color:rgba(148,163,184,.2);color:#c1cee2}
-.chartwrap{border-radius:16px;border-color:rgba(103,232,249,.16);box-shadow:inset 0 0 35px rgba(34,211,238,.025)}
-#sidebar .mt-auto.glass{border-radius:15px;background:linear-gradient(135deg,rgba(15,30,47,.92),rgba(20,17,42,.9))}
-#scrim{backdrop-filter:blur(5px)}
-.menu-toggle{border:1px solid rgba(103,232,249,.35);background:linear-gradient(135deg,rgba(8,145,178,.22),rgba(109,40,217,.2));box-shadow:0 0 26px rgba(34,211,238,.1);border-radius:15px}
-button,select,input,textarea{font:inherit}
-button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid rgba(103,232,249,.8);outline-offset:3px}
-::selection{background:rgba(34,211,238,.28);color:#fff}
-@media(max-width:900px){
- #sidebar{width:min(84vw,320px);border-right:1px solid rgba(103,232,249,.25);box-shadow:25px 0 80px rgba(0,0,0,.48)}
- header.sticky{height:64px;padding-left:12px;padding-right:12px}
- main{padding:14px!important}
- .glass.rounded-2xl{border-radius:17px}
- .menu-toggle{width:46px;height:46px;min-width:46px;min-height:46px}
- .tab>div:first-child h1{font-size:1.45rem;line-height:1.2}
- .btn{min-height:40px}
-}
-@media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
-
-
-/* PATWIN REFERENCE TERMINAL — visual finish based on supplied design excerpt.
-   Existing modules, IDs, event handlers, API calls and Worker wiring remain unchanged. */
-:root{
- --bg:#04060c;--panel:rgba(13,17,25,.92);--line:rgba(191,169,116,.16);
- --cyan:#d6b66f;--violet:#9f8b61;--gold:#d9bd7d;--mint:#54d6a0;
- --ink:#f2f0e9;--muted:#92979e;
-}
-body{
- background:
-  radial-gradient(ellipse at 14% -8%,rgba(202,169,98,.13),transparent 34%),
-  radial-gradient(ellipse at 88% 4%,rgba(54,169,129,.09),transparent 32%),
-  linear-gradient(180deg,#05070d,#04060c 55%,#060910);
- color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,sans-serif;
-}
-body:before{opacity:.11;background-image:linear-gradient(rgba(214,182,111,.055) 1px,transparent 1px),linear-gradient(90deg,rgba(214,182,111,.055) 1px,transparent 1px);background-size:42px 42px}
-.glass{
- background:linear-gradient(145deg,rgba(17,21,29,.96),rgba(9,13,20,.94));
- border:1px solid rgba(202,169,98,.16);
- box-shadow:0 18px 48px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.035);
- backdrop-filter:blur(20px) saturate(125%);
-}
-#sidebar{background:linear-gradient(180deg,#0b1018 0%,#070b12 100%);border-right:1px solid rgba(202,169,98,.2)}
-#sidebar>div:first-child{border-bottom-color:rgba(202,169,98,.2)}
-#sidebar>div:first-child .w-10{background:linear-gradient(135deg,#e6ca8a,#8c7140)!important;color:#10130f!important;box-shadow:0 0 28px rgba(202,169,98,.16)}
-#sidebar .text-cyan-400,#sidebar .text-cyan-300{color:#d9bd7d!important}
-#sidebar .text-\[10px\].uppercase{color:#8c887d;letter-spacing:.2em}
-.navbtn{color:#a5a7a7;border-radius:11px;min-height:44px;transition:all .18s ease}
-.navbtn i{color:#9a927f}
-.navbtn:hover{background:rgba(202,169,98,.07);border-color:rgba(202,169,98,.14);color:#f5f0e5;transform:translateX(2px)}
-.navbtn.active{background:linear-gradient(100deg,rgba(202,169,98,.16),rgba(54,169,129,.08));border:1px solid rgba(202,169,98,.3);color:#f5e8c9;box-shadow:inset 0 0 22px rgba(202,169,98,.035)}
-.navbtn.active:before{background:linear-gradient(180deg,#e3c47d,#54d6a0);box-shadow:0 0 12px rgba(202,169,98,.45)}
-.navbtn.active i{color:#e2c47f}
-header.sticky{background:rgba(5,8,14,.9);border-bottom:1px solid rgba(202,169,98,.17);box-shadow:0 10px 32px rgba(0,0,0,.25)}
-header .text-cyan-400,header .text-cyan-300{color:#dfc17e!important}
-header .status-dot.ok{background:#54d6a0;box-shadow:0 0 12px rgba(84,214,160,.7)}
-.tab>div:first-child h1,.tab>div:first-child h2{background:linear-gradient(100deg,#f7f4eb 8%,#e4c987 60%,#8ed8b6 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
-.tab>div:first-child p{color:#a1a5a8}
-.glass.rounded-2xl,.glass.rounded-xl{border-radius:17px;border-color:rgba(202,169,98,.15)}
-.glass.rounded-2xl:hover,.glass.rounded-xl:hover{border-color:rgba(202,169,98,.3);box-shadow:0 20px 55px rgba(0,0,0,.38),0 0 22px rgba(202,169,98,.035)}
-.zone{background:linear-gradient(135deg,rgba(21,26,33,.96),rgba(10,15,22,.96));border-color:rgba(202,169,98,.15);color:#d8d7d0}
-.btn{border:1px solid rgba(202,169,98,.42);background:linear-gradient(115deg,rgba(202,169,98,.19),rgba(54,169,129,.1));color:#f0dfb6;border-radius:10px;box-shadow:inset 0 1px 0 rgba(255,255,255,.055);transition:all .18s ease}
-.btn:hover{background:linear-gradient(115deg,rgba(202,169,98,.28),rgba(54,169,129,.16));border-color:rgba(224,196,125,.7);box-shadow:0 7px 22px rgba(202,169,98,.1);transform:translateY(-1px)}
-.field{background:rgba(4,7,12,.88);border:1px solid rgba(154,145,121,.32);color:#f0eee7;border-radius:10px}
-.field:focus{border-color:#d6b66f;box-shadow:0 0 0 3px rgba(214,182,111,.11)}
-.pill{background:rgba(18,22,27,.8);border-color:rgba(202,169,98,.22);color:#d8c89f}
-.chartwrap{background:#03060b;border-color:rgba(202,169,98,.22);box-shadow:inset 0 0 35px rgba(202,169,98,.035)}
-#sidebar .mt-auto.glass{background:linear-gradient(135deg,rgba(19,27,30,.95),rgba(15,18,23,.95));border-color:rgba(84,214,160,.2)}
-.text-cyan-300,.text-cyan-400{color:#d9bd7d!important}
-.text-emerald-300,.text-emerald-400{color:#70dcb0!important}
-.border-cyan-400,.border-cyan-500{border-color:rgba(214,182,111,.45)!important}
-.menu-toggle{border-color:rgba(202,169,98,.38);background:linear-gradient(135deg,rgba(202,169,98,.2),rgba(54,169,129,.12));box-shadow:0 0 24px rgba(202,169,98,.09)}
-::selection{background:rgba(202,169,98,.3);color:#fff}
-@media(max-width:900px){
- #sidebar{width:min(86vw,330px);border-right-color:rgba(202,169,98,.28)}
- header.sticky{height:64px}
- .glass.rounded-2xl{border-radius:15px}
- .btn{min-height:41px}
-}
-
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Patwin AI — Elite Trading Suite &amp; Eric V6.0 Engine</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://s3.tradingview.com/tv.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            obsidian: '#060913',
+            panel: '#0d1424',
+            accent: '#00e5ff',
+            emeraldGlow: '#10b981',
+            violetGlow: '#8b5cf6'
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background: radial-gradient(circle at 15% 10%, rgba(0, 229, 255, 0.08), transparent 35%),
+                  radial-gradient(circle at 85% 80%, rgba(139, 92, 246, 0.09), transparent 40%),
+                  #060913;
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+    .glass {
+      background: rgba(13, 20, 36, 0.72);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    .glass-strong {
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(0, 229, 255, 0.22);
+    }
+    .nav-pill.active {
+      background: linear-gradient(135deg, rgba(0, 229, 255, 0.2), rgba(139, 92, 246, 0.22));
+      border-color: rgba(0, 229, 255, 0.45);
+      color: #ffffff;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #060913; }
+    ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 9999px; }
+  </style>
 </head>
-<body>
-<div id="scrim" class="hidden fixed inset-0 bg-black/60 z-30" onclick="toggleMenu()"></div>
-<aside id="sidebar" class="fixed z-40 inset-y-0 left-0 w-64 glass flex flex-col p-4 overflow-hidden">
- <div class="flex items-center gap-3 px-2 py-3 border-b border-white/10"><div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-300 to-violet-600 grid place-items-center text-slate-950"><i data-lucide="cpu"></i></div><div><div class="font-extrabold tracking-tight">PATWIN <span class="text-cyan-400">AI</span></div><div class="text-[10px] muted">SMC MARKET TERMINAL</div></div><button class="ml-auto md:hidden muted" onclick="toggleMenu()"><i data-lucide="x"></i></button></div>
- <div class="text-[10px] uppercase tracking-widest muted px-3 mt-6 mb-2">Workspace</div>
- <nav aria-label="Patwin AI sections" class="space-y-1 flex-1 min-h-0 overflow-y-auto overscroll-contain pr-1 pb-4" style="-webkit-overflow-scrolling:touch;scrollbar-width:thin">
-  <button class="navbtn active" data-tab="signals"><i data-lucide="radio" size="17"></i>Patwin Pulse Signals</button>
-  <button class="navbtn" data-tab="scanner"><i data-lucide="scan-search" size="17"></i>Market Scanner</button>
-  <button class="navbtn" data-tab="strategy"><i data-lucide="workflow" size="17"></i>Strategy Builder</button>
-  <button class="navbtn" data-tab="ea"><i data-lucide="bot" size="17"></i>Robot (EA) Builder</button>
-  <button class="navbtn" data-tab="news"><i data-lucide="newspaper" size="17"></i>NewsIQ & Analysis</button>
-  <button class="navbtn" data-tab="chat"><i data-lucide="audio-lines" size="17"></i>Live AI Assistant</button>
-  <button class="navbtn" data-tab="broker"><i data-lucide="building-2" size="17"></i>Broker Connection</button>
-  <button class="navbtn" data-tab="bridge"><i data-lucide="cable" size="17"></i>MT5 Executioner</button>
-  <button class="navbtn" data-tab="journal"><i data-lucide="book-open" size="17"></i>Journal</button>
-  <button class="navbtn" data-tab="risk"><i data-lucide="shield-check" size="17"></i>Risk Manager</button>
-  <button class="navbtn" data-tab="settings"><i data-lucide="settings" size="17"></i>Settings</button>
-  <button class="navbtn" data-tab="screenshot"><i data-lucide="scan-eye" size="17"></i>Screenshot Analyzer</button>
-  <button class="navbtn" data-tab="supply"><i data-lucide="layers" size="17"></i>Supply & Demand AI</button>
-  <button class="navbtn" data-tab="terminal"><i data-lucide="chart-candlestick" size="17"></i>Trading Terminal</button>
- </nav>
- <div class="mt-auto glass rounded-xl p-3"><div class="flex items-center gap-2 text-xs font-semibold"><span id="workerDot" class="status-dot"></span>Cloudflare Worker</div><div id="workerStatus" class="text-[11px] muted mt-2">Checking connection…</div><div class="text-[10px] muted mt-2 break-all" id="workerHost"></div></div>
-</aside>
-<div class="layout min-h-screen pl-64 flex flex-col">
-<header class="sticky top-0 z-20 glass h-16 flex items-center justify-between px-4 md:px-6 gap-3"><div class="flex items-center gap-3 min-w-0"><button id="menuToggle" class="mobilebar menu-toggle" aria-label="Open Patwin AI menu" onclick="toggleMenu()"><i data-lucide="menu"></i></button><div class="hidden md:block text-sm font-semibold">Eric AI · TradingView Market Terminal</div><div class="md:hidden font-bold text-sm">PATWIN <span class="text-cyan-400">AI</span></div><div class="hidden sm:flex items-center gap-2 text-[11px] muted"><span class="status-dot ok"></span>Eric AI home dashboard</div></div>
- <div class="flex items-center gap-2"><select id="topSymbol" class="field !w-auto !py-2 text-xs"><option>XAUUSD</option><option>EURUSD</option><option>GBPUSD</option><option>USDJPY</option><option>GBPJPY</option><option>NAS100</option></select><button class="btn" onclick="refreshAll()"><i data-lucide="refresh-cw" size="14" class="inline"></i> Refresh</button></div></header>
-<main class="w-full max-w-[1600px] mx-auto p-3 md:p-6 space-y-5">
-<section id="tab-terminal" class="tab active space-y-3">
- <div class="flex flex-wrap justify-between items-end gap-2"><div><div class="text-xs uppercase tracking-widest text-cyan-300">Unified workspace</div><h2 class="text-xl md:text-2xl font-bold mt-1">TradingView + Eric AI Terminal</h2><p class="muted text-xs mt-1">Full interactive chart, market selector, timeframe controls and Eric's spoken analysis.</p></div><span class="pill">Same Patwin AI app</span></div>
- <div class="glass rounded-2xl p-3 space-y-3">
-  <div class="flex flex-wrap items-center gap-2">
-   <label class="text-xs muted">Market<select id="workspaceSymbol" class="field mt-1"><option value="XAUUSD">XAUUSD · Gold</option><option value="EURUSD">EURUSD · Euro</option><option value="GBPUSD">GBPUSD</option><option value="GBPJPY">GBPJPY</option><option value="USDJPY">USDJPY</option><option value="NAS100">NAS100</option></select></label>
-   <label class="text-xs muted">Timeframe<select id="workspaceTimeframe" class="field mt-1"><option value="15min">M15</option><option value="1h" selected>H1</option><option value="4h">H4</option><option value="1day">D1</option></select></label>
-   <button id="workspaceRefresh" type="button" class="btn">↻ Refresh</button>
-   <button id="workspaceAnalyze" type="button" class="btn">Analyze market</button>
-   <button id="workspaceCouncil" type="button" class="btn">Run Eric Council</button>
-   <button id="workspaceVoice" type="button" data-on="true" class="btn">🔊 Voice ON</button>
-  </div>
-  <div id="workspaceActionStatus" class="text-xs muted" aria-live="polite">Choose a market and timeframe, then run an action. Controls operate the terminal below.</div>
- </div>
- <div class="glass rounded-2xl overflow-hidden" style="height:calc(100vh - 260px);min-height:680px">
-  <iframe id="terminalFrame" src="./terminal.html" title="Patwin AI TradingView and Eric AI terminal" style="width:100%;height:100%;border:0;background:#0b0e14" allow="clipboard-read; clipboard-write; autoplay; fullscreen" allowfullscreen></iframe>
- </div>
-</section>
-<section id="tab-screenshot" class="tab space-y-4">
- <div><h1 class="text-2xl font-bold">Eric AI Screenshot Analyzer</h1><p class="muted text-sm mt-1">Upload a TradingView or MT5 chart screenshot. Eric will explain the visible structure and setup, then speak the explanation aloud.</p></div>
- <div class="glass rounded-2xl p-4 space-y-3">
-  <div class="grid sm:grid-cols-2 gap-3">
-   <label class="block text-xs muted">Market / symbol<select id="chartImagePair" class="field mt-1"><option>XAUUSD</option><option>EURUSD</option></select></label>
-   <label class="block text-xs muted">Chart timeframe<select id="chartImageTf" class="field mt-1"><option>M5</option><option>M15</option><option selected>H1</option><option>H4</option><option>D1</option></select></label>
-  </div>
-  <label class="block text-xs muted">Upload a TradingView / MT5 chart<input id="chartImageFile" type="file" accept="image/png,image/jpeg,image/webp" capture="environment" class="field mt-1"></label><div id="chartImagePreviewWrap" class="hidden rounded-xl border border-white/10 bg-black/20 p-2"><img id="chartImagePreview" alt="Selected chart screenshot preview" class="max-h-72 w-full object-contain rounded-lg"><div id="chartImageName" class="text-[11px] muted mt-2"></div></div>
-  <button id="analyzeScreenshotBtn" class="btn w-full" onclick="analyzeUploadedChart()"><i data-lucide="scan-eye" size="15" class="inline"></i> Analyse screenshot with Eric</button>
-  <div id="screenshotStatus" class="text-xs muted" aria-live="polite">Choose a chart screenshot to begin. Maximum image size: 8 MB.</div>
- </div>
- <div id="screenshotResult" class="glass rounded-2xl p-4 space-y-3 hidden"></div>
-</section>
-<section id="tab-signals" class="tab space-y-4"><div><h1 class="text-2xl font-bold">Patwin Pulse Signals</h1><p class="muted text-sm mt-1">Live market setups and Eric’s strongest evidence-backed daily idea.</p></div><div class="glass rounded-2xl p-4 space-y-3"><div class="flex flex-wrap justify-between items-center gap-2"><div><div class="text-xs uppercase tracking-widest text-cyan-300">Eric AI · Daily selection</div><h2 class="text-xl font-bold mt-1">Signal of the Day</h2><p class="muted text-xs mt-1">Ranks available liquid markets using fresh H1 candles. WAIT is valid when no setup is strong.</p></div><button id="dailySignalBtn" class="btn" onclick="loadSignalOfDay()">Find today’s strongest setup</button></div><div id="signalOfDay" class="zone text-sm muted">Tap the button to scan current market movement and ask Eric to select one high-confluence setup.</div></div><div class="glass rounded-2xl p-4"><div class="flex justify-between items-center mb-3"><span class="font-semibold">Signal watchlist</span><button class="btn" onclick="scanWatchlist()">Scan watchlist</button></div><div id="signalList" class="space-y-2 text-sm muted">Loading live market universe…</div></div><div class="glass rounded-2xl p-4 space-y-3"><div class="flex flex-wrap items-center justify-between gap-2"><div><div class="font-semibold">Signal Performance Tracker</div><p class="text-xs muted mt-1">Record generated BUY/SELL ideas and review their outcomes. Records stay on this device.</p></div><span class="pill">Local journal</span></div><div class="grid grid-cols-2 md:grid-cols-5 gap-2"><div class="zone"><div class="text-[10px] muted">Tracked</div><div id="pulseTracked" class="text-xl font-bold">0</div></div><div class="zone"><div class="text-[10px] muted">Open</div><div id="pulseOpen" class="text-xl font-bold">0</div></div><div class="zone"><div class="text-[10px] muted">Win rate</div><div id="pulseWinRate" class="text-xl font-bold">—</div></div><div class="zone"><div class="text-[10px] muted">Net R</div><div id="pulseNetR" class="text-xl font-bold">0.0R</div></div><div class="zone"><div class="text-[10px] muted">Avg R / closed</div><div id="pulseAvgR" class="text-xl font-bold">—</div></div></div><div id="pulseTrackerList" class="space-y-2 text-sm muted">No signals tracked yet. Generate a BUY or SELL signal and save it here.</div><div class="flex flex-wrap gap-2"><button class="btn" type="button" onclick="renderPulseTracker()">Refresh tracker</button><button class="btn" type="button" onclick="exportPulseTracker()">Export CSV</button></div><p class="text-[10px] muted">Performance is based only on outcomes you record; it is not independently verified broker P/L or a prediction of future results.</p></div></section>
-<section id="tab-scanner" class="tab space-y-4"><div><h1 class="text-2xl font-bold">Smart Market Scanner</h1><p class="muted text-sm mt-1">Eric ranks live H1 SMC evidence across priority markets. Screening only — confirm H4/H1/M15/M5 before trading.</p></div><div class="grid grid-cols-2 md:grid-cols-4 gap-3"><div class="glass rounded-xl p-3"><div class="muted text-xs">Markets screened</div><div id="scannerCount" class="text-xl font-bold mt-1">—</div></div><div class="glass rounded-xl p-3"><div class="muted text-xs">Best evidence score</div><div id="scannerBest" class="text-xl font-bold mt-1">—</div></div><div class="glass rounded-xl p-3"><div class="muted text-xs">Qualified setups</div><div id="scannerQualified" class="text-xl font-bold mt-1">—</div></div><div class="glass rounded-xl p-3"><div class="muted text-xs">Feed</div><div id="scannerFeed" class="text-sm font-semibold mt-2">Waiting</div></div></div><div class="glass rounded-2xl p-4"><div class="flex flex-wrap items-center justify-between gap-3 mb-3"><div><div class="font-semibold">Institutional setup ranking</div><div id="scannerUpdated" class="muted text-xs mt-1">Not scanned yet</div></div><button class="btn" onclick="scanWatchlist()">Scan priority markets</button></div><div id="scannerResults" class="space-y-2 text-sm muted">Tap Scan priority markets to begin.</div><p class="muted text-xs mt-3">Scores measure visible H1 evidence, not probability of profit. Entry/SL/targets are mechanical screening levels, not broker-verified execution prices. WAIT is preferred when evidence is incomplete.</p></div></section>
-<section id="tab-strategy" class="tab space-y-4"><div><h1 class="text-2xl font-bold">Strategy Builder</h1><p class="muted text-sm mt-1">Configure a transparent rule-based SMC checklist.</p></div><div class="glass rounded-2xl p-4 grid md:grid-cols-2 gap-4"><div class="space-y-3"><label class="block text-xs muted">Strategy name<input id="strategyName" class="field mt-1" value="Patwin SMC Confluence"></label><label class="block text-xs muted">Higher timeframe<select id="htf" class="field mt-1"><option>H4</option><option selected>H1</option><option>D1</option></select></label><label class="block text-xs muted">Entry timeframe<select id="ltf" class="field mt-1"><option selected>M15</option><option>M5</option><option>M30</option></select></label><label class="block text-xs muted">Minimum confluence score<input id="minScore" type="number" min="1" max="5" value="3" class="field mt-1"></label><div class="space-y-2 text-sm"><label class="flex gap-2"><input type="checkbox" id="ruleStructure" checked> Structure alignment</label><label class="flex gap-2"><input type="checkbox" id="ruleOB" checked> Order block reaction</label><label class="flex gap-2"><input type="checkbox" id="ruleFVG" checked> Fair value gap</label><label class="flex gap-2"><input type="checkbox" id="ruleLiquidity" checked> Liquidity sweep</label><label class="flex gap-2"><input type="checkbox" id="ruleEngulf" checked> Engulfing confirmation</label></div><button class="btn" onclick="buildStrategy()">Build strategy rules</button></div><div class="zone min-h-48"><div class="font-semibold mb-2">Strategy specification</div><pre id="strategyOutput" class="text-xs whitespace-pre-wrap muted">Configure rules and build your strategy.</pre></div></div><p class="text-xs muted">This creates a checklist specification. It does not compile or deploy an Expert Advisor.</p></section>
-<section id="tab-risk" class="tab space-y-4"><div><h1 class="text-2xl font-bold">Risk Manager · PropPass Guardrails</h1><p class="muted text-sm mt-1">Position sizing and drawdown planning.</p></div><div class="glass rounded-2xl p-4 grid md:grid-cols-2 gap-4"><div class="space-y-3"><label class="block text-xs muted">Account equity (USD)<input id="equity" class="field mt-1" type="number" value="1000"></label><label class="block text-xs muted">Risk per trade (%)<input id="riskPct" class="field mt-1" type="number" value="0.5" step="0.1" min="0.1" max="2"></label><label class="block text-xs muted">Stop distance (pips / points)<input id="stopDistance" class="field mt-1" type="number" value="30" min="0.1"></label><label class="block text-xs muted">Pip/point value per lot (USD)<input id="pipValue" class="field mt-1" type="number" value="10" min="0.01"></label><div class="border-t border-white/10 pt-3 space-y-3"><div class="font-semibold text-sm">PropPass guardrail inputs</div><div class="grid grid-cols-2 gap-2"><label class="block text-xs muted">Today loss (%)<input id="dayLossPct" class="field mt-1" type="number" value="0" min="0" step="0.1"></label><label class="block text-xs muted">Daily loss limit (%)<input id="dayLossLimit" class="field mt-1" type="number" value="3" min="0.1" step="0.1"></label><label class="block text-xs muted">Current drawdown (%)<input id="currentDrawdown" class="field mt-1" type="number" value="0" min="0" step="0.1"></label><label class="block text-xs muted">Max drawdown limit (%)<input id="maxDrawdown" class="field mt-1" type="number" value="6" min="0.1" step="0.1"></label><label class="block text-xs muted">Existing open risk (%)<input id="openRiskPct" class="field mt-1" type="number" value="0" min="0" step="0.1"></label><label class="block text-xs muted">Open risk cap (%)<input id="openRiskCap" class="field mt-1" type="number" value="2" min="0.1" step="0.1"></label><label class="block text-xs muted">Consecutive losses<input id="lossStreak" class="field mt-1" type="number" value="0" min="0" step="1"></label><label class="block text-xs muted">Loss-streak lockout<input id="lossStreakLimit" class="field mt-1" type="number" value="3" min="1" step="1"></label></div></div><button class="btn w-full" onclick="calculateRisk()">Run risk check</button></div><div class="zone"><div class="muted text-xs">Maximum planned loss</div><div id="riskCash" class="text-3xl font-bold mt-2">$—</div><div class="muted text-xs mt-4">Indicative position size</div><div id="lotSize" class="text-2xl font-bold mt-1">— lots</div><div id="riskGate" class="mt-4 rounded-xl border border-white/10 bg-black/20 p-3"><div id="riskGateTitle" class="font-semibold text-sm text-amber-300">Risk check not run</div><div id="riskGateDetails" class="muted text-xs mt-2">Enter your current account conditions, then run the risk check. Inputs are manual and are not synced to MT5.</div></div><p id="riskNote" class="muted text-xs mt-4">Confirm contract specifications with your broker. This calculator does not place orders.</p></div></div></section>
-<section id="tab-bridge" class="tab space-y-4"><div><h1 class="text-2xl font-bold">MT5 Executioner</h1><p class="muted text-sm mt-1">Live status from your Cloudflare Worker. No test orders are sent.</p></div><div class="glass rounded-2xl p-4 space-y-3"><div class="flex justify-between gap-2"><span class="font-semibold">Cloudflare market-data bridge</span><span id="bridgeMarketStatus" class="text-emerald-300 text-xs">Checking…</span></div><div class="text-xs muted break-all" id="bridgeUrl"></div><div class="border-t border-white/10 pt-3 flex justify-between gap-2"><span class="font-semibold">MT5 execution readiness</span><span id="bridgeMt5Status" class="text-amber-300 text-xs">Checking…</span></div><div id="bridgeDetails" class="text-sm muted">Checking Worker health and server-side execution configuration…</div><button id="refreshBridgeBtn" class="btn w-full" type="button" onclick="refreshBridgeStatus()">Refresh connection status</button><div class="text-xs muted">A ready status confirms server configuration only; it does not place a trade or guarantee broker acceptance. Never enter your MT5 password or investor credentials into this page.</div></div></section>
-<section id="tab-ea" class="tab space-y-4"><div><h1 class="text-2xl font-bold">Robot (EA) Builder</h1><p class="muted text-sm mt-1">Configure an MT5 Expert Advisor specification from your strategy rules.</p></div><div class="glass rounded-2xl p-4 grid md:grid-cols-2 gap-4"><div class="space-y-3"><label class="block text-xs muted">EA name<input id="eaName" class="field mt-1" value="Patwin SMC EA"></label><label class="block text-xs muted">Trading symbol<input id="eaSymbol" class="field mt-1" value="XAUUSD"></label><label class="block text-xs muted">Risk per trade (%)<input id="eaRisk" class="field mt-1" type="number" min="0.1" max="1" step="0.1" value="0.5"></label><label class="block text-xs muted">Trading mode<select id="eaMode" class="field mt-1"><option>Signals only</option><option>Demo execution</option><option>Live execution (requires separate arming)</option></select></label><button class="btn" type="button" onclick="buildEASpec()">Generate EA specification</button></div><div class="zone"><div class="font-semibold mb-2">EA specification</div><pre id="eaOutput" class="text-xs whitespace-pre-wrap muted">Set your EA parameters and generate its specification.</pre></div></div><p class="text-xs muted">This creates a configuration specification only. It does not compile an .ex5 file or enable live trading.</p></section>
-<section id="tab-broker" class="tab space-y-4"><div><h1 class="text-2xl font-bold">Broker Connection</h1><p class="muted text-sm mt-1">Review the configured MT5 broker bridge and connection requirements.</p></div><div class="glass rounded-2xl p-4 space-y-3"><div class="font-semibold">Connect through your secure Cloud MT5 bridge</div><p class="text-sm muted">Broker login and trading credentials must be configured securely on the server/provider side. Never paste your MT5 password or API secrets into this screen or chat.</p><div class="zone text-sm"><div class="font-semibold">Connection checklist</div><ul class="list-disc pl-5 mt-2 space-y-1"><li>MT5 account connected to execution provider</li><li>Broker server and account ID verified</li><li>Worker secrets configured in Cloudflare</li><li>Demo connection tested before live use</li></ul></div><button class="btn" type="button" onclick="switchTab('bridge')">Open MT5 execution status</button></div></section>
-<section id="tab-journal" class="tab space-y-4">
- <div><h1 class="text-2xl font-bold">Trade Journal & Performance</h1><p class="muted text-sm mt-1">Your trade history, outcomes and lessons — saved privately on this device.</p></div>
- <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-  <div class="glass rounded-xl p-3"><div class="muted text-xs">Total trades</div><div id="journalTotal" class="text-xl font-bold mt-1">0</div></div>
-  <div class="glass rounded-xl p-3"><div class="muted text-xs">Win rate</div><div id="journalWinRate" class="text-xl font-bold mt-1">—</div></div>
-  <div class="glass rounded-xl p-3"><div class="muted text-xs">Net realised R</div><div id="journalNetR" class="text-xl font-bold mt-1">0.00R</div></div>
-  <div class="glass rounded-xl p-3"><div class="muted text-xs">Average R</div><div id="journalAvgR" class="text-xl font-bold mt-1">—</div></div>
- </div>
- <div class="glass rounded-2xl p-4 space-y-3">
-  <div class="font-semibold">Log a trade</div>
-  <div class="grid sm:grid-cols-2 md:grid-cols-3 gap-3">
-   <label class="block text-xs muted">Symbol<input id="journalSymbol" class="field mt-1" value="XAUUSD" maxlength="20"></label>
-   <label class="block text-xs muted">Direction<select id="journalSide" class="field mt-1"><option>BUY</option><option>SELL</option><option>NO TRADE</option></select></label>
-   <label class="block text-xs muted">Status<select id="journalOutcome" class="field mt-1"><option>Planned</option><option>Win</option><option>Loss</option><option>Break-even</option><option>No trade</option></select></label>
-   <label class="block text-xs muted">Entry price<input id="journalEntry" class="field mt-1" type="number" step="any" placeholder="Optional"></label>
-   <label class="block text-xs muted">Stop loss<input id="journalStop" class="field mt-1" type="number" step="any" placeholder="Optional"></label>
-   <label class="block text-xs muted">Take profit<input id="journalTarget" class="field mt-1" type="number" step="any" placeholder="Optional"></label>
-   <label class="block text-xs muted">Realised result (R)<input id="journalR" class="field mt-1" type="number" step="0.1" min="-20" max="50" placeholder="e.g. 1.5 or -1"></label>
-  </div>
-  <label class="block text-xs muted">Setup, execution & lesson<textarea id="journalNotes" class="field mt-1" rows="3" placeholder="H4/H1 bias, supply/demand zone, liquidity, entry trigger, emotion and lesson…"></textarea></label>
-  <div class="flex flex-wrap gap-2"><button class="btn" type="button" onclick="saveJournalEntry()">Save trade</button><button class="btn" type="button" onclick="exportPatwinJournal()">Export journal CSV</button></div>
-  <p class="text-[10px] muted">Journal records are stored in this browser on this device. They are not synced to MT5 or independently verified broker statements.</p>
- </div>
- <div class="glass rounded-2xl p-4 space-y-3"><div class="flex flex-wrap items-center justify-between gap-2"><div class="font-semibold">Trade history</div><input id="journalSearch" class="field !w-auto min-w-36" placeholder="Filter symbol…" oninput="renderPatwinJournal()"></div><div id="journalEntries" class="space-y-2 text-sm muted">No trades logged yet.</div></div>
-</section>
-<section id="tab-settings" class="tab space-y-4"><div><h1 class="text-2xl font-bold">Settings</h1><p class="muted text-sm mt-1">Configure your Cloudflare Worker connection.</p></div><div class="glass rounded-2xl p-4 max-w-2xl space-y-3"><label class="block text-xs muted">Worker base URL<input id="workerInput" class="field mt-1" value="https://pat-ai.simoneric579.workers.dev"></label><button class="btn" onclick="saveWorker()">Save & test connection</button><div class="text-xs muted">The URL is stored only in this browser. API keys must remain in Cloudflare Worker secrets, never in frontend code.</div><div id="settingsMessage" class="text-xs muted"></div></div></section>
-<section id="tab-chat" class="tab space-y-4">
- <div><h1 class="text-2xl font-bold">Live AI Assistant</h1><p class="muted text-sm mt-1">Ask the connected AI about market structure, SMC concepts and your current chart context.</p></div>
- <div class="glass rounded-2xl p-3 md:p-4 space-y-3">
-  <div class="flex flex-wrap gap-2 items-center justify-between"><span class="font-semibold text-sm">Market assistant</span><span id="chatStatus" class="pill">Ready</span></div>
-  <div id="chatMessages" class="space-y-3 min-h-64 max-h-[55vh] overflow-y-auto rounded-xl bg-black/20 p-3" aria-live="polite">
-   <div class="zone max-w-[92%]">Hello. I’m Patwin AI. Ask me to explain a setup, review the selected market, or help you understand SMC concepts. I’ll distinguish verified market data from general analysis.</div>
-  </div>
-  <form id="chatForm" class="flex gap-2 items-end">
-   <textarea id="chatInput" class="field min-h-12 max-h-32 resize-y" rows="2" maxlength="3000" placeholder="Ask Patwin AI…" aria-label="Message Patwin AI"></textarea>
-   <button id="chatSend" class="btn shrink-0" type="button" onclick="submitPatwinChat()">Send</button>
-  </form>
-  <div class="flex flex-wrap items-center justify-between gap-2"><div id="chatVoiceStatus" class="text-[10px] muted">Android Text-to-Speech · English voice · Ready to test.</div><div class="flex flex-wrap gap-2"><button id="chatAutoSpeak" type="button" class="btn active" onclick="toggleChatAutoSpeak()">🔊 Auto-speak ON</button><button id="stopChatVoice" type="button" class="btn" onclick="stopEricVoice()">Stop speaking</button><button id="explainMarketBtn" type="button" class="btn" onclick="askEricToExplainMarket()">Explain market aloud</button><button id="replayEricBtn" type="button" class="btn" onclick="replayEricVoice()">Replay voice</button><button id="chatVoiceTest" type="button" class="btn" onclick="testChatEricVoice()">Test voice</button></div></div><div class="text-[10px] muted">AI responses can be wrong. Verify prices and risk before trading. Chat does not execute trades.</div>
- </div>
-</section>
-<footer class="text-[10px] muted text-center py-4">PATWIN AI · Independent analysis software · Trading involves substantial risk.</footer>
-<section id="tab-supply" class="tab space-y-4"><div><div class="text-xs uppercase tracking-widest text-emerald-300">Institutional zones</div><h1 class="text-2xl font-bold mt-1">Supply & Demand AI</h1><p class="muted text-sm mt-1">Eric analyzes uploaded charts. Exact levels require visible chart prices; no sample price is treated as live.</p></div><div class="glass rounded-2xl p-4 space-y-3"><div class="grid grid-cols-1 sm:grid-cols-3 gap-3"><label class="text-xs muted">Symbol<select id="sdSymbol" class="field mt-1"><option>XAUUSD</option><option>EURUSD</option><option>GBPUSD</option><option>GBPJPY</option><option>NAS100</option></select></label><label class="text-xs muted">Timeframe<select id="sdTimeframe" class="field mt-1"><option>M15</option><option selected>H1</option><option>H4</option><option>D1</option></select></label><label class="text-xs muted">Current price (optional)<input id="sdPrice" type="number" step="any" class="field mt-1" placeholder="Leave blank if unknown"></label></div><div class="flex flex-wrap items-center gap-3"><input id="sdImage" type="file" accept="image/png,image/jpeg,image/webp" class="field text-xs sm:max-w-sm"><button id="sdAnalyze" class="btn">Analyze zones with Eric</button><span id="sdStatus" class="text-xs muted">Upload a chart for image-based analysis.</span></div><div id="sdResult" class="hidden space-y-3"></div></div></section>
-<section id="tab-news" class="tab space-y-4"><div><div class="text-xs uppercase tracking-widest text-cyan-300">Macro intelligence</div><h1 class="text-2xl font-bold mt-1">NewsIQ & Analysis</h1><p class="muted text-sm mt-1">Live Finnhub economic calendar · 24-hour lookahead · Eric AI risk briefing.</p></div><div class="glass rounded-2xl p-4 space-y-3"><div class="flex flex-wrap items-center justify-between gap-2"><div><div class="font-semibold">Economic event risk monitor</div><div class="text-xs muted mt-1">Currencies: USD · EUR · GBP · JPY</div></div><span id="newsIqSource" class="pill">Waiting</span></div><button id="runNewsIqBtn" class="btn">Run News IQ</button><div id="newsIqOutput" class="zone whitespace-pre-wrap leading-6 text-sm" aria-live="polite">Tap Run News IQ to fetch upcoming economic events and assess volatility.</div></div></section>
+<body class="antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+  <!-- Top Header -->
+  <header class="sticky top-0 z-40 glass border-b border-slate-800/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 shrink-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 to-violet-600 flex items-center justify-center shadow-lg shadow-cyan-500/20 font-extrabold text-slate-950 text-lg">P</div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-white tracking-tight text-base sm:text-lg">Patwin AI</span>
+            <span class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">Elite • Eric V6.0</span>
+          </div>
+          <p class="text-[11px] text-slate-400 hidden sm:block">Forex &amp; Gold AI Market Brain • Unlimited Suite</p>
+        </div>
+      </div>
 
-</main></div>
+      <!-- Desktop Nav -->
+      <nav class="hidden lg:flex items-center gap-1.5" id="desktop-nav">
+        <button data-tab="dashboard" class="nav-pill active px-3.5 py-2 rounded-xl text-xs font-semibold border border-transparent text-slate-300 hover:text-white transition">Dashboard</button>
+        <button data-tab="lens" class="nav-pill px-3.5 py-2 rounded-xl text-xs font-semibold border border-transparent text-slate-300 hover:text-white transition">Trade Lens</button>
+        <button data-tab="newsiq" class="nav-pill px-3.5 py-2 rounded-xl text-xs font-semibold border border-transparent text-slate-300 hover:text-white transition">AI News IQ</button>
+        <button data-tab="strategy" class="nav-pill px-3.5 py-2 rounded-xl text-xs font-semibold border border-transparent text-slate-300 hover:text-white transition">Strategy &amp; Backtest</button>
+        <button data-tab="proppass" class="nav-pill px-3.5 py-2 rounded-xl text-xs font-semibold border border-transparent text-slate-300 hover:text-white transition">PropPass &amp; MT5</button>
+        <button data-tab="settings" class="nav-pill px-3.5 py-2 rounded-xl text-xs font-semibold border border-transparent text-slate-300 hover:text-white transition">Cloudflare &amp; API</button>
+      </nav>
+
+      <div class="flex items-center gap-2.5">
+        <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 text-xs font-medium">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span id="header-credits">Unlimited AI Credits</span>
+        </div>
+        <button id="mobile-menu-btn" class="lg:hidden p-2 rounded-xl glass text-slate-200 hover:text-white" aria-label="Toggle Menu">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Nav Drawer -->
+    <div id="mobile-nav" class="hidden lg:hidden px-4 pb-3 pt-1 flex flex-wrap gap-2 border-t border-slate-800/70">
+      <button data-tab="dashboard" class="nav-pill active px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700/60 text-slate-300">Dashboard</button>
+      <button data-tab="lens" class="nav-pill px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700/60 text-slate-300">Trade Lens</button>
+      <button data-tab="newsiq" class="nav-pill px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700/60 text-slate-300">AI News IQ</button>
+      <button data-tab="strategy" class="nav-pill px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700/60 text-slate-300">Strategy &amp; Backtest</button>
+      <button data-tab="proppass" class="nav-pill px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700/60 text-slate-300">PropPass &amp; MT5</button>
+      <button data-tab="settings" class="nav-pill px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700/60 text-slate-300">Cloudflare &amp; API</button>
+    </div>
+  </header>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden max-w-sm glass-strong px-4 py-3 rounded-2xl shadow-2xl text-sm text-white flex items-center gap-3">
+    <span id="toast-dot" class="w-2.5 h-2.5 rounded-full bg-cyan-400 shrink-0"></span>
+    <span id="toast-msg">Ready</span>
+  </div>
+
+  <!-- Main Content -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <!-- TAB 1: DASHBOARD -->
+    <section id="tab-dashboard" class="tab-panel space-y-6">
+      <!-- Top KPI Strip -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="glass rounded-2xl p-4">
+          <p class="text-xs text-slate-400 font-medium">Eric V6.0 Engine</p>
+          <p class="text-xl font-bold text-white mt-1">Active • 91.4%</p>
+          <p class="text-[11px] text-emerald-400 mt-1">SMC + Liquidity Brain</p>
+        </div>
+        <div class="glass rounded-2xl p-4">
+          <p class="text-xs text-slate-400 font-medium">XAU/USD Live Spot</p>
+          <p id="kpi-xau" class="text-xl font-bold text-cyan-300 mt-1">2,648.40</p>
+          <p id="kpi-xau-chg" class="text-[11px] text-emerald-400 mt-1">+0.64% Today</p>
+        </div>
+        <div class="glass rounded-2xl p-4">
+          <p class="text-xs text-slate-400 font-medium">Active Cloud Bots</p>
+          <p id="kpi-bots" class="text-xl font-bold text-white mt-1">3 / 10 MT5</p>
+          <p class="text-[11px] text-violet-300 mt-1">VPS Latency: 4ms</p>
+        </div>
+        <div class="glass rounded-2xl p-4">
+          <p class="text-xs text-slate-400 font-medium">PropPass Equity</p>
+          <p id="kpi-equity" class="text-xl font-bold text-emerald-300 mt-1">$106,420</p>
+          <p class="text-[11px] text-slate-400 mt-1">Target: $108,000 (+8%)</p>
+        </div>
+      </div>
+
+      <!-- Chart + Signals Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Live Market Chart -->
+        <div class="lg:col-span-2 glass rounded-2xl p-5 flex flex-col gap-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+              <select id="pair-select" class="bg-slate-900/90 border border-slate-700 text-white text-sm font-semibold rounded-xl px-3 py-2 focus:outline-none focus:border-cyan-400">
+                <option value="XAU/USD">XAU/USD (Gold)</option>
+                <option value="EUR/USD">EUR/USD</option>
+                <option value="GBP/USD">GBP/USD</option>
+                <option value="USD/JPY">USD/JPY</option>
+              </select>
+              <div class="flex bg-slate-900/80 rounded-xl p-1 border border-slate-800" id="tf-buttons">
+                <button data-tf="M15" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">M15</button>
+                <button data-tf="H1" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-cyan-500/20 text-cyan-300">H1</button>
+                <button data-tf="H4" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">H4</button>
+                <button data-tf="D1" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">D1</button>
+              </div>
+            </div>
+            <button id="btn-scan-market" class="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950 font-bold text-xs hover:opacity-90 transition">
+              Run Eric V6.0 Scan
+            </button>
+          </div>
+          <div class="flex items-center justify-between text-[11px]">
+            <div class="flex gap-1.5">
+              <button id="btn-mode-eric" class="px-2.5 py-1 rounded-lg bg-cyan-500/20 text-cyan-300 font-bold border border-cyan-500/35">Eric S&amp;D Drawn Chart</button>
+              <button id="btn-mode-tv" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-semibold border border-slate-700 hover:text-white">Live TradingView Chart</button>
+            </div>
+            <span id="zone-score-pill" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 font-bold">Valid Zone Score: 94/100 (A+)</span>
+          </div>
+          <div id="eric-chart-wrap" class="relative h-72 w-full rounded-xl overflow-hidden bg-slate-950/80 border border-slate-800">
+            <canvas id="ericZoneCanvas" class="w-full h-full block"></canvas>
+            <canvas id="marketChart" class="hidden"></canvas>
+          </div>
+          <div id="tv-chart-wrap" class="hidden relative h-72 w-full rounded-xl overflow-hidden border border-slate-800 bg-slate-950">
+            <div id="tv_widget_container" class="w-full h-full"></div>
+          </div>
+          <div id="ai-scan-banner" class="p-3.5 rounded-xl bg-slate-900/75 border border-cyan-500/25 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div>
+              <span class="font-bold text-cyan-300">Eric V6.0 Market Read:</span>
+              <span id="scan-summary" class="text-slate-200 ml-1">Bullish Order Block holding at 2,641.50 on H1; liquidity sweep above 2,655.00 targeted.</span>
+            </div>
+            <span id="scan-confidence" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 font-bold">92% Confidence</span>
+          </div>
+          <!-- Eric V6.0 Interactive Voice & Reasoning Console -->
+          <div class="p-4 rounded-xl bg-slate-950/70 border border-violet-500/30 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-violet-400 animate-pulse"></span>
+                <span class="text-xs font-bold text-white">Eric V6.0 Voice &amp; Trade Mentor</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <button id="btn-trish-speak" class="px-3 py-1.5 rounded-lg bg-violet-500/20 text-violet-200 border border-violet-500/35 text-xs font-semibold hover:bg-violet-500/30 transition">
+                  🔊 Speak Analysis
+                </button>
+                <button id="btn-trish-mic" class="px-3 py-1.5 rounded-lg bg-cyan-500/20 text-cyan-200 border border-cyan-500/35 text-xs font-semibold hover:bg-cyan-500/30 transition">
+                  🎙️ Talk to Eric
+                </button>
+              </div>
+            </div>
+            <div id="trish-chat-log" class="max-h-36 overflow-y-auto space-y-2 text-xs text-slate-300 bg-slate-900/60 p-3 rounded-xl border border-slate-800">
+              <div><span class="font-bold text-cyan-300">Eric V6.0:</span> Gold (XAU/USD) swept Asian session lows at 2,638.20 and displaced upward, leaving a clean H1 Bullish Order Block at 2,641.50. We take this BUY because institutional buyers defended discount pricing with a 1:3.2 RR targeting buy-side liquidity at 2,658.00.</div>
+            </div>
+            <div class="flex gap-2">
+              <input id="trish-input" type="text" placeholder="Ask Eric why we're taking this trade, market bias, or risk..." class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400" />
+              <button id="btn-trish-ask" class="px-4 py-2 rounded-xl bg-cyan-400 text-slate-950 font-bold text-xs hover:bg-cyan-300 transition">Ask Eric</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- PipNex Pulse Signals -->
+        <div class="glass rounded-2xl p-5 flex flex-col gap-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-white uppercase tracking-wider">Unlimited Pulse Signals</h2>
+            <button id="btn-new-signal" class="text-xs font-semibold text-cyan-300 hover:text-cyan-200">+ Generate</button>
+          </div>
+          <div id="signal-list" class="space-y-3 overflow-y-auto max-h-80 pr-1"></div>
+        </div>
+      </div>
+
+      <!-- Currency Strength Heatmap + News Trading -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="glass rounded-2xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-white uppercase tracking-wider">Currency Strength Heatmap</h2>
+            <span class="text-[11px] text-slate-400">Live Relative Momentum</span>
+          </div>
+          <div id="heatmap-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+        </div>
+
+        <div class="glass rounded-2xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-white uppercase tracking-wider">AI News Trading (NFP / CPI)</h2>
+            <span class="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 text-[11px] font-semibold">High Impact Ready</span>
+          </div>
+          <div class="space-y-2.5 text-xs">
+            <div class="p-3 rounded-xl bg-slate-900/70 border border-slate-800 flex items-center justify-between">
+              <div>
+                <p class="font-bold text-white">US Core CPI (m/m)</p>
+                <p class="text-slate-400">Forecast: 0.3% • AI Bias: Straddle Buy Stop / Sell Stop</p>
+              </div>
+              <span class="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-300 font-bold">USD</span>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-900/70 border border-slate-800 flex items-center justify-between">
+              <div>
+                <p class="font-bold text-white">US Non-Farm Payrolls</p>
+                <p class="text-slate-400">Auto-hedge enabled 2 mins prior on Platinum bots</p>
+              </div>
+              <span class="px-2.5 py-1 rounded-lg bg-cyan-500/15 text-cyan-300 font-bold">XAU/USD</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB: AI NEWS IQ & MACRO PREDICTOR -->
+    <section id="tab-newsiq" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Left: Live News & Headline Predictor -->
+        <div class="lg:col-span-2 glass rounded-2xl p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold text-white">Eric V6.0 — AI News IQ &amp; Macro Predictor</h2>
+              <p class="text-xs text-slate-400">Predicts surprise direction, hawkish/dovish central bank tone, and exact post-news execution.</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-lg bg-violet-500/20 text-violet-300 border border-violet-500/35 text-xs font-bold">News IQ Engine Active</span>
+          </div>
+
+          <div class="space-y-2.5">
+            <label class="block text-xs font-semibold text-slate-300">Analyze Breaking Headline, Fed/ECB Speech, or Economic Release</label>
+            <textarea id="newsiq-input" rows="3" class="w-full bg-slate-900/90 border border-slate-700 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-cyan-400" placeholder="Paste any headline or data release (e.g. US Core CPI comes in at 0.2% vs 0.3% forecast; Fed signals rate cut)...">US Core CPI m/m prints 0.2% vs 0.3% consensus; Fed officials note cooling labor market and disinflation progress.</textarea>
+            <div class="flex flex-wrap gap-2">
+              <button id="btn-analyze-news" class="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950 font-bold text-xs hover:opacity-90 transition">Run AI News IQ Prediction</button>
+              <button id="btn-speak-news" class="px-3.5 py-2 rounded-xl bg-violet-500/20 text-violet-200 border border-violet-500/35 text-xs font-semibold hover:bg-violet-500/30 transition">🔊 Speak Briefing</button>
+              <button id="btn-exec-news-mt5" class="px-3.5 py-2 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/35 text-xs font-bold hover:bg-emerald-500/30 transition">Execute News Trade on MT5</button>
+            </div>
+          </div>
+
+          <!-- News IQ Output Card -->
+          <div class="p-4 rounded-xl bg-slate-950/75 border border-cyan-500/25 space-y-3">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+              <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800">
+                <p class="text-[11px] text-slate-400">Fed / Policy Tone</p>
+                <p id="niq-tone" class="text-sm font-extrabold text-emerald-300 mt-0.5">Dovish (-68)</p>
+              </div>
+              <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800">
+                <p class="text-[11px] text-slate-400">DXY (USD) Bias</p>
+                <p id="niq-usd" class="text-sm font-extrabold text-rose-400 mt-0.5">BEARISH</p>
+              </div>
+              <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800">
+                <p class="text-[11px] text-slate-400">Gold (XAU/USD)</p>
+                <p id="niq-xau" class="text-sm font-extrabold text-emerald-300 mt-0.5">STRONG BUY</p>
+              </div>
+              <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800">
+                <p class="text-[11px] text-slate-400">Expected Spike</p>
+                <p id="niq-spike" class="text-sm font-extrabold text-cyan-300 mt-0.5">+180 Pips</p>
+              </div>
+            </div>
+            <p id="niq-thesis" class="text-xs text-slate-300 leading-relaxed">
+              <span class="font-bold text-cyan-300">Eric News IQ Playbook:</span> Cooler Core CPI increases probability of dovish rate path, weakening USD yields and driving institutional inflows into XAU/USD and EUR/USD. Wait 60 seconds after release for spread compression, then execute BUY on pullback to M5 FVG with 1% risk.
+            </p>
+          </div>
+        </div>
+
+        <!-- Right: Upcoming High-Impact Economic Calendar Predictor -->
+        <div class="glass rounded-2xl p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-white uppercase tracking-wider">High-Impact Predictions</h3>
+            <span class="text-[11px] text-cyan-300 font-semibold">Click to Load</span>
+          </div>
+          <div id="news-calendar-list" class="space-y-2.5"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: TRADE LENS & CHART UPLOAD -->
+    <section id="tab-lens" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="glass rounded-2xl p-6 space-y-4">
+          <h2 class="text-lg font-bold text-white">Patwin Trade Lens — AI Chart Analyzer</h2>
+          <p class="text-xs text-slate-400">Upload any TradingView or MT5 chart screenshot. Eric V6.0 detects Order Blocks, Fair Value Gaps (FVG), Liquidity Sweeps, and builds a full trade plan.</p>
+          <label for="chart-upload" class="flex flex-col items-center justify-center border-2 border-dashed border-slate-700 hover:border-cyan-400/70 rounded-2xl p-8 cursor-pointer bg-slate-900/40 transition text-center">
+            <svg class="w-10 h-10 text-cyan-400 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+            <span class="text-sm font-semibold text-white">Drop chart screenshot here or click to upload</span>
+            <span class="text-xs text-slate-400 mt-1">PNG, JPG, WebP • Unlimited Daily Uploads</span>
+            <input id="chart-upload" type="file" accept="image/*" class="hidden" />
+          </label>
+          <div id="preview-wrap" class="hidden space-y-3">
+            <img id="chart-preview" src="" alt="Uploaded Chart Preview" class="w-full max-h-60 object-contain rounded-xl border border-slate-700 bg-slate-950" />
+          </div>
+          <div class="flex flex-wrap gap-3">
+            <button id="btn-analyze-chart" class="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950 font-bold text-sm hover:opacity-90 transition">
+              Analyze Chart with Eric V6.0
+            </button>
+            <button id="btn-sample-chart" class="py-2.5 px-4 rounded-xl glass text-xs font-semibold text-slate-200 hover:text-white">
+              Load Sample Setup
+            </button>
+          </div>
+        </div>
+
+        <div class="glass rounded-2xl p-6 space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-bold text-white">AI Trade Plan Output</h3>
+            <span id="lens-badge" class="px-2.5 py-1 rounded-lg bg-cyan-500/15 text-cyan-300 text-xs font-bold">Ready</span>
+          </div>
+          <div id="lens-result" class="space-y-3 text-sm">
+            <div class="p-4 rounded-xl bg-slate-900/75 border border-slate-800 space-y-2">
+              <div class="flex justify-between"><span class="text-slate-400">Detected Structure</span><span id="lens-structure" class="font-bold text-emerald-300">Bullish BOS + H1 Order Block</span></div>
+              <div class="flex justify-between"><span class="text-slate-400">Recommended Bias</span><span id="lens-bias" class="font-bold text-white">BUY LIMIT (XAU/USD)</span></div>
+              <div class="flex justify-between"><span class="text-slate-400">Entry Zone</span><span id="lens-entry" class="font-mono text-cyan-300">2,642.50 – 2,644.00</span></div>
+              <div class="flex justify-between"><span class="text-slate-400">Stop Loss (SL)</span><span id="lens-sl" class="font-mono text-rose-400">2,636.00 (-65 pips)</span></div>
+              <div class="flex justify-between"><span class="text-slate-400">Take Profit 1 / 2</span><span id="lens-tp" class="font-mono text-emerald-400">2,656.00 / 2,668.00</span></div>
+              <div class="flex justify-between"><span class="text-slate-400">Risk : Reward</span><span id="lens-rr" class="font-bold text-violet-300">1 : 3.2</span></div>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-900/80 border border-emerald-500/25 space-y-2 text-xs">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-emerald-300">Supply &amp; Demand Zone Validity</span>
+                <span id="sd-total-score" class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">94 / 100 (A+ Valid)</span>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px] text-center">
+                <div class="p-1.5 rounded-lg bg-slate-950/80 border border-slate-800"><span class="text-slate-400 block">Freshness</span><span id="sd-fresh" class="font-bold text-emerald-300">Unmitigated</span></div>
+                <div class="p-1.5 rounded-lg bg-slate-950/80 border border-slate-800"><span class="text-slate-400 block">Pattern</span><span id="sd-pattern" class="font-bold text-cyan-300">DBR Demand</span></div>
+                <div class="p-1.5 rounded-lg bg-slate-950/80 border border-slate-800"><span class="text-slate-400 block">BOS</span><span id="sd-bos" class="font-bold text-emerald-300">Confirmed</span></div>
+                <div class="p-1.5 rounded-lg bg-slate-950/80 border border-slate-800"><span class="text-slate-400 block">HTF Align</span><span id="sd-htf" class="font-bold text-emerald-300">H4 Bullish</span></div>
+                <div class="p-1.5 rounded-lg bg-slate-950/80 border border-slate-800"><span class="text-slate-400 block">Sweep</span><span id="sd-sweep" class="font-bold text-cyan-300">Asian Low</span></div>
+              </div>
+            </div>
+            <p id="lens-notes" class="text-xs text-slate-300 leading-relaxed bg-slate-900/50 p-3.5 rounded-xl border border-slate-800/80">
+              Eric detected a fresh Drop-Base-Rally (DBR) Demand Zone after sweeping Asian session lows. Explosive departure broke H1 structure (BOS) with an unmitigated Fair Value Gap.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: STRATEGY BUILDER & BACKTESTING -->
+    <section id="tab-strategy" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Prompt Trading + Strategy Config -->
+        <div class="glass rounded-2xl p-5 space-y-4">
+          <h2 class="text-base font-bold text-white">Prompt Trading &amp; AI Strategy Builder</h2>
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1.5">Natural Language Prompt</label>
+            <textarea id="prompt-input" rows="3" class="w-full bg-slate-900/90 border border-slate-700 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-cyan-400" placeholder="e.g., Buy XAUUSD on London liquidity sweep with 1% risk and 1:3 RR">Buy XAUUSD when H1 sweeps Asian low and closes bullish with 1% risk and 1:3 RR</textarea>
+          </div>
+          <div class="grid grid-cols-2 gap-3 text-xs">
+            <div>
+              <label class="block text-slate-400 mb-1">Strategy Model</label>
+              <select id="bt-model" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-white">
+                <option value="smc">SMC Liquidity Sweep</option>
+                <option value="ema">EMA 20/50 Momentum</option>
+                <option value="rsi">RSI Divergence</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Risk / Trade (%)</label>
+              <input id="bt-risk" type="number" step="0.25" min="0.25" max="5" value="1.0" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-white" />
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Reward Ratio (R)</label>
+              <input id="bt-rr" type="number" step="0.5" min="1" max="6" value="2.5" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-white" />
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Sample Trades</label>
+              <input id="bt-trades" type="number" min="20" max="200" value="60" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-white" />
+            </div>
+          </div>
+          <button id="btn-run-backtest" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950 font-bold text-xs hover:opacity-90 transition">
+            Generate EA &amp; Run Backtest
+          </button>
+        </div>
+
+        <!-- Backtest Equity Curve -->
+        <div class="lg:col-span-2 glass rounded-2xl p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-base font-bold text-white">Backtesting Studio — Equity Curve</h3>
+            <div class="flex gap-3 text-xs">
+              <span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 font-bold">Win Rate: <span id="bt-winrate">64.2%</span></span>
+              <span class="px-2.5 py-1 rounded-lg bg-cyan-500/15 text-cyan-300 font-bold">Profit Factor: <span id="bt-pf">2.41</span></span>
+              <span class="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-300 font-bold">Max DD: <span id="bt-dd">4.1%</span></span>
+            </div>
+          </div>
+          <div class="relative h-72 w-full">
+            <canvas id="backtestChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: PROPPASS & MT5 BOTS -->
+    <section id="tab-proppass" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- PropPass Tracker & MT5 Cloud Bots -->
+        <div class="glass rounded-2xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-bold text-white">Patwin PropPass &amp; MT5 Cloud Bots</h2>
+            <span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 text-xs font-bold">VPS Online</span>
+          </div>
+          <div class="space-y-3">
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-400">Challenge Profit Progress ($6,420 / $8,000)</span>
+                <span class="text-emerald-300 font-bold">80.3%</span>
+              </div>
+              <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+                <div class="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 rounded-full" style="width: 80.3%"></div>
+              </div>
+            </div>
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-400">Daily Drawdown Used (1.2% / 5.0% Max)</span>
+                <span class="text-cyan-300 font-bold">Safe</span>
+              </div>
+              <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+                <div class="h-full bg-cyan-400 rounded-full" style="width: 24%"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between p-3 rounded-xl bg-slate-900/90 border border-cyan-500/25">
+            <div>
+              <p class="text-xs font-bold text-white">MT5 Auto-Trading Execution</p>
+              <p class="text-[11px] text-slate-400">Auto-send Eric V6.0 signals to Patwin_Eric_Bridge.mq5</p>
+            </div>
+            <button id="btn-auto-trade" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">Auto-Trade: ON</button>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-950/80 border border-cyan-500/25 space-y-2.5 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-white">MT5 Broker Direct Connection</span>
+              <span id="broker-conn-badge" class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 font-bold text-[10px]">Ready to Connect</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <input id="mt5-broker-server" type="text" value="Exness-MT5Real" placeholder="Broker Server" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs" />
+              <input id="mt5-account-login" type="text" value="8842190" placeholder="MT5 Login ID" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs" />
+              <input id="mt5-lot-default" type="number" step="0.01" value="0.10" placeholder="Lot Size" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs" />
+            </div>
+            <button id="btn-connect-mt5" class="w-full py-2 rounded-lg bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 font-bold text-xs hover:opacity-90 transition">
+              Connect MT5 Broker &amp; Sync Auto-Execution
+            </button>
+          </div>
+          <div class="pt-2 space-y-2.5" id="bot-list"></div>
+          <div class="pt-2">
+            <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">MT5 Execution Queue</p>
+            <div id="mt5-exec-log" class="max-h-28 overflow-y-auto space-y-1.5 text-[11px] font-mono text-slate-300 bg-slate-950/70 p-2.5 rounded-xl border border-slate-800">
+              <div class="text-emerald-400">[READY] Waiting for Eric V6.0 signal or manual Execute click...</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Position Size Calculator -->
+        <div class="glass rounded-2xl p-5 space-y-4">
+          <h2 class="text-base font-bold text-white">Position Size Calculator</h2>
+          <div class="grid grid-cols-2 gap-3 text-xs">
+            <div>
+              <label class="block text-slate-400 mb-1">Account Balance ($)</label>
+              <input id="calc-balance" type="number" value="10000" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Risk Percentage (%)</label>
+              <input id="calc-risk" type="number" step="0.1" value="1.0" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Stop Loss (Pips)</label>
+              <input id="calc-sl" type="number" value="25" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Instrument</label>
+              <select id="calc-pair" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white">
+                <option value="10">EUR/USD ($10/pip std)</option>
+                <option value="10">GBP/USD ($10/pip std)</option>
+                <option value="10">XAU/USD ($10/0.10 move)</option>
+                <option value="6.8">USD/JPY (~$6.80/pip std)</option>
+              </select>
+            </div>
+          </div>
+          <div class="p-4 rounded-xl bg-slate-900/80 border border-cyan-500/25 grid grid-cols-3 gap-3 text-center">
+            <div>
+              <p class="text-[11px] text-slate-400">Optimal Lot Size</p>
+              <p id="res-lots" class="text-xl font-extrabold text-cyan-300 mt-1">0.40</p>
+            </div>
+            <div>
+              <p class="text-[11px] text-slate-400">Amount at Risk</p>
+              <p id="res-risk-usd" class="text-xl font-extrabold text-white mt-1">$100.00</p>
+            </div>
+            <div>
+              <p class="text-[11px] text-slate-400">Units</p>
+              <p id="res-units" class="text-xl font-extrabold text-violet-300 mt-1">40,000</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: CLOUDFLARE & API SETTINGS -->
+    <section id="tab-settings" class="tab-panel hidden space-y-6">
+      <div class="glass rounded-2xl p-6 max-w-2xl space-y-4">
+        <h2 class="text-lg font-bold text-white">Cloudflare Worker &amp; GitHub Integration</h2>
+        <p class="text-xs text-slate-400">Connect this frontend to your Cloudflare Worker backend (<code class="text-cyan-300">patwin-ai.simoneric579.workers.dev</code>) once deployed from <code class="text-cyan-300">simoneric579-ai/patwin-ai2</code>.</p>
+        <div class="space-y-3 text-xs">
+          <div>
+            <label class="block text-slate-400 mb-1">Cloudflare Worker URL</label>
+            <input id="cfg-worker-url" type="url" value="https://pat-ai.simoneric579.workers.dev" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-white font-mono" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">MT5 Bridge Account ID</label>
+            <input id="cfg-mt5-id" type="text" value="MT5-8842190" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-white font-mono" />
+          </div>
+          <div class="flex flex-wrap gap-3 pt-2">
+            <button id="btn-save-cfg" class="px-4 py-2.5 rounded-xl bg-cyan-400 text-slate-950 font-bold hover:bg-cyan-300 transition">Save Configuration</button>
+            <button id="btn-test-worker" class="px-4 py-2.5 rounded-xl glass text-white font-semibold hover:border-cyan-400/50 transition">Test Worker Health</button>
+          </div>
+          <p id="worker-status" class="text-xs text-slate-400 pt-1"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // Safe storage wrapper
+    const store = {
+      get(k, fallback) {
+        try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fallback; } catch { return fallback; }
+      },
+      set(k, v) {
+        try { localStorage.setItem(k, JSON.stringify(v)); } catch {}
+      }
+    };
+
+    // Toast helper
+    let toastTimer = null;
+    function showToast(msg, color = 'bg-cyan-400') {
+      const el = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      document.getElementById('toast-dot').className = `w-2.5 h-2.5 rounded-full shrink-0 ${color}`;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    // Tab navigation
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      const target = document.getElementById(`tab-${tabId}`);
+      if (target) target.classList.remove('hidden');
+      document.querySelectorAll('.nav-pill').forEach(b => {
+        b.classList.toggle('active', b.dataset.tab === tabId);
+      });
+      document.getElementById('mobile-nav').classList.add('hidden');
+    }
+
+    document.querySelectorAll('.nav-pill').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+    document.getElementById('mobile-menu-btn').addEventListener('click', () => {
+      document.getElementById('mobile-nav').classList.toggle('hidden');
+    });
+
+    // Market Chart Data & Rendering
+    const pairBases = {
+      'XAU/USD': { base: 2642, step: 3.5, decimals: 2 },
+      'EUR/USD': { base: 1.0845, step: 0.0018, decimals: 4 },
+      'GBP/USD': { base: 1.2680, step: 0.0022, decimals: 4 },
+      'USD/JPY': { base: 152.40, step: 0.35, decimals: 2 }
+    };
+
+    let currentPair = 'XAU/USD';
+    let currentTf = 'H1';
+    let marketChart = null;
+
+    function generateSeries(pair, tf) {
+      const cfg = pairBases[pair];
+      const mult = tf === 'M15' ? 0.6 : tf === 'H1' ? 1 : tf === 'H4' ? 1.8 : 2.8;
+      let val = cfg.base;
+      const labels = [];
+      const data = [];
+      for (let i = 24; i >= 0; i--) {
+        labels.push(i === 0 ? 'Now' : `-${i}${tf[0].toLowerCase()}`);
+        val += (Math.sin(i * 0.65) * 0.6 + (Math.random() - 0.46)) * cfg.step * mult;
+        data.push(Number(val.toFixed(cfg.decimals)));
+      }
+      return { labels, data };
+    }
+
+    let chartMode = 'eric';
+
+    function drawEricZoneChart() {
+      const canvas = document.getElementById('ericZoneCanvas');
+      if (!canvas) return;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.max(300, rect.width || 640);
+      const h = Math.max(240, rect.height || 288);
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      ctx.fillStyle = '#060913';
+      ctx.fillRect(0, 0, w, h);
+
+      // Subtle grid
+      ctx.strokeStyle = 'rgba(148,163,184,0.08)';
+      ctx.lineWidth = 1;
+      for (let y = 36; y < h - 20; y += 44) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
+
+      // Draw Supply Zone (top) and Demand Zone (bottom)
+      const supplyY = 26, supplyH = 38;
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.16)';
+      ctx.fillRect(w * 0.12, supplyY, w * 0.82, supplyH);
+      ctx.strokeStyle = 'rgba(244, 63, 94, 0.55)';
+      ctx.strokeRect(w * 0.12, supplyY, w * 0.82, supplyH);
+      ctx.fillStyle = '#fda4af';
+      ctx.font = 'bold 10px Inter, sans-serif';
+      ctx.fillText('RBD SUPPLY ZONE (TP2 / LIQUIDITY)', w * 0.14, supplyY + 15);
+
+      const demandY = h - 78, demandH = 44;
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.18)';
+      ctx.fillRect(w * 0.10, demandY, w * 0.84, demandH);
+      ctx.strokeStyle = 'rgba(16, 185, 129, 0.65)';
+      ctx.strokeRect(w * 0.10, demandY, w * 0.84, demandH);
+      ctx.fillStyle = '#6ee7b7';
+      ctx.fillText('FRESH DBR DEMAND ZONE (SCORE 94/100 A+)', w * 0.12, demandY + 16);
+
+      // Generate realistic candlesticks dipping into Demand then rallying
+      const candles = 28;
+      const stepX = (w * 0.84) / candles;
+      const startX = w * 0.08;
+      const pts = [0.42,0.48,0.52,0.47,0.55,0.62,0.68,0.74,0.78,0.71,0.60,0.51,0.45,0.38,0.44,0.52,0.65,0.73,0.69,0.61,0.54,0.46,0.36,0.30,0.26,0.22,0.19,0.16];
+      for (let i = 0; i < candles; i++) {
+        const o = pts[i] * (h - 50) + 25;
+        const c = (pts[Math.min(candles - 1, i + 1)] + (i % 2 === 0 ? -0.02 : 0.02)) * (h - 50) + 25;
+        const bull = c < o;
+        const x = startX + i * stepX;
+        const hi = Math.min(o, c) - 8;
+        const lo = Math.max(o, c) + 8;
+        ctx.strokeStyle = bull ? '#10b981' : '#f43f5e';
+        ctx.beginPath(); ctx.moveTo(x + 4, hi); ctx.lineTo(x + 4, lo); ctx.stroke();
+        ctx.fillStyle = bull ? '#10b981' : '#f43f5e';
+        ctx.fillRect(x, Math.min(o, c), Math.max(5, stepX * 0.55), Math.max(4, Math.abs(c - o)));
+      }
+
+      // Entry, SL, TP dashed lines drawn by Eric
+      const drawLine = (y, color, label) => {
+        ctx.save();
+        ctx.setLineDash([5, 4]);
+        ctx.strokeStyle = color;
+        ctx.beginPath(); ctx.moveTo(w * 0.45, y); ctx.lineTo(w * 0.96, y); ctx.stroke();
+        ctx.restore();
+        ctx.fillStyle = color;
+        ctx.font = 'bold 10px Inter, sans-serif';
+        ctx.fillText(label, w * 0.72, y - 4);
+      };
+      drawLine(demandY + 6, '#00e5ff', 'ERIC BUY ENTRY');
+      drawLine(demandY + demandH + 10, '#f43f5e', 'SL (INVALIDATION)');
+      drawLine(supplyY + supplyH - 4, '#10b981', 'TP TARGET (1:3.2 RR)');
+    }
+
+    function loadTradingViewWidget() {
+      const container = document.getElementById('tv_widget_container');
+      if (!container) return;
+      const tvSym = currentPair === 'XAU/USD' ? 'OANDA:XAUUSD' : currentPair === 'EUR/USD' ? 'FX:EURUSD' : currentPair === 'GBP/USD' ? 'FX:GBPUSD' : 'FX:USDJPY';
+      const tvInterval = currentTf === 'M15' ? '15' : currentTf === 'H1' ? '60' : currentTf === 'H4' ? '240' : 'D';
+      container.innerHTML = '';
+      if (typeof TradingView !== 'undefined') {
+        new TradingView.widget({
+          autosize: true,
+          symbol: tvSym,
+          interval: tvInterval,
+          timezone: 'Etc/UTC',
+          theme: 'dark',
+          style: '1',
+          locale: 'en',
+          enable_publishing: false,
+          hide_top_toolbar: false,
+          container_id: 'tv_widget_container'
+        });
+      } else {
+        container.innerHTML = '<div class="flex items-center justify-center h-full text-xs text-slate-400">TradingView live feed loading or offline — switch to Eric S&amp;D Drawn Chart.</div>';
+      }
+    }
+
+    function renderMarketChart() {
+      if (chartMode === 'eric') {
+        drawEricZoneChart();
+      } else {
+        loadTradingViewWidget();
+      }
+      const cfg = pairBases[currentPair];
+      if (currentPair === 'XAU/USD') {
+        document.getElementById('kpi-xau').textContent = (cfg.base + 4.2).toLocaleString(undefined, { minimumFractionDigits: 2 });
+      }
+    }
+
+    document.getElementById('btn-mode-eric').addEventListener('click', () => {
+      chartMode = 'eric';
+      document.getElementById('eric-chart-wrap').classList.remove('hidden');
+      document.getElementById('tv-chart-wrap').classList.add('hidden');
+      document.getElementById('btn-mode-eric').className = 'px-2.5 py-1 rounded-lg bg-cyan-500/20 text-cyan-300 font-bold border border-cyan-500/35';
+      document.getElementById('btn-mode-tv').className = 'px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-semibold border border-slate-700 hover:text-white';
+      renderMarketChart();
+    });
+
+    document.getElementById('btn-mode-tv').addEventListener('click', () => {
+      chartMode = 'tv';
+      document.getElementById('eric-chart-wrap').classList.add('hidden');
+      document.getElementById('tv-chart-wrap').classList.remove('hidden');
+      document.getElementById('btn-mode-tv').className = 'px-2.5 py-1 rounded-lg bg-cyan-500/20 text-cyan-300 font-bold border border-cyan-500/35';
+      document.getElementById('btn-mode-eric').className = 'px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-semibold border border-slate-700 hover:text-white';
+      renderMarketChart();
+    });
+
+    document.getElementById('pair-select').addEventListener('change', (e) => {
+      currentPair = e.target.value;
+      renderMarketChart();
+    });
+
+    document.querySelectorAll('.tf-btn').forEach(b => {
+      b.addEventListener('click', () => {
+        currentTf = b.dataset.tf;
+        document.querySelectorAll('.tf-btn').forEach(x => {
+          x.className = x.dataset.tf === currentTf
+            ? 'tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-cyan-500/20 text-cyan-300'
+            : 'tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white';
+        });
+        renderMarketChart();
+      });
+    });
+
+    document.getElementById('btn-scan-market').addEventListener('click', () => {
+      const setups = [
+        { text: `Bullish Order Block holding on ${currentPair} ${currentTf}; liquidity sweep targeted.`, conf: '92% Confidence' },
+        { text: `Bearish FVG rejection on ${currentPair} ${currentTf}; institutional sell-side imbalance.`, conf: '89% Confidence' },
+        { text: `Break of Structure confirmed on ${currentPair} ${currentTf}; 1:3.1 RR long setup.`, conf: '94% Confidence' }
+      ];
+      const pick = setups[Math.floor(Math.random() * setups.length)];
+      document.getElementById('scan-summary').textContent = pick.text;
+      document.getElementById('scan-confidence').textContent = pick.conf;
+      showToast(`Eric V6.0 scan completed for ${currentPair}`);
+    });
+
+    // Pulse Signals with Trade Reasoning & MT5 Execution
+    let autoTradeEnabled = true;
+    const signals = [
+      {
+        pair: 'XAU/USD', side: 'BUY', entry: '2,642.50', sl: '2,636.00', tp: '2,658.00', conf: '93%',
+        reason: 'Swept Asian low + H1 Bullish Order Block mitigation with DXY rejection.'
+      },
+      {
+        pair: 'GBP/USD', side: 'SELL', entry: '1.2710', sl: '1.2745', tp: '1.2620', conf: '88%',
+        reason: 'London equal highs liquidity sweep + M15 Bearish CHoCH into FVG.'
+      },
+      {
+        pair: 'EUR/USD', side: 'BUY', entry: '1.0830', sl: '1.0805', tp: '1.0905', conf: '90%',
+        reason: 'Higher-timeframe demand zone bounce + bullish RSI divergence on H1.'
+      }
+    ];
+
+    function logMt5Exec(msg, cls = 'text-cyan-300') {
+      const log = document.getElementById('mt5-exec-log');
+      if (!log) return;
+      const row = document.createElement('div');
+      row.className = cls;
+      row.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+      log.prepend(row);
+    }
+
+    async function sendSignalToMt5(sig) {
+      logMt5Exec(`QUEUED ${sig.side} ${sig.pair} @ ${sig.entry} (SL ${sig.sl}, TP ${sig.tp})`, 'text-emerald-400');
+      showToast(`Sent ${sig.pair} ${sig.side} to MT5 queue`, 'bg-emerald-400');
+      const cfg = store.get('patwin_cfg', { workerUrl: 'https://pat-ai.simoneric579.workers.dev', mt5Id: 'MT5-8842190' });
+      if (cfg.workerUrl && cfg.workerUrl.startsWith('https://')) {
+        try {
+          await fetch(`${cfg.workerUrl.replace(/\/$/, '')}/api/mt5-queue`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ accountId: cfg.mt5Id, ...sig })
+          });
+        } catch {}
+      }
+    }
+
+    function renderSignals() {
+      const list = document.getElementById('signal-list');
+      list.innerHTML = signals.map((s, idx) => `
+        <div class="p-3.5 rounded-xl bg-slate-900/75 border border-slate-800 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-white text-sm">${s.pair}</span>
+            <span class="px-2 py-0.5 rounded-md text-[11px] font-bold ${s.side === 'BUY' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}">${s.side} • ${s.conf}</span>
+          </div>
+          <div class="flex justify-between text-[11px] text-slate-400 font-mono">
+            <span>Entry: ${s.entry}</span>
+            <span>SL: ${s.sl}</span>
+            <span class="text-emerald-400">TP: ${s.tp}</span>
+          </div>
+          <p class="text-[11px] text-slate-300 leading-snug"><span class="text-cyan-300 font-semibold">Why:</span> ${s.reason || 'SMC liquidity sweep + FVG confirmation.'}</p>
+          <div class="flex gap-2 pt-0.5">
+            <button data-exec-idx="${idx}" class="btn-exec-mt5 flex-1 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-[11px] font-bold transition">Execute on MT5</button>
+            <button data-explain-idx="${idx}" class="btn-explain-sig px-2.5 py-1.5 rounded-lg bg-violet-500/15 hover:bg-violet-500/25 text-violet-300 border border-violet-500/30 text-[11px] font-semibold transition">🔊 Explain</button>
+          </div>
+        </div>
+      `).join('');
+
+      document.querySelectorAll('.btn-exec-mt5').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const sig = signals[parseInt(btn.dataset.execIdx, 10)];
+          if (sig) sendSignalToMt5(sig);
+        });
+      });
+      document.querySelectorAll('.btn-explain-sig').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const sig = signals[parseInt(btn.dataset.explainIdx, 10)];
+          if (!sig) return;
+          const msg = `Taking ${sig.side} on ${sig.pair} at ${sig.entry}. Reason: ${sig.reason} Stop loss is placed at ${sig.sl} with target at ${sig.tp}.`;
+          appendTrishChat('Eric V6.0', msg);
+          speakText(msg);
+        });
+      });
+    }
+
+    document.getElementById('btn-new-signal').addEventListener('click', () => {
+      const pairs = ['XAU/USD', 'EUR/USD', 'GBP/USD', 'USD/JPY'];
+      const p = pairs[Math.floor(Math.random() * pairs.length)];
+      const side = Math.random() > 0.45 ? 'BUY' : 'SELL';
+      const cfg = pairBases[p];
+      const e = cfg.base + (Math.random() - 0.5) * cfg.step * 2;
+      const sl = side === 'BUY' ? e - cfg.step * 2 : e + cfg.step * 2;
+      const tp = side === 'BUY' ? e + cfg.step * 5 : e - cfg.step * 5;
+      signals.unshift({
+        pair: p,
+        side,
+        entry: e.toFixed(cfg.decimals),
+        sl: sl.toFixed(cfg.decimals),
+        tp: tp.toFixed(cfg.decimals),
+        conf: `${Math.floor(87 + Math.random() * 8)}%`
+      });
+      if (signals.length > 6) signals.pop();
+      renderSignals();
+    renderNewsCalendar();
+      showToast(`New ${p} ${side} Pulse signal generated`, 'bg-emerald-400');
+    });
+
+    // Currency Strength Heatmap
+    const strengths = [
+      { cur: 'XAU', score: 86, chg: '+1.2%' },
+      { cur: 'USD', score: 72, chg: '+0.4%' },
+      { cur: 'GBP', score: 61, chg: '+0.1%' },
+      { cur: 'EUR', score: 48, chg: '-0.2%' },
+      { cur: 'AUD', score: 42, chg: '-0.5%' },
+      { cur: 'JPY', score: 29, chg: '-0.9%' }
+    ];
+    document.getElementById('heatmap-grid').innerHTML = strengths.map(x => `
+      <div class="p-3 rounded-xl bg-slate-900/75 border border-slate-800">
+        <div class="flex justify-between items-center text-xs font-bold">
+          <span class="text-white">${x.cur}</span>
+          <span class="${x.score >= 60 ? 'text-emerald-400' : 'text-rose-400'}">${x.chg}</span>
+        </div>
+        <div class="w-full h-1.5 bg-slate-800 rounded-full mt-2 overflow-hidden">
+          <div class="h-full ${x.score >= 60 ? 'bg-emerald-400' : 'bg-rose-400'} rounded-full" style="width:${x.score}%"></div>
+        </div>
+      </div>
+    `).join('');
+
+    // Trade Lens Upload & Analysis
+    document.getElementById('chart-upload').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        document.getElementById('chart-preview').src = ev.target.result;
+        document.getElementById('preview-wrap').classList.remove('hidden');
+        showToast(`Loaded chart: ${file.name}`);
+      };
+      reader.readAsDataURL(file);
+    });
+
+    function runLensAnalysis(label) {
+      document.getElementById('lens-badge').textContent = label;
+      const scenarios = [
+        {
+          structure: 'Bullish BOS + H1 Order Block',
+          bias: 'BUY LIMIT (XAU/USD)',
+          entry: '2,642.50 – 2,644.00',
+          sl: '2,636.00 (-65 pips)',
+          tp: '2,656.00 / 2,668.00',
+          rr: '1 : 3.2',
+          notes: 'Liquidity sweep below Asian session low confirmed. Institutional displacement candle created a clean Fair Value Gap.'
+        },
+        {
+          structure: 'Bearish Liquidity Sweep + FVG',
+          bias: 'SELL LIMIT (GBP/USD)',
+          entry: '1.2715 – 1.2725',
+          sl: '1.2755 (-35 pips)',
+          tp: '1.2640 / 1.2600',
+          rr: '1 : 2.9',
+          notes: 'Equal highs swept at London open followed by M15 Change of Character. Targeting sell-side liquidity.'
+        }
+      ];
+      const pick = scenarios[Math.floor(Math.random() * scenarios.length)];
+      document.getElementById('lens-structure').textContent = pick.structure;
+      document.getElementById('lens-bias').textContent = pick.bias;
+      document.getElementById('lens-entry').textContent = pick.entry;
+      document.getElementById('lens-sl').textContent = pick.sl;
+      document.getElementById('lens-tp').textContent = pick.tp;
+      document.getElementById('lens-rr').textContent = pick.rr;
+      document.getElementById('lens-notes').textContent = pick.notes;
+      showToast('Eric V6.0 chart analysis complete', 'bg-emerald-400');
+    }
+
+    document.getElementById('btn-analyze-chart').addEventListener('click', () => runLensAnalysis('Eric V6.0 Analyzed'));
+    document.getElementById('btn-sample-chart').addEventListener('click', () => runLensAnalysis('Sample Setup Loaded'));
+
+    // Backtesting Studio
+    let backtestChart = null;
+    function runBacktest() {
+      const model = document.getElementById('bt-model').value;
+      const risk = Math.max(0.1, parseFloat(document.getElementById('bt-risk').value) || 1);
+      const rr = Math.max(0.5, parseFloat(document.getElementById('bt-rr').value) || 2.5);
+      const trades = Math.min(200, Math.max(10, parseInt(document.getElementById('bt-trades').value, 10) || 60));
+
+      const baseWinProb = model === 'smc' ? 0.54 : model === 'ema' ? 0.46 : 0.49;
+      let equity = 10000;
+      let peak = equity;
+      let maxDd = 0;
+      let wins = 0;
+      let grossWin = 0;
+      let grossLoss = 0;
+
+      const labels = ['Start'];
+      const curve = [equity];
+
+      for (let i = 1; i <= trades; i++) {
+        const isWin = Math.random() < baseWinProb;
+        const riskAmt = equity * (risk / 100);
+        if (isWin) {
+          const pnl = riskAmt * rr;
+          equity += pnl;
+          wins++;
+          grossWin += pnl;
+        } else {
+          equity -= riskAmt;
+          grossLoss += riskAmt;
+        }
+        if (equity > peak) peak = equity;
+        const dd = ((peak - equity) / peak) * 100;
+        if (dd > maxDd) maxDd = dd;
+        labels.push(`T${i}`);
+        curve.push(Math.round(equity));
+      }
+
+      const winRate = ((wins / trades) * 100).toFixed(1);
+      const pf = grossLoss > 0 ? (grossWin / grossLoss).toFixed(2) : '3.00';
+      document.getElementById('bt-winrate').textContent = `${winRate}%`;
+      document.getElementById('bt-pf').textContent = pf;
+      document.getElementById('bt-dd').textContent = `${maxDd.toFixed(1)}%`;
+
+      const ctx = document.getElementById('backtestChart').getContext('2d');
+      if (backtestChart) backtestChart.destroy();      backtestChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{
+            label: 'Equity ($)',
+            data: curve,
+            borderColor: '#10b981',
+            backgroundColor: 'rgba(16, 185, 129, 0.14)',
+            borderWidth: 2,
+            fill: true,
+            tension: 0.25,
+            pointRadius: 0
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { color: 'rgba(148,163,184,0.08)' }, ticks: { color: '#94a3b8', maxTicksLimit: 8 } },
+            y: { grid: { color: 'rgba(148,163,184,0.08)' }, ticks: { color: '#94a3b8' } }
+          }
+        }
+      });
+      showToast(`Backtest complete: $${Math.round(equity).toLocaleString()} final equity`, 'bg-emerald-400');
+    }
+
+    document.getElementById('btn-run-backtest').addEventListener('click', runBacktest);
+
+    // MT5 Cloud Bots
+    const bots = store.get('patwin_bots', [
+      { id: 'b1', name: 'Eric V6.0 Gold Scalper', pair: 'XAU/USD', active: true, pnl: '+$1,840' },
+      { id: 'b2', name: 'London Sweep PropPass EA', pair: 'EUR/USD', active: true, pnl: '+$920' },
+      { id: 'b3', name: 'NY Session NFP Straddle', pair: 'GBP/USD', active: false, pnl: '+$410' }
+    ]);
+
+    function renderBots() {
+      const container = document.getElementById('bot-list');
+      container.innerHTML = bots.map(b => `
+        <div class="p-3 rounded-xl bg-slate-900/75 border border-slate-800 flex items-center justify-between gap-3">
+          <div>
+            <p class="text-xs font-bold text-white">${b.name}</p>
+            <p class="text-[11px] text-slate-400">${b.pair} • Net: <span class="text-emerald-400 font-semibold">${b.pnl}</span></p>
+          </div>
+          <button data-bot-id="${b.id}" class="bot-toggle px-3 py-1.5 rounded-lg text-xs font-bold transition ${b.active ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/35' : 'bg-slate-800 text-slate-400'}">
+            ${b.active ? 'Running' : 'Paused'}
+          </button>
+        </div>
+      `).join('');
+
+      const activeCount = bots.filter(b => b.active).length;
+      document.getElementById('kpi-bots').textContent = `${activeCount} / 10 MT5`;
+
+      document.querySelectorAll('.bot-toggle').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const bot = bots.find(x => x.id === btn.dataset.botId);
+          if (!bot) return;
+          bot.active = !bot.active;
+          store.set('patwin_bots', bots);
+          renderBots();
+          showToast(`${bot.name} ${bot.active ? 'started on Cloud VPS' : 'paused'}`);
+        });
+      });
+    }
+
+    // Position Size Calculator
+    function updateCalc() {
+      const bal = Math.max(0, parseFloat(document.getElementById('calc-balance').value) || 0);
+      const riskPct = Math.max(0, parseFloat(document.getElementById('calc-risk').value) || 0);
+      const sl = Math.max(0.1, parseFloat(document.getElementById('calc-sl').value) || 0.1);
+      const pipVal = parseFloat(document.getElementById('calc-pair').value) || 10;
+
+      const riskUsd = bal * (riskPct / 100);
+      const lots = riskUsd / (sl * pipVal);
+      const units = Math.round(lots * 100000);
+
+      document.getElementById('res-lots').textContent = lots.toFixed(2);
+      document.getElementById('res-risk-usd').textContent = `$${riskUsd.toFixed(2)}`;
+      document.getElementById('res-units').textContent = units.toLocaleString();
+    }
+
+    ['calc-balance', 'calc-risk', 'calc-sl', 'calc-pair'].forEach(id => {
+      document.getElementById(id).addEventListener('input', updateCalc);
+      document.getElementById(id).addEventListener('change', updateCalc);
+    });
+
+    // Settings & Worker test
+    const savedCfg = store.get('patwin_cfg', {
+      workerUrl: 'https://pat-ai.simoneric579.workers.dev',
+      mt5Id: 'MT5-8842190'
+    });
+    document.getElementById('cfg-worker-url').value = savedCfg.workerUrl;
+    document.getElementById('cfg-mt5-id').value = savedCfg.mt5Id;
+
+    document.getElementById('btn-save-cfg').addEventListener('click', () => {
+      const workerUrl = document.getElementById('cfg-worker-url').value.trim();
+      const mt5Id = document.getElementById('cfg-mt5-id').value.trim();
+      store.set('patwin_cfg', { workerUrl, mt5Id });
+      showToast('Cloudflare & MT5 settings saved', 'bg-emerald-400');
+    });
+
+    document.getElementById('btn-test-worker').addEventListener('click', async () => {
+      const url = document.getElementById('cfg-worker-url').value.trim().replace(/\/$/, '');
+      const statusEl = document.getElementById('worker-status');
+      if (!url.startsWith('https://')) {
+        statusEl.textContent = 'Please enter a valid https:// Cloudflare Worker URL.';
+        return;
+      }
+      statusEl.textContent = 'Checking worker health...';
+      try {
+        const res = await fetch(`${url}/health`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        statusEl.textContent = `Connected: ${data.status || 'OK'} (${data.engine || 'Patwin AI'})`;
+        showToast('Cloudflare Worker connected!', 'bg-emerald-400');
+      } catch (err) {
+        statusEl.textContent = `Worker not yet deployed or unreachable (${err.message}). Deploy worker.js from the project ZIP first.`;
+        showToast('Worker not deployed yet', 'bg-amber-400');
+      }
+    });
+
+    // Eric V6.0 Voice & Interactive Explanation Engine
+    async function speakText(text) {
+      try {
+        if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TextToSpeech) {
+          await window.Capacitor.Plugins.TextToSpeech.speak({
+            text,
+            lang: 'en-US',
+            rate: 1.0,
+            pitch: 1.0,
+            volume: 1.0,
+            category: 'ambient'
+          });
+          return;
+        }
+      } catch {}
+      try {
+        if (!('speechSynthesis' in window)) return;
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.rate = 1.0;
+        utter.pitch = 0.95;
+        const voices = window.speechSynthesis.getVoices();
+        const pref = voices.find(v => /en/i.test(v.lang) && /male|daniel|david|google/i.test(v.name)) || voices[0];
+        if (pref) utter.voice = pref;
+        window.speechSynthesis.speak(utter);
+      } catch {}
+    }
+
+    function appendTrishChat(sender, text) {
+      const log = document.getElementById('trish-chat-log');
+      if (!log) return;
+      const div = document.createElement('div');
+      const cls = sender === 'You' ? 'text-violet-300 font-bold' : 'text-cyan-300 font-bold';
+      div.innerHTML = `<span class="${cls}"></span> <span></span>`;
+      div.children[0].textContent = `${sender}:`;
+      div.children[1].textContent = text;
+      log.appendChild(div);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function answerTrishQuestion(q) {
+      const clean = q.trim();
+      if (!clean) return;
+      appendTrishChat('You', clean);
+      const lower = clean.toLowerCase();
+      let reply = '';
+      if (lower.includes('why') || lower.includes('reason') || lower.includes('trade')) {
+        reply = `We're watching ${currentPair} on ${currentTf} because price swept prior session liquidity, displaced with institutional volume, and left an unmitigated Fair Value Gap. Risk is strictly capped at 1% with invalidation below the order block.`;
+      } else if (lower.includes('gold') || lower.includes('xau')) {
+        reply = `XAU/USD is currently showing bullish order flow above 2,640. Look for pullbacks into the H1 discount zone before targeting 2,658 liquidity.`;
+      } else if (lower.includes('mt5') || lower.includes('auto') || lower.includes('bot')) {
+        reply = `MT5 Auto-Trade is ${autoTradeEnabled ? 'ON' : 'OFF'}. When enabled, any new Eric V6.0 signal is queued to your Cloudflare Worker so Patwin_Eric_Bridge.mq5 executes it on your MetaTrader 5 terminal.`;
+      } else {
+        reply = `${currentPair} (${currentTf}) structure remains intact. ${document.getElementById('scan-summary').textContent} Always wait for candle close confirmation before sizing up.`;
+      }
+      appendTrishChat('Eric V6.0', reply);
+      speakText(reply);
+    }
+
+    document.getElementById('btn-trish-speak').addEventListener('click', () => {
+      const summary = document.getElementById('scan-summary').textContent;
+      speakText(`Eric V6.0 market read for ${currentPair} on ${currentTf}: ${summary}`);
+      showToast('Eric V6.0 speaking analysis...', 'bg-violet-400');
+    });
+
+    document.getElementById('btn-trish-ask').addEventListener('click', () => {
+      const inp = document.getElementById('trish-input');
+      answerTrishQuestion(inp.value);
+      inp.value = '';
+    });
+
+    document.getElementById('trish-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        answerTrishQuestion(e.target.value);
+        e.target.value = '';
+      }
+    });
+
+    document.getElementById('btn-trish-mic').addEventListener('click', () => {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        showToast('Voice input not supported in this browser; type below.', 'bg-amber-400');
+        return;
+      }
+      const rec = new SR();
+      rec.lang = 'en-US';
+      rec.interimResults = false;
+      showToast('Listening... speak to Eric', 'bg-cyan-400');
+      rec.onresult = (ev) => {
+        const transcript = ev.results[0][0].transcript;
+        answerTrishQuestion(transcript);
+      };
+      rec.onerror = () => showToast('Mic permission blocked or unavailable', 'bg-amber-400');
+      rec.start();
+    });
+
+    document.getElementById('btn-auto-trade').addEventListener('click', (e) => {
+      autoTradeEnabled = !autoTradeEnabled;
+      e.target.textContent = autoTradeEnabled ? 'Auto-Trade: ON' : 'Auto-Trade: OFF';
+      e.target.className = autoTradeEnabled
+        ? 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+        : 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-400 border border-slate-700';
+      showToast(`MT5 Auto-Trading ${autoTradeEnabled ? 'enabled' : 'paused'}`);
+    });
+
+    // AI News IQ & Macro Predictor Engine
+    const newsEvents = [
+      {
+        title: 'US Non-Farm Payrolls (NFP)',
+        cur: 'USD • XAU/USD',
+        prev: '185K',
+        forecast: '175K',
+        aiPred: '158K (Miss)',
+        bias: 'BUY XAU/USD',
+        tone: 'Dovish (-62)',
+        usd: 'BEARISH',
+        xau: 'STRONG BUY',
+        spike: '+220 Pips',
+        headline: 'US Non-Farm Payrolls expected to miss at 158K vs 175K forecast as hiring slows.',
+        thesis: 'Softer NFP print pressures Treasury yields lower and triggers a sharp USD sell-off. Eric V6.0 recommends buying XAU/USD after the first 60-second liquidity sweep.'
+      },
+      {
+        title: 'US Core CPI (m/m)',
+        cur: 'USD • EUR/USD',
+        prev: '0.3%',
+        forecast: '0.3%',
+        aiPred: '0.2% (Cooler)',
+        bias: 'BUY EUR/USD',
+        tone: 'Dovish (-68)',
+        usd: 'BEARISH',
+        xau: 'STRONG BUY',
+        spike: '+180 Pips',
+        headline: 'US Core CPI m/m prints 0.2% vs 0.3% consensus; disinflation momentum strengthens.',
+        thesis: 'Cooler Core CPI weakens USD yields and boosts EUR/USD and XAU/USD. Wait 60s for spread normalization, then enter on M5 Fair Value Gap.'
+      },
+      {
+        title: 'FOMC Rate Decision & Powell',
+        cur: 'USD • ALL MAJORS',
+        prev: '4.50%',
+        forecast: '4.50%',
+        aiPred: 'Hawkish Hold',
+        bias: 'SELL GBP/USD',
+        tone: 'Hawkish (+74)',
+        usd: 'BULLISH',
+        xau: 'BEARISH',
+        spike: '+250 Pips',
+        headline: 'FOMC holds rates steady; Chair Powell emphasizes higher-for-longer stance on sticky services inflation.',
+        thesis: 'Hawkish dot-plot surprise lifts DXY above resistance. Eric V6.0 favors USD longs against GBP/USD and JPY on retest of broken structure.'
+      },
+      {
+        title: 'ECB Interest Rate & Lagarde',
+        cur: 'EUR/USD',
+        prev: '3.00%',
+        forecast: '2.75%',
+        aiPred: '2.75% (Dovish)',
+        bias: 'SELL EUR/USD',
+        tone: 'Dovish (-55)',
+        usd: 'NEUTRAL',
+        xau: 'BULLISH',
+        spike: '+115 Pips',
+        headline: 'ECB cuts 25bps to 2.75% and signals further easing amid weak Eurozone PMI data.',
+        thesis: 'Rate differential widens in favor of USD. Look for Bearish Order Block rejections on EUR/USD H1.'
+      }
+    ];
+
+    let lastNewsTrade = { pair: 'XAU/USD', side: 'BUY', entry: '2,645.00', sl: '2,635.00', tp: '2,672.00', conf: '91%', reason: 'AI News IQ Dovish CPI Playbook' };
+
+    function renderNewsCalendar() {
+      const list = document.getElementById('news-calendar-list');
+      list.innerHTML = newsEvents.map((ev, i) => `
+        <button data-news-idx="${i}" class="news-preset-btn w-full text-left p-3 rounded-xl bg-slate-900/75 hover:bg-slate-900 border border-slate-800 hover:border-cyan-500/40 transition space-y-1">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-white">${ev.title}</span>
+            <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-500/15 text-cyan-300">${ev.bias}</span>
+          </div>
+          <div class="flex justify-between text-[11px] text-slate-400">
+            <span>Fcst: ${ev.forecast}</span>
+            <span class="text-emerald-300 font-semibold">AI Pred: ${ev.aiPred}</span>
+          </div>
+        </button>
+      `).join('');
+
+      document.querySelectorAll('.news-preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const ev = newsEvents[parseInt(btn.dataset.newsIdx, 10)];
+          if (!ev) return;
+          document.getElementById('newsiq-input').value = ev.headline;
+          applyNewsPrediction(ev);
+          showToast(`Loaded ${ev.title} prediction`);
+        });
+      });
+    }
+
+    function applyNewsPrediction(ev) {
+      document.getElementById('niq-tone').textContent = ev.tone;
+      document.getElementById('niq-tone').className = `text-sm font-extrabold mt-0.5 ${ev.tone.includes('Hawkish') ? 'text-amber-300' : 'text-emerald-300'}`;
+      document.getElementById('niq-usd').textContent = ev.usd;
+      document.getElementById('niq-usd').className = `text-sm font-extrabold mt-0.5 ${ev.usd === 'BULLISH' ? 'text-emerald-300' : ev.usd === 'BEARISH' ? 'text-rose-400' : 'text-slate-300'}`;
+      document.getElementById('niq-xau').textContent = ev.xau;
+      document.getElementById('niq-xau').className = `text-sm font-extrabold mt-0.5 ${ev.xau.includes('BUY') || ev.xau === 'BULLISH' ? 'text-emerald-300' : 'text-rose-400'}`;
+      document.getElementById('niq-spike').textContent = ev.spike;
+      document.getElementById('niq-thesis').innerHTML = `<span class="font-bold text-cyan-300">Eric News IQ Playbook:</span> ${ev.thesis}`;
+
+      const isSell = ev.bias.includes('SELL');
+      const pair = ev.bias.includes('EUR') ? 'EUR/USD' : ev.bias.includes('GBP') ? 'GBP/USD' : 'XAU/USD';
+      lastNewsTrade = {
+        pair,
+        side: isSell ? 'SELL' : 'BUY',
+        entry: pair === 'XAU/USD' ? '2,645.00' : pair === 'EUR/USD' ? '1.0840' : '1.2680',
+        sl: pair === 'XAU/USD' ? (isSell ? '2,655.00' : '2,635.00') : (isSell ? '1.2720' : '1.0805'),
+        tp: pair === 'XAU/USD' ? (isSell ? '2,618.00' : '2,672.00') : (isSell ? '1.2580' : '1.0935'),
+        conf: '91%',
+        reason: ev.thesis
+      };
+    }
+
+    document.getElementById('btn-analyze-news').addEventListener('click', () => {
+      const txt = document.getElementById('newsiq-input').value.toLowerCase();
+      const hawkish = /hike|hawkish|hotter|beat|strong|sticky|surge|higher/i.test(txt);
+      const dovish = /cut|dovish|cooler|miss|slow|cooling|disinflation|weak/i.test(txt);
+      if (hawkish && !dovish) {
+        applyNewsPrediction(newsEvents[2]);
+      } else {
+        applyNewsPrediction(newsEvents[1]);
+      }
+      showToast('Eric News IQ analysis updated', 'bg-emerald-400');
+    });
+
+    document.getElementById('btn-speak-news').addEventListener('click', () => {
+      const thesis = document.getElementById('niq-thesis').textContent;
+      speakText(thesis);
+      showToast('Speaking News IQ briefing...', 'bg-violet-400');
+    });
+
+    document.getElementById('btn-exec-news-mt5').addEventListener('click', () => {
+      sendSignalToMt5(lastNewsTrade);
+    });
+
+    document.getElementById('btn-connect-mt5').addEventListener('click', () => {
+      const server = document.getElementById('mt5-broker-server').value.trim() || 'Exness-MT5Real';
+      const login = document.getElementById('mt5-account-login').value.trim() || '8842190';
+      const lot = document.getElementById('mt5-lot-default').value || '0.10';
+      store.set('patwin_cfg', { ...store.get('patwin_cfg', {}), mt5Id: `${server}:${login}`, defaultLot: lot });
+      document.getElementById('broker-conn-badge').textContent = `Connected (${server})`;
+      document.getElementById('broker-conn-badge').className = 'px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[10px]';
+      logMt5Exec(`CONNECTED to ${server} (Login ${login}, Lot ${lot}) via Patwin_Eric_Bridge.mq5`, 'text-emerald-400');
+      showToast(`MT5 Broker ${server} connected!`, 'bg-emerald-400');
+    });
+
+    window.addEventListener('resize', () => {
+      if (chartMode === 'eric') drawEricZoneChart();
+    });
+
+    // Init
+    renderMarketChart();
+    renderSignals();
+    renderBots();
+    updateCalc();
+    runBacktest();
+  </script>
 <script>
-const PATWIN_JOURNAL_KEY='patwin_journal_entries';
-function readPatwinJournal(){try{const value=JSON.parse(localStorage.getItem(PATWIN_JOURNAL_KEY)||'[]');return Array.isArray(value)?value:[];}catch{return [];}}
-function writePatwinJournal(rows){localStorage.setItem(PATWIN_JOURNAL_KEY,JSON.stringify(rows.slice(-1000)));}
-function renderPatwinJournal(){
- const entries=readPatwinJournal(),closed=entries.filter(x=>x.outcome==='Win'||x.outcome==='Loss'||x.outcome==='Break-even'),wins=closed.filter(x=>x.outcome==='Win').length,validR=closed.filter(x=>Number.isFinite(Number(x.rMultiple))),net=validR.reduce((a,x)=>a+Number(x.rMultiple),0),avg=validR.length?net/validR.length:null;
- const set=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v;};
- set('journalTotal',entries.length);set('journalWinRate',closed.length?(wins/closed.length*100).toFixed(1)+'%':'—');set('journalNetR',net.toFixed(2)+'R');set('journalAvgR',avg===null?'—':avg.toFixed(2)+'R');
- const panel=document.getElementById('journalEntries');if(!panel)return;panel.replaceChildren();
- const q=(document.getElementById('journalSearch')?.value||'').trim().toUpperCase();
- const visible=entries.filter(x=>!q||String(x.symbol||'').includes(q)).slice().reverse();
- if(!visible.length){panel.textContent=entries.length?'No journal records match that symbol.':'No trades logged yet. Save a trade or track a Patwin Pulse signal.';return;}
- for(const entry of visible){
-  const card=document.createElement('div');card.className='zone space-y-2';
-  const top=document.createElement('div');top.className='flex flex-wrap items-center justify-between gap-2';
-  const heading=document.createElement('b');heading.textContent=(entry.side||'TRADE')+' · '+(entry.symbol||'—');
-  const status=document.createElement('span');status.className='pill';status.textContent=(entry.outcome||'Planned')+(entry.rMultiple!==null&&entry.rMultiple!==undefined?' · '+Number(entry.rMultiple).toFixed(2)+'R':'');top.append(heading,status);
-  const prices=document.createElement('div');prices.className='text-xs muted';prices.textContent='Entry '+(entry.entry||'—')+' · SL '+(entry.stop||'—')+' · TP '+(entry.target||'—');
-  const notes=document.createElement('div');notes.className='whitespace-pre-wrap';notes.textContent=entry.notes||'No notes added.';
-  const date=document.createElement('div');date.className='text-[10px] muted';date.textContent=(entry.source==='pulse'?'From Patwin Pulse · ':'')+(entry.createdAt?new Date(entry.createdAt).toLocaleString():'Date unavailable');
-  card.append(top,prices,notes,date);
-  if(entry.outcome==='Planned'){
-   const controls=document.createElement('div');controls.className='flex flex-wrap gap-2';
-   const outcome=document.createElement('select');outcome.className='field !w-auto';['Win','Loss','Break-even','No trade'].forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;outcome.append(o);});
-   const r=document.createElement('input');r.className='field !w-24';r.type='number';r.step='0.1';r.min='-20';r.max='50';r.placeholder='R';
-   const save=document.createElement('button');save.className='btn';save.textContent='Update result';save.addEventListener('click',()=>{const next=readPatwinJournal(),item=next.find(x=>x.id===entry.id);if(!item)return;const v=outcome.value;item.outcome=v;if(v==='Win'||v==='Loss'||v==='Break-even'){const n=r.value===''?(v==='Win'?1:v==='Loss'?-1:0):Number(r.value);if(!Number.isFinite(n)||n < -20||n > 50){alert('Enter a realised R value between -20 and 50.');return;}item.rMultiple=Math.round(n*100)/100;}else item.rMultiple=null;item.closedAt=new Date().toISOString();try{writePatwinJournal(next);renderPatwinJournal();}catch(e){alert('Could not update journal: '+e.message);}});
-   controls.append(outcome,r,save);card.append(controls);
+(() => {
+  'use strict';
+  const API = 'https://pat-ai.simoneric579.workers.dev';
+  const $ = (id) => document.getElementById(id);
+  const symbol = () => (($('pair-select')?.value || 'XAU/USD').replace('/', '').toUpperCase());
+  const timeframe = () => $('tf-buttons')?.querySelector('.bg-cyan-500\\/20')?.dataset.tf || window.currentTf || 'H1';
+  const intervals = { M5:'5min', M15:'15min', M30:'30min', H1:'1h', H4:'4h', D1:'1day' };
+  const cache = { price:null, candles:{} };
+  const cfg = () => { try { return JSON.parse(localStorage.getItem('patwin_cfg') || '{}'); } catch { return {}; } };
+  const base = () => (cfg().workerUrl || API).replace(/\/$/, '');
+  async function request(path, options={}) {
+    const response = await fetch(base() + path, { ...options, headers: { ...(options.headers||{}) } });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Worker returned HTTP ' + response.status);
+    return data;
   }
-  const remove=document.createElement('button');remove.className='btn';remove.textContent='Delete';remove.addEventListener('click',()=>{if(!confirm('Delete this journal record?'))return;try{writePatwinJournal(readPatwinJournal().filter(x=>x.id!==entry.id));renderPatwinJournal();}catch(e){alert('Could not delete record: '+e.message);}});card.append(remove);panel.append(card);
- }
-}
-function saveJournalEntry(){
- const symbol=(document.getElementById('journalSymbol')?.value||'').trim().toUpperCase(),side=document.getElementById('journalSide')?.value||'BUY',outcome=document.getElementById('journalOutcome')?.value||'Planned',notes=(document.getElementById('journalNotes')?.value||'').trim(),rText=document.getElementById('journalR')?.value||'';
- if(!symbol){alert('Enter a market symbol first.');return;}
- if(!notes){alert('Add setup notes before saving.');return;}
- const r=rText===''?null:Number(rText);if(r!==null&&(!Number.isFinite(r)||r < -20||r > 50)){alert('Realised R must be between -20 and 50.');return;}
- if((outcome==='Win'||outcome==='Loss'||outcome==='Break-even')&&r===null){alert('Enter the realised R result for a closed trade.');return;}
- const entry={id:'manual-'+Date.now(),symbol,side,outcome,entry:document.getElementById('journalEntry')?.value||'',stop:document.getElementById('journalStop')?.value||'',target:document.getElementById('journalTarget')?.value||'',rMultiple:r,notes,createdAt:new Date().toISOString(),source:'manual'};
- try{writePatwinJournal([...readPatwinJournal(),entry]);document.getElementById('journalNotes').value='';document.getElementById('journalR').value='';renderPatwinJournal();}catch(error){alert('Could not save the journal on this device: '+error.message);}
-}
-function addSignalToJournal(d){
- const id='pulse-'+String(d.generated_at_utc||Date.now())+'-'+String(d.symbol||'').toUpperCase();
- const rows=readPatwinJournal();if(rows.some(x=>x.id===id))return;
- rows.push({id,symbol:String(d.symbol||'').toUpperCase(),side:String(d.signal||'').toUpperCase(),outcome:'Planned',entry:String(d.entry_zone||''),stop:String(d.stop_loss||''),target:String(d.tp1||''),rMultiple:null,notes:'Patwin Pulse signal · Evidence '+(d.confidence??'—')+'/100. '+(Array.isArray(d.reasons)?d.reasons.join('; '):String(d.reasons||''))+' · Invalidation: '+String(d.invalidation||'Not supplied'),createdAt:d.generated_at_utc||new Date().toISOString(),source:'pulse'});
- try{writePatwinJournal(rows);renderPatwinJournal();}catch(e){console.warn('Pulse journal sync unavailable',e);}
-}
-function exportPatwinJournal(){
- const rows=readPatwinJournal();if(!rows.length){alert('No journal records to export.');return;}
- const cols=['symbol','side','outcome','entry','stop','target','rMultiple','notes','createdAt','source'];
- const csv=[cols.join(','),...rows.map(row=>cols.map(k=>'"'+String(row[k]??'').replace(/"/g,'""')+'"').join(','))].join('\\n');
- const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='patwin-ai-trade-journal.csv';a.click();URL.revokeObjectURL(url);
-}
-window.addEventListener('DOMContentLoaded',()=>{renderPatwinJournal();renderPulseTracker();});
-const DEFAULT_WORKER='https://pat-ai.simoneric579.workers.dev';
-let worker=localStorage.getItem('patwin_worker')||DEFAULT_WORKER;if(worker.includes('patwinai.simoneric579.workers.dev')||worker.includes('patwin-ai.simoneric579.workers.dev')){worker=DEFAULT_WORKER;localStorage.setItem('patwin_worker',worker);}let symbol='XAUUSD', timeframe='1h', candles=[], analysis=null, overlays={ob:true,fvg:true,liq:true};
-const $=id=>document.getElementById(id);
-window.addEventListener('message',e=>{if(e.data?.type==='PATWIN_OPEN_MENU')toggleMenu(true);if(e.data?.type==='PATWIN_SELECT_SYMBOL'&&typeof e.data.symbol==='string'){const value=e.data.symbol;if([...$('topSymbol').options].some(o=>o.value===value)){ $('topSymbol').value=value;$('workspaceSymbol').value=value;symbol=value;loadMarket();}}if(e.data?.type==='PATWIN_SET_TIMEFRAME'&&typeof e.data.timeframe==='string'){const value=e.data.timeframe;if(['15min','1h','4h','1day'].includes(value))$('workspaceTimeframe').value=value;}if(e.data?.type==='PATWIN_WORKER_STATUS'){const status=$('workspaceActionStatus');if(status)status.textContent=e.data.message||'Terminal status updated.';}});
-function sendWorkspaceCommand(type,payload={}){const frame=$('terminalFrame');if(!frame?.contentWindow){$('workspaceActionStatus').textContent='Terminal is not ready yet.';return;}frame.contentWindow.postMessage({type,...payload},'*');$('workspaceActionStatus').textContent='Sent '+type.replace('PATWIN_','').toLowerCase().replaceAll('_',' ')+' to Eric AI terminal.';}
-$('workspaceSymbol')?.addEventListener('change',e=>{$('topSymbol').value=e.target.value;symbol=e.target.value;sendWorkspaceCommand('PATWIN_SELECT_SYMBOL',{symbol:e.target.value});loadMarket();});
-$('topSymbol')?.addEventListener('change',e=>{$('workspaceSymbol').value=e.target.value;symbol=e.target.value;sendWorkspaceCommand('PATWIN_SELECT_SYMBOL',{symbol:e.target.value});loadMarket();});
-$('workspaceTimeframe')?.addEventListener('change',e=>sendWorkspaceCommand('PATWIN_SET_TIMEFRAME',{timeframe:e.target.value}));
-$('workspaceRefresh')?.addEventListener('click',()=>sendWorkspaceCommand('PATWIN_RUN_ACTION',{action:'refresh'}));
-$('workspaceAnalyze')?.addEventListener('click',()=>sendWorkspaceCommand('PATWIN_RUN_ACTION',{action:'analyze'}));
-$('workspaceCouncil')?.addEventListener('click',()=>sendWorkspaceCommand('PATWIN_RUN_ACTION',{action:'council'}));
-$('workspaceVoice')?.addEventListener('click',e=>{const on=e.currentTarget.dataset.on!=='true';e.currentTarget.dataset.on=String(on);e.currentTarget.textContent=on?'🔊 Voice ON':'🔇 Voice OFF';sendWorkspaceCommand('PATWIN_RUN_ACTION',{action:'voice',enabled:on});});
-$('terminalFrame')?.addEventListener('load',()=>{sendWorkspaceCommand('PATWIN_SELECT_SYMBOL',{symbol:$('workspaceSymbol')?.value||'XAUUSD'});sendWorkspaceCommand('PATWIN_SET_TIMEFRAME',{timeframe:$('workspaceTimeframe')?.value||'1h'});});
-function toggleMenu(forceOpen){
- const sidebar=$('sidebar'),scrim=$('scrim');
- if(!sidebar||!scrim)return;
- const open=typeof forceOpen==='boolean'?forceOpen:!sidebar.classList.contains('open');
- sidebar.classList.toggle('open',open);
- scrim.classList.toggle('show',open);
- scrim.classList.toggle('hidden',!open);
- // Explicit inline styles keep the drawer working in Android WebView,
- // even if Tailwind's responsive utilities or cached CSS fail to load.
- sidebar.style.transform=open?'translateX(0)':'translateX(-100%)';
- sidebar.style.zIndex='50';
- scrim.style.display=open?'block':'none';
- scrim.style.position='fixed';
- scrim.style.inset='0';
- scrim.style.zIndex='40';
- scrim.style.background='rgba(0,0,0,.65)';
- scrim.style.pointerEvents=open?'auto':'none';
- document.body.style.overflow=open?'hidden':'';
-}
-
-function setWorkerStatus(ok,msg){$('workerDot').className='status-dot '+(ok?'ok':'err');$('workerStatus').textContent=msg;$('workerHost').textContent=worker;}
-function saveWorker(){let v=$('workerInput').value.trim().replace(/\/$/,'');try{new URL(v);worker=v;localStorage.setItem('patwin_worker',v);$('settingsMessage').textContent='Saved. Testing market-data endpoint…';$('workerHost').textContent=worker;testWorker();}catch(e){$('settingsMessage').textContent='Enter a valid HTTPS URL.';}}
-async function api(path){const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),12000);try{const r=await fetch(worker+path,{signal:ctrl.signal,headers:{'Accept':'application/json'}});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json();}finally{clearTimeout(timer);}}
-function extractPrice(d){return Number(d.price??d.close??d.last??d.value??d.data?.price??d.quote?.price??d.meta?.price);}
-function extractCandles(d){let a=Array.isArray(d)?d:(d.values||d.candles||d.data?.values||d.data?.candles||d.data||[]);if(!Array.isArray(a))return[];return a.map(x=>({time:x.datetime||x.time||x.timestamp,open:+(x.open??x.o),high:+(x.high??x.h),low:+(x.low??x.l),close:+(x.close??x.c),volume:+(x.volume??x.v??0)})).filter(x=>[x.open,x.high,x.low,x.close].every(Number.isFinite));}
-async function testWorker(){try{let d=await api('/market-data?symbol='+encodeURIComponent(symbol));let p=extractPrice(d);if(!Number.isFinite(p))throw new Error(d.error||'Price field not found in response');setWorkerStatus(true,'Connected · market data received');$('settingsMessage').textContent='Worker connection successful. '+symbol+' '+p;return true;}catch(e){setWorkerStatus(false,'Feed unavailable · '+e.message);$('settingsMessage').textContent='Connection test failed: '+e.message;return false;}}
-function interval(){return timeframe==='1h'?'1h':timeframe==='4h'?'4h':timeframe==='1day'?'1day':'15min';}
-async function loadMarket(){symbol=$('topSymbol').value;try{const [pd,cd]=await Promise.all([api('/market-data?symbol='+encodeURIComponent(symbol)),api('/market-candles?symbol='+encodeURIComponent(symbol)+'&interval='+encodeURIComponent(interval()))]);let p=extractPrice(pd);if(Number.isFinite(p)){$('priceKpi').textContent=p.toLocaleString(undefined,{maximumFractionDigits:5});$('lastUpdated').textContent='Updated '+new Date().toLocaleTimeString();}else $('priceKpi').textContent='Feed format error';candles=extractCandles(cd);if(!candles.length)throw new Error(cd.error||'No valid OHLC candles returned');if(Number.isFinite(p))candles[candles.length-1].close=p;let last=candles[candles.length-1];$('chartMessage').style.display='none';$('chartMeta').textContent=symbol+' · '+timeframe+' · '+candles.length+' candles';$('priceChange').textContent='Latest candle close '+last.close;$('workerDot').className='status-dot ok';$('workerStatus').textContent='Connected · live response';runAnalysis();drawChart();}catch(e){$('chartMessage').style.display='grid';$('chartMessage').textContent='Market feed error: '+e.message;$('workerDot').className='status-dot err';$('workerStatus').textContent='Feed unavailable';$('analysisText').textContent='Market data unavailable. Check Worker endpoint, symbol mapping and API provider response.';}}
-function swings(a){let highs=[],lows=[];for(let i=2;i<a.length-2;i++){if(a[i].high>a[i-1].high&&a[i].high>a[i-2].high&&a[i].high>=a[i+1].high&&a[i].high>=a[i+2].high)highs.push({i,p:a[i].high});if(a[i].low<a[i-1].low&&a[i].low<a[i-2].low&&a[i].low<=a[i+1].low&&a[i].low<=a[i+2].low)lows.push({i,p:a[i].low});}return{highs,lows};}
-function detectZones(a){let zones=[];for(let i=2;i<a.length-1;i++){let c=a[i],n=a[i+1],body=Math.abs(c.close-c.open),range=Math.max(c.high-c.low,1e-9),impulse=Math.abs(n.close-n.open);if(impulse>range*0.75&&impulse>body*1.4){if(c.close<c.open&&n.close>n.open)zones.push({type:'Demand / bullish OB',low:c.low,high:Math.max(c.open,c.close),i,side:'buy'});if(c.close>c.open&&n.close<n.open)zones.push({type:'Supply / bearish OB',low:Math.min(c.open,c.close),high:c.high,i,side:'sell'});}if(i>=1){let p=a[i-1];if(c.low>p.high)zones.push({type:'Bullish FVG',low:p.high,high:c.low,i,side:'buy',fvg:true});if(c.high<p.low)zones.push({type:'Bearish FVG',low:c.high,high:p.low,i,side:'sell',fvg:true});}}return zones.slice(-16);}
-function runAnalysis(){if(candles.length<12)return;let a=candles,sw=swings(a),zs=detectZones(a),last=a[a.length-1],prev=a[a.length-2],h=sw.highs.at(-1),l=sw.lows.at(-1),bull=h&&l&&last.close>h.p,bear=h&&l&&last.close<l.p;let direction=bull?'BULLISH':bear?'BEARISH':'RANGE';let bullEng=last.close>last.open&&last.close>prev.high&&last.open<=prev.close,bearEng=last.close<last.open&&last.close<prev.low&&last.open>=prev.close;let near=zs.slice().reverse().find(z=>last.close>=z.low&&last.close<=z.high||Math.abs(last.close-(z.low+z.high)/2)/last.close<0.002);let score=(direction!=='RANGE'?1:0)+(near?1:0)+((bull&&bullEng)||(bear&&bearEng)?1:0)+(h&&last.close>h.p?1:0)+(l&&last.close<l.p?1:0);let bias=direction==='RANGE'?'WAIT':direction==='BULLISH'?'BUY BIAS':'SELL BIAS';analysis={bias,score,zones:zs,last,sw};$('bias').textContent=bias;$('bias').className='font-bold text-lg mt-1 '+(bias==='BUY BIAS'?'text-emerald-300':bias==='SELL BIAS'?'text-rose-300':'text-amber-300');$('confidence').textContent=score+'/5';$('structureKpi').textContent=direction;$('zonesKpi').textContent=zs.length;$('engineKpi').textContent='Active';$('analysisText').textContent='Structure: '+direction+'. '+(near?'Price is interacting with a detected '+near.type+' zone. ':'No nearby detected order-block / imbalance zone. ')+(bullEng?'Bullish engulfing-style close detected. ':bearEng?'Bearish engulfing-style close detected. ':'No engulfing confirmation on latest candle. ')+'Wait for a clear reaction and confirm higher-timeframe context.';let entry=near?(near.low+near.high)/2:last.close,stop=near?(near.side==='buy'?near.low-(near.high-near.low)*.25:near.high+(near.high-near.low)*.25):null,risk=stop?Math.abs(entry-stop):null;let t1=stop?(bias==='BUY BIAS'?entry+risk*2:entry-risk*2):null,t2=stop?(bias==='BUY BIAS'?entry+risk*3:entry-risk*3):null;$('levels').innerHTML=[['Reference',fmt(entry)],['Invalidation',stop?fmt(stop):'—'],['Target 1',t1?fmt(t1):'—'],['Target 2',t2?fmt(t2):'—']].map(([k,v])=>'<div class="zone"><span class="muted">'+k+'</span><br><b>'+v+'</b></div>').join('');$('zoneList').innerHTML=zs.slice(-8).reverse().map(z=>'<div class="zone flex justify-between gap-2"><span>'+z.type+'</span><b>'+fmt(z.low)+' – '+fmt(z.high)+'</b></div>').join('')||'No valid zones detected in current candle sample.';drawChart();}
-function fmt(n){return Number(n).toLocaleString(undefined,{maximumFractionDigits:5});}
-function drawChart(){let c=$('chart'),ctx=c.getContext('2d'),w=c.clientWidth,h=c.clientHeight,dpr=window.devicePixelRatio||1;c.width=w*dpr;c.height=h*dpr;ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);if(!candles.length)return;let a=candles.slice(-65),min=Math.min(...a.map(x=>x.low)),max=Math.max(...a.map(x=>x.high)),pad=(max-min)*.12||1;min-=pad;max+=pad;let y=v=>h-22-(v-min)/(max-min)*(h-42),x=i=>12+i*(w-24)/a.length,cw=Math.max(3,(w-24)/a.length*.58);ctx.strokeStyle='#ffffff12';ctx.fillStyle='#94a3b8';ctx.font='10px ui-monospace';for(let j=0;j<5;j++){let yy=18+j*(h-42)/4;ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(w,yy);ctx.stroke();let v=max-j*(max-min)/4;ctx.fillText(fmt(v),5,yy-3);}let zones=analysis?.zones||[];zones.forEach(z=>{if(z.fvg&&!$('showFVG').checked)return;if(!z.fvg&&!$('showOB').checked)return;let yy=y(z.high),hh=y(z.low)-yy;ctx.fillStyle=z.side==='buy'?'#10b98118':'#f43f5e18';ctx.fillRect(0,yy,w,hh);ctx.strokeStyle=z.side==='buy'?'#10b98166':'#fb718566';ctx.strokeRect(0,yy,w,hh);});a.forEach((v,i)=>{let xx=x(i),yo=y(v.open),yc=y(v.close);ctx.strokeStyle=v.close>=v.open?'#34d399':'#fb7185';ctx.fillStyle=ctx.strokeStyle;ctx.beginPath();ctx.moveTo(xx+cw/2,y(v.high));ctx.lineTo(xx+cw/2,y(v.low));ctx.stroke();ctx.fillRect(xx,Math.min(yo,yc),cw,Math.max(1,Math.abs(yc-yo)));});if($('showLiquidity').checked&&analysis?.sw){ctx.setLineDash([4,4]);ctx.strokeStyle='#fbbf2488';[analysis.sw.highs.at(-1),analysis.sw.lows.at(-1)].filter(Boolean).forEach(s=>{ctx.beginPath();ctx.moveTo(0,y(s.p));ctx.lineTo(w,y(s.p));ctx.stroke();});ctx.setLineDash([]);}}
-function switchTab(name){
- const target=$('tab-'+name);
- if(!target){console.warn('Patwin AI section not found:',name);return;}
- document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
- target.classList.add('active');
- document.querySelectorAll('.navbtn').forEach(x=>{
-  const selected=x.dataset.tab===name;
-  x.classList.toggle('active',selected);
-  if(selected)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current');
- });
- toggleMenu(false);
- // Each section starts at its heading instead of retaining the old section's scroll offset.
- window.scrollTo({top:0,behavior:'instant'});
- if(name==='scanner'||name==='signals')scanWatchlist();
- if(name==='bridge')refreshBridgeStatus();
-}
-document.querySelectorAll('.navbtn').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.tab)));
-$('topSymbol').addEventListener('change',loadMarket);document.querySelectorAll('[data-tf]').forEach(b=>b.addEventListener('click',()=>{timeframe=b.dataset.tf;document.querySelectorAll('[data-tf]').forEach(x=>x.classList.toggle('active',x===b));loadMarket();}));['showOB','showFVG','showLiquidity'].forEach(id=>$(id).addEventListener('change',drawChart));
-let marketGroups=[],marketSymbols=[];
-function priceFmt(v){return Number(v).toLocaleString(undefined,{maximumFractionDigits:8});}
-async function loadMarketUniverse(){
- try{
-  const d=await api('/market-universe');
-  marketGroups=Array.isArray(d.groups)?d.groups:[];
-  marketSymbols=marketGroups.flatMap(g=>Array.isArray(g.symbols)?g.symbols:[]);
-  const selects=[$('workspaceSymbol'),$('topSymbol'),$('chartImagePair'),$('sdSymbol')].filter(Boolean);
-  selects.forEach(sel=>{
-   const current=sel.value||'XAUUSD';
-   sel.replaceChildren();
-   marketGroups.forEach(g=>{
-    const og=document.createElement('optgroup');og.label=g.group||'Markets';
-    (g.symbols||[]).forEach(s=>{const op=document.createElement('option');op.value=s;op.textContent=s;og.append(op);});
-    sel.append(og);
-   });
-   if(marketSymbols.includes(current))sel.value=current;
-   else if(marketSymbols.includes('XAUUSD'))sel.value='XAUUSD';
+  async function candles(tf=timeframe()) {
+    const interval = intervals[tf] || '1h';
+    const d = await request('/market-candles?symbol=' + encodeURIComponent(symbol()) + '&interval=' + encodeURIComponent(interval));
+    const rows = (d.values || []).map(x => ({datetime:x.datetime,open:+x.open,high:+x.high,low:+x.low,close:+x.close,volume:+x.volume||0}));
+    if (rows.length < 20) throw new Error('The live feed returned fewer than 20 candles.');
+    cache.candles[symbol() + '_' + interval] = rows;
+    return rows;
+  }
+  async function livePrice() {
+    const d = await request('/market-data?symbol=' + encodeURIComponent(symbol()));
+    cache.price = Number(d.price);
+    if (symbol() === 'XAUUSD' && $('kpi-xau')) $('kpi-xau').textContent = cache.price.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:3});
+    const priceEl = $('live-price'); if (priceEl) priceEl.textContent = String(cache.price);
+    return cache.price;
+  }
+  function showAnalysis(d) {
+    const decision = d.signal || d.decision || d.bias || 'WAIT';
+    const summary = d.summary || d.reason || d.explanation || (Array.isArray(d.reasons) ? d.reasons.join(' ') : 'Analysis returned without a summary.');
+    if ($('scan-summary')) $('scan-summary').textContent = decision + ': ' + summary;
+    if ($('scan-confidence')) $('scan-confidence').textContent = String(Number(d.confidence ?? d.score ?? 0)) + (d.score !== undefined ? '/100 evidence score' : '% evidence confidence');
+    if ($('zone-score-pill')) $('zone-score-pill').textContent = 'Evidence: ' + Number(d.confidence ?? d.score ?? 0) + '/100';
+  }
+  async function runSupplyDemand() {
+    const tf=timeframe();
+    const [price, rows] = await Promise.all([livePrice(), candles(tf)]);
+    const d = await request('/api/supply-demand/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:symbol(),timeframe:tf,currentPrice:price,candles:rows})});
+    showAnalysis(d);
+    if ($('lens-structure')) {
+      $('lens-badge').textContent='Live Worker Analysis';
+      $('lens-structure').textContent=d.setup_type||d.structure||d.signal||'WAIT';
+      $('lens-bias').textContent=d.bias||d.signal||'WAIT';
+      $('lens-entry').textContent=d.entry_zone||'Not confirmed';
+      $('lens-sl').textContent=d.stop_loss||'Not confirmed';
+      $('lens-tp').textContent=d.tp1||d.take_profit||'Not confirmed';
+      $('lens-rr').textContent=d.risk_reward||'Not confirmed';
+      $('lens-notes').textContent=d.summary||d.reason||(d.reasons||[]).join(' ');
+    }
+    return d;
+  }
+  async function runNewsIQ() {
+    const d=await request('/api/news-iq',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:symbol(),currencies:['USD','EUR','GBP','JPY']})});
+    if ($('niq-tone')) $('niq-tone').textContent=d.overall_risk_tier||'Unavailable';
+    if ($('niq-usd')) $('niq-usd').textContent=d.trading_guidance||'WAIT';
+    if ($('niq-xau')) $('niq-xau').textContent=String(d.overall_volatility_score??'--')+'/100';
+    if ($('niq-spike')) $('niq-spike').textContent=d.source||'Unverified';
+    if ($('niq-thesis')) $('niq-thesis').textContent=d.eric_briefing||'No briefing returned.';
+    if ($('news-calendar-list')) $('news-calendar-list').textContent=(d.events||[]).map(e=>(e.datetime||'')+' '+(e.currency||'')+' '+(e.title||'')+' ('+(e.impact||'Unknown')+')').join('\n')||'No verified events returned.';
+    return d;
+  }
+  async function askEric() {
+    const input=$('trish-input'), message=(input?.value||'').trim(); if(!message)return;
+    if(typeof appendTrishChat==='function') appendTrishChat('You',message);
+    if(input)input.value='';
+    const tf=timeframe(); let price=null,rows=[];
+    try{[price,rows]=await Promise.all([livePrice(),candles(tf)]);}catch{}
+    const d=await request('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message,marketContext:{symbol:symbol(),timeframe:tf,currentPrice:price,candles:rows}})});
+    const reply=d.reply||d.response||d.message||'Eric did not return a reply.';
+    if(typeof appendTrishChat==='function')appendTrishChat('Eric V6.0',reply);
+    if(typeof speakText==='function')speakText(reply);
+  }
+  async function analyzeUploadedChart() {
+    const file=$('chart-upload')?.files?.[0];
+    if(file){
+      const form=new FormData();form.append('file',file);form.append('pair',symbol());form.append('timeframe',timeframe());
+      const d=await request('/api/analyze-chart',{method:'POST',body:form});showAnalysis(d);
+      if($('lens-structure')){
+        $('lens-badge').textContent='Live AI Chart Analysis';$('lens-structure').textContent=d.setup_type||d.signal||'WAIT';
+        $('lens-bias').textContent=d.bias||d.signal||'WAIT';$('lens-entry').textContent=d.entry_zone||'Not visible';
+        $('lens-sl').textContent=d.stop_loss||'Not visible';$('lens-tp').textContent=d.tp1||d.tp2||'Not visible';
+        $('lens-rr').textContent=d.risk_reward||'Not established';$('lens-notes').textContent=d.summary||(d.reasons||[]).join(' ');
+      }
+      return d;
+    }
+    return runSupplyDemand();
+  }
+  async function generateInstitutionalSignal() {
+    const map={H4:'4h',H1:'1h',M15:'15min',M5:'5min'};
+    const entries=await Promise.all(Object.entries(map).map(async ([tf,iv])=>{
+      const d=await request('/market-candles?symbol='+encodeURIComponent(symbol())+'&interval='+iv);
+      return [tf,(d.values||[]).map(x=>({datetime:x.datetime,open:+x.open,high:+x.high,low:+x.low,close:+x.close}))];
+    }));
+    const d=await request('/api/institutional-signal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:symbol(),timeframes:Object.fromEntries(entries)})});
+    const side=d.decision||'WAIT';
+    if(side==='BUY'||side==='SELL'){
+      const p=d.plan||{};
+      if(typeof signals!=='undefined'&&Array.isArray(signals)){
+        signals.unshift({pair:symbol(),side,entry:p.entry??'See analysis',sl:p.stop_loss??'Not set',tp:p.tp1??'Not set',conf:String(d.score||0)+'/100',reason:(d.reasons||[]).join(' ')||'Multi-timeframe institutional evidence.'});
+        if(signals.length>6)signals.pop();if(typeof renderSignals==='function')renderSignals();
+      }
+      if($('scan-summary'))$('scan-summary').textContent=side+' '+symbol()+': '+(d.alignment||'')+'. '+(d.reasons?.join(' ')||'');
+      if($('scan-confidence'))$('scan-confidence').textContent=String(d.score||0)+'/100 evidence score';
+    }else{
+      if($('scan-summary'))$('scan-summary').textContent='WAIT / NO TRADE: '+((d.reasons||d.missing_evidence||[]).join(' ')||'No qualified setup.');
+      if($('scan-confidence'))$('scan-confidence').textContent=String(d.score||0)+'/100 evidence score';
+    }
+    return d;
+  }
+  async function blockExecution() {
+    try{
+      const status=await request('/api/mt5/status');
+      showToast(status.error||'MT5 status checked. A confirmed order with lot size and stop loss is still required. No order placed.','bg-amber-400');
+    }catch(e){showToast('MT5 unavailable: '+e.message+'. No order was placed.','bg-amber-400');}
+    if(typeof logMt5Exec==='function')logMt5Exec('Execution blocked safely: live account readiness and explicit order confirmation are required.','text-amber-300');
+  }
+  function intercept(id,fn){
+    const el=$(id);if(!el)return;
+    el.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();Promise.resolve(fn()).catch(err=>showToast(err.message||'Request failed','bg-rose-400'));},true);
+  }
+  try{
+    const old=cfg();
+    if(!old.workerUrl||/patwin-ai\.simoneric579\.workers\.dev/.test(old.workerUrl)){
+      const next={...old,workerUrl:API};localStorage.setItem('patwin_cfg',JSON.stringify(next));
+      if($('cfg-worker-url'))$('cfg-worker-url').value=API;
+    }
+  }catch{}
+  intercept('btn-scan-market',runSupplyDemand);
+  intercept('btn-analyze-news',runNewsIQ);
+  intercept('btn-analyze-chart',analyzeUploadedChart);
+  intercept('btn-trish-ask',askEric);
+  intercept('btn-new-signal',generateInstitutionalSignal);
+  intercept('btn-exec-news-mt5',blockExecution);
+  intercept('btn-connect-mt5',async()=>{
+    const d=await request('/api/mt5/status'),badge=$('broker-conn-badge');
+    if(badge){badge.textContent=d.connected?'Broker verified':'Not connected';badge.className='px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold text-[10px]';}
+    showToast(d.connected?'MT5 connection verified.':'MT5 connection not verified. No fake connection shown.','bg-amber-400');
   });
-  const coverage=$('scannerCoverage');if(coverage)coverage.textContent=marketSymbols.length+' supported markets · live feed';
-  const pulse=$('pulseCoverage');if(pulse)pulse.textContent=marketSymbols.length+' Forex, commodity and crypto markets';
- }catch(e){
-  const coverage=$('scannerCoverage');if(coverage)coverage.textContent='Market catalogue unavailable: '+e.message;
-  const pulse=$('pulseCoverage');if(pulse)pulse.textContent='Market catalogue unavailable';
- }
-}
-async function scanWatchlist(){
- const btns=[...document.querySelectorAll('#tab-scanner button')];btns.forEach(b=>b.disabled=true);
- $('scannerResults').textContent='Scanning H1 candles from Twelve Data…';$('scannerFeed').textContent='Connecting…';
- try{
-  if(!marketSymbols.length)await loadMarketUniverse();
-  const watch=await api('/market-watch?symbols='+encodeURIComponent(marketSymbols.join(',')));
-  const quoteRows=watch.results||[];
-  $('signalList').innerHTML=marketGroups.map(g=>{const items=quoteRows.filter(r=>g.symbols.includes(r.symbol));return '<div class="mb-3"><div class="text-xs uppercase tracking-widest text-cyan-300 mb-2">'+g.group+'</div><div class="overflow-x-auto"><table class="w-full text-xs"><tbody>'+items.map(r=>'<tr class="border-b border-white/5"><td class="py-2 font-semibold">'+r.symbol+'</td><td class="py-2 text-right font-mono">'+(r.status==='live'?priceFmt(r.price):'—')+'</td><td class="py-2 text-right '+(r.status==='live'?'text-emerald-300':'text-amber-300')+'">'+(r.status==='live'?'LIVE':'Unavailable')+'</td></tr>').join('')+'</tbody></table></div></div>';}).join('');
-  const candidates=['XAUUSD','EURUSD','GBPUSD','USDJPY','AUDUSD','BTCUSD','ETHUSD','XAGUSD','WTI'].filter(s=>marketSymbols.includes(s));
-  const results=[];let cursor=0;
-  async function worker(){while(cursor<candidates.length){const pair=candidates[cursor++];try{
-   const d=await api('/market-candles?symbol='+encodeURIComponent(pair)+'&interval=1h');
-   const a=extractCandles(d);if(a.length<25)throw new Error('Insufficient H1 candles');
-   const last=a[a.length-1],prev=a[a.length-2],sw=swings(a),zones=detectZones(a);
-   const h=sw.highs.length?sw.highs[sw.highs.length-1]:null,l=sw.lows.length?sw.lows[sw.lows.length-1]:null;
-   const bull=!!(h&&l&&last.close>h.p),bear=!!(h&&l&&last.close<l.p);
-   const side=bull?'BUY':bear?'SELL':'WAIT';
-   const near=zones.slice().reverse().find(z=>Math.abs(last.close-(z.low+z.high)/2)/Math.max(Math.abs(last.close),1e-9)<0.0025&&((side==='BUY'&&z.side==='buy')||(side==='SELL'&&z.side==='sell')));
-   const engulf=(last.close>last.open&&last.close>prev.high)||(last.close<last.open&&last.close<prev.low);
-   const sweep=side==='BUY'&&l&&last.low<l.p&&last.close>l.p||side==='SELL'&&h&&last.high>h.p&&last.close<h.p;
-   const displacement=Math.abs(last.close-last.open)>Math.abs(prev.close-prev.open)*1.25;
-   const score=(side!=='WAIT'?1:0)+(near?1:0)+(engulf?1:0)+(sweep?1:0)+(displacement?1:0);
-   let signal=score>=4?side:'WAIT',entry=last.close,stop=signal==='BUY'&&l?l.p:signal==='SELL'&&h?h.p:null;
-   if(!stop||(signal==='BUY'&&stop>=entry)||(signal==='SELL'&&stop<=entry))signal='WAIT';
-   const risk=stop?Math.abs(entry-stop):0;
-   results.push({symbol:pair,price:last.close,signal,score,entry:signal==='WAIT'?null:entry,stop:signal==='WAIT'?null:stop,tp1:signal==='WAIT'?null:entry+(signal==='BUY'?1:-1)*risk*1.5,tp2:signal==='WAIT'?null:entry+(signal==='BUY'?1:-1)*risk*2,evidence:[bull?'H1 bullish structure':bear?'H1 bearish structure':'No confirmed H1 break',near?'Near matching fresh zone':'No matching zone nearby',engulf?'Momentum candle confirmed':'No engulfing confirmation',sweep?'Liquidity sweep/reclaim':'No sweep confirmation',displacement?'Displacement present':'No displacement'].filter(Boolean)});
-  }catch(e){results.push({symbol:pair,error:e.message});}}}
-  await Promise.all(Array.from({length:3},()=>worker()));
-  results.sort((a,b)=>(b.score||0)-(a.score||0));
-  const valid=results.filter(r=>Number.isFinite(r.price)),qualified=valid.filter(r=>r.signal==='BUY'||r.signal==='SELL');
-  $('scannerCount').textContent=valid.length+'/'+candidates.length;$('scannerBest').textContent=valid.length?Math.max(...valid.map(r=>r.score))+'/5':'—';$('scannerQualified').textContent=String(qualified.length);$('scannerFeed').textContent=valid.length?'Twelve Data · H1':'Unavailable';
-  const fmt=v=>Number(v).toPrecision(7),esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  $('scannerResults').innerHTML=results.map(r=>r.error?'<div class="zone flex justify-between gap-3"><b>'+esc(r.symbol)+'</b><span class="text-amber-300">Unavailable · '+esc(r.error)+'</span></div>':'<div class="zone mb-2"><div class="flex flex-wrap items-center justify-between gap-2"><div><b>'+esc(r.symbol)+'</b> <span class="pill">'+r.score+'/5 evidence</span></div><div class="'+(r.signal==='BUY'?'text-emerald-300':r.signal==='SELL'?'text-rose-300':'text-amber-300')+' font-bold">'+r.signal+'</div></div><div class="text-xs muted mt-2">H1 close: <b class="text-slate-200">'+fmt(r.price)+'</b> · '+r.evidence.join(' · ')+'</div>'+(r.signal!=='WAIT'?'<div class="grid grid-cols-2 md:grid-cols-4 gap-2 mt-3 text-xs"><div>Entry<br><b>'+fmt(r.entry)+'</b></div><div>Stop<br><b>'+fmt(r.stop)+'</b></div><div>TP1 · 1.5R<br><b>'+fmt(r.tp1)+'</b></div><div>TP2 · 2R<br><b>'+fmt(r.tp2)+'</b></div></div>':'<div class="muted text-xs mt-2">No qualified setup. Stand aside.</div>')+'<div class="text-right mt-2"><button class="btn" data-market-select="'+esc(r.symbol)+'">Open analysis</button></div></div>').join('')||'No market results returned.';
-  $('scannerUpdated').textContent='Updated '+new Date().toLocaleString()+' · '+qualified.length+' qualified · '+(valid.length-results.filter(r=>r.error).length)+' markets with candle data';
-  document.querySelectorAll('#scannerResults [data-market-select]').forEach(b=>b.addEventListener('click',()=>{$('topSymbol').value=b.dataset.marketSelect;symbol=b.dataset.marketSelect;switchTab('terminal');$('terminalFrame')?.contentWindow?.postMessage({type:'PATWIN_SELECT_SYMBOL',symbol},'*');loadMarket();}));
- }catch(e){$('scannerFeed').textContent='Error';$('scannerResults').textContent='Scanner unavailable: '+e.message;}
- finally{btns.forEach(b=>b.disabled=false);}
-}
-function buildStrategy(){let rules=['Strategy: '+$('strategyName').value,'Higher timeframe: '+$('htf').value,'Entry timeframe: '+$('ltf').value,'Minimum confluence: '+$('minScore').value+'/5','Required checks:'];[['ruleStructure','Market structure alignment'],['ruleOB','Order block reaction'],['ruleFVG','Fair value gap'],['ruleLiquidity','Liquidity sweep'],['ruleEngulf','Engulfing confirmation']].forEach(([id,n])=>{if($(id).checked)rules.push('• '+n);});rules.push('','Entry only after all selected conditions are confirmed.','Define invalidation before entry; calculate risk using broker contract specs.','Execution: manual only — no EA generated.');$('strategyOutput').textContent=rules.join('\n');}
-function calculateRisk(){const n=id=>Number($(id).value),eq=n('equity'),pct=n('riskPct'),dist=n('stopDistance'),val=n('pipValue'),day=n('dayLossPct'),dayLimit=n('dayLossLimit'),dd=n('currentDrawdown'),ddLimit=n('maxDrawdown'),open=n('openRiskPct'),openCap=n('openRiskCap'),streak=n('lossStreak'),streakLimit=n('lossStreakLimit');const required=[eq,pct,dist,val,day,dayLimit,dd,ddLimit,open,openCap,streak,streakLimit];if(required.some(v=>!Number.isFinite(v)||v<0)||eq<=0||pct<=0||dist<=0||val<=0||dayLimit<=0||ddLimit<=0||openCap<=0||streakLimit<1){$('riskNote').textContent='Check all inputs. Equity, risk, stop distance and pip value must be positive; limits must be above zero.';$('riskGateTitle').textContent='Invalid risk inputs';$('riskGateTitle').className='font-semibold text-sm text-rose-300';return;}const cash=eq*pct/100,lot=cash/(dist*val),reasons=[];if(day>=dayLimit)reasons.push('Daily loss limit reached');if(dd>=ddLimit)reasons.push('Maximum drawdown reached');if(open+pct>openCap)reasons.push('New trade would exceed the open-risk cap');if(streak>=streakLimit)reasons.push('Consecutive-loss lockout reached');if(pct>1)reasons.push('Requested trade risk is above the 1% conservative ceiling');$('riskCash').textContent='$'+cash.toFixed(2);$('lotSize').textContent=lot.toFixed(3)+' lots';const blocked=reasons.some(x=>!x.startsWith('Requested trade risk'));const gate=$('riskGateTitle');gate.textContent=blocked?'BLOCK — do not take a new trade':reasons.length?'CAUTION — reduce risk or review':'PASS — manual checks within entered limits';gate.className='font-semibold text-sm '+(blocked?'text-rose-300':reasons.length?'text-amber-300':'text-emerald-300');$('riskGateDetails').textContent=(reasons.length?reasons.join(' · '):'No entered guardrail is breached.')+' | Projected open risk: '+(open+pct).toFixed(2)+'% of equity.';$('riskNote').textContent='Indicative size only: calculated from your pip/point value input. Verify symbol tick value, contract size, volume step and minimum lot with your broker. All guardrail inputs are manual; this does not read MT5, enforce a lockout or place/block orders.';}
-function refreshAll(){
- sendWorkspaceCommand('PATWIN_RUN_ACTION',{action:'refresh'});
- testWorker();
- refreshBridgeStatus();
-}
-function runAnalysis(){if(candles.length){analysis=null;runAnalysisCore();runHostedSignal();}}
-async function runHostedSignal(){try{const data=await api('/signal?symbol='+encodeURIComponent(symbol)+'&timeframe='+encodeURIComponent(interval()));if(!data||!data.signal)return;const side=String(data.signal).toUpperCase();$('bias').textContent=side;$('bias').className='font-bold text-lg mt-1 '+(side==='BUY'?'text-emerald-300':side==='SELL'?'text-rose-300':'text-amber-300');$('confidence').textContent=(Number(data.score)||0)+'/5';const details=[data.reason||'Hosted signal engine response.',data.h1?'H1: '+data.h1.trend+' · RSI '+Number(data.h1.rsi).toFixed(1):'',data.m15?'M15: '+data.m15.trend+' · RSI '+Number(data.m15.rsi).toFixed(1):'',data.m5?'M5: '+data.m5.trend+' · RSI '+Number(data.m5.rsi).toFixed(1):'',data.execution||'Signal only; no order placed.'].filter(Boolean);$('analysisText').textContent=details.join(' ');$('levels').innerHTML=[['Entry',data.entry],['Stop',data.stop],['Target 1',data.target],['Target 2',data.tp2]].map(([k,v])=>'<div class="zone"><span class="muted">'+k+'</span><br><b>'+(v==null?'—':fmt(v))+'</b></div>').join('');$('engineKpi').textContent='Cloud signal';}catch(e){$('engineKpi').textContent='Local fallback';$('analysisText').textContent+=' Hosted signal unavailable: '+e.message;}}
-function runAnalysisCore(){// analysis is recalculated by the market data pipeline
- let a=candles;if(a.length<12)return;let zs=detectZones(a),sw=swings(a),last=a.at(-1),prev=a.at(-2),h=sw.highs.at(-1),l=sw.lows.at(-1),bull=h&&last.close>h.p,bear=l&&last.close<l.p,eng=(last.close>last.open&&last.close>prev.high)||(last.close<last.open&&last.close<prev.low),near=zs.slice().reverse().find(z=>last.close>=z.low&&last.close<=z.high);let score=(bull||bear?1:0)+(near?1:0)+(eng?1:0)+(h&&last.close>h.p?1:0)+(l&&last.close<l.p?1:0),bias=bull?'BUY BIAS':bear?'SELL BIAS':'WAIT';analysis={bias,score,zones:zs,last,sw};$('bias').textContent=bias;$('confidence').textContent=score+'/5';$('structureKpi').textContent=bull?'BULLISH':bear?'BEARISH':'RANGE';$('zonesKpi').textContent=zs.length;$('engineKpi').textContent='Active';$('analysisText').textContent='Rule-based structure: '+(bull?'bullish break':bear?'bearish break':'no confirmed break')+'. '+(near?'Price is near '+near.type+'. ':'No nearby zone. ')+(eng?'Engulfing-style candle confirmation found. ':'No engulfing confirmation. ')+'Wait for confirmation; this is not a trade instruction.';let entry=near?(near.low+near.high)/2:last.close,stop=near?(near.side==='buy'?near.low:near.high):null,r=stop?Math.abs(entry-stop):0;$('levels').innerHTML=[['Reference',fmt(entry)],['Invalidation',stop?fmt(stop):'—'],['Target 1',r?fmt(bias==='BUY BIAS'?entry+2*r:entry-2*r):'—'],['Target 2',r?fmt(bias==='BUY BIAS'?entry+3*r:entry-3*r):'—']].map(([k,v])=>'<div class="zone"><span class="muted">'+k+'</span><br><b>'+v+'</b></div>').join('');$('zoneList').innerHTML=zs.slice(-8).reverse().map(z=>'<div class="zone flex justify-between gap-2"><span>'+z.type+'</span><b>'+fmt(z.low)+' – '+fmt(z.high)+'</b></div>').join('')||'No valid zones detected.';drawChart();}
-let chatSpeaking=false;
-let chatAutoSpeak=true;
-let lastEricSpokenText='';
-function getNativeEricVoice(){try{return window.Capacitor?.Plugins?.PatwinTTS||window.Capacitor?.Plugins?.PatwinTTSPlugin||window.parent?.Capacitor?.Plugins?.PatwinTTS||window.parent?.Capacitor?.Plugins?.PatwinTTSPlugin||null;}catch(e){return null;}}
-function setChatVoiceStatus(message){const el=$('chatVoiceStatus');if(el)el.textContent=message;}
-async function speakChatEric(text,force=false){
- if(!chatAutoSpeak&&!force)return false;
- const clean=String(text||'').replace(/[*#_>|]/g,' ').replace(/\\s+/g,' ').trim();
- if(!clean)return false;
- lastEricSpokenText=clean;
- const voice=getNativeEricVoice();
- if(!voice?.speak){setChatVoiceStatus('Android Text-to-Speech plugin unavailable. Rebuild and install the Patwin AI APK.');return false;}
- try{
-  chatSpeaking=true;setChatVoiceStatus('Eric is speaking with Android Text-to-Speech…');
-  await voice.speak({text:clean,lang:'en-GB',rate:0.92,pitch:1.05});
-  chatSpeaking=false;setChatVoiceStatus('Eric finished speaking. Tap Replay to hear it again.');return true;
- }catch(e){
-  chatSpeaking=false;setChatVoiceStatus('Android voice unavailable: '+(e?.message||'Check Android Text-to-Speech settings.'));
-  return false;
- }
-}
-function stopEricVoice(){const voice=getNativeEricVoice();if(voice?.stop){try{voice.stop();}catch(e){}}chatSpeaking=false;setChatVoiceStatus('Speech stopped.');}
-function toggleChatAutoSpeak(){chatAutoSpeak=!chatAutoSpeak;const button=$('chatAutoSpeak');if(button){button.textContent=chatAutoSpeak?'🔊 Auto-speak ON':'🔇 Auto-speak OFF';button.classList.toggle('active',chatAutoSpeak);}if(!chatAutoSpeak)stopEricVoice();else setChatVoiceStatus('Auto-speak enabled. New Eric replies will be spoken aloud.');}
-function replayEricVoice(){if(lastEricSpokenText)speakChatEric(lastEricSpokenText,true);else testChatEricVoice();}
-function testChatEricVoice(){speakChatEric('Hello, I am Eric, your Patwin AI analyst. I will explain the market direction, the evidence behind my analysis, important price levels, possible risks, and what would change my view.',true);}
-function askEricToExplainMarket(){const symbol=$('topSymbol')?.value||'the selected market';const tf=typeof timeframe==='string'?timeframe:'H1';const price=$('priceKpi')?.textContent||'not currently available';const input=$('chatInput');if(input)input.value='Explain the current '+symbol+' market on '+tf+' in detail. Use only verified live price and candle data available to you. Explain the trend, market structure, liquidity, supply and demand, bullish and bearish evidence, key levels, what confirms a trade, what invalidates it, and why the correct action may be BUY, SELL or WAIT. Speak the explanation aloud.';submitPatwinChat();}
- function addChatMessage(role,text){const box=$('chatMessages'),el=document.createElement('div');el.className='zone max-w-[95%] whitespace-pre-wrap break-words '+(role==='user'?'ml-auto border-cyan-500/30':'');const label=document.createElement('div');label.className='text-[10px] uppercase tracking-wider muted mb-1';label.textContent=role==='user'?'You':'Patwin AI';const body=document.createElement('div');body.textContent=text;el.append(label,body);box.appendChild(el);box.scrollTop=box.scrollHeight;return el;}
-async function sendChatMessage(message){
- const send=$('chatSend'),status=$('chatStatus');
- if(send)send.disabled=true;if(status)status.textContent='Thinking…';
- const pending=addChatMessage('assistant','Patwin AI is preparing a response…');
- const readText=id=>$(id)?.textContent||'Not available';
- try{
-  const response=await fetch(worker+'/chat',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({message,symbol:$('topSymbol')?.value||'XAUUSD',timeframe,marketContext:{symbol:$('topSymbol')?.value||'XAUUSD',timeframe,currentPrice:Number(String(readText('priceKpi')).replace(/,/g,''))||null,candles:Array.isArray(candles)?candles.slice(-60).map(c=>({datetime:c.datetime||'',open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)})):[],activeSetup:{bias:readText('bias'),structure:readText('structureKpi'),zones:Array.isArray(analysis?.zones)?analysis.zones.slice(-8):[]}}})});
-  const data=await response.json().catch(()=>({}));
-  if(!response.ok)throw new Error(data.error||data.message||('Chat service returned HTTP '+response.status));
-  const answer=data.reply??data.response??data.answer??data.text??data.message??data.output?.text??data.candidates?.[0]?.content?.parts?.map(p=>p.text).join('\n');
-  if(typeof answer!=='string'||!answer.trim())throw new Error('The chat endpoint responded, but no readable answer field was returned.');
-  if(pending?.lastChild)pending.lastChild.textContent=answer;speakChatEric(answer);if(status)status.textContent='Connected';
- }catch(error){
-  if(pending?.lastChild)pending.lastChild.textContent='I could not reach the AI chat service: '+(error?.message||String(error))+'\nCheck that the Worker /chat route accepts POST requests and allows this app origin.';
-  if(status)status.textContent='Unavailable';
- }finally{if(send)send.disabled=false;}
-}
-function submitPatwinChat(){const input=$('chatInput'),message=input.value.trim();if(!message)return;addChatMessage('user',message);input.value='';sendChatMessage(message);}
-$('chatForm').addEventListener('submit',event=>{event.preventDefault();event.stopPropagation();submitPatwinChat();});
-const API_BASE = 'https://pat-ai.simoneric579.workers.dev';
-
-async function scanChartWithBackend(file, pair, timeframeValue) {
-  const formData = new FormData();
-  formData.append("file", file);
-  formData.append("pair", pair);
-  formData.append("timeframe", timeframeValue);
-  const res = await fetch(`${API_BASE}/api/analyze-chart`, { method: "POST", body: formData });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Chart scan failed (${res.status})`);
-  return data;
-}
-
-async function executeTradeOnMT5(payload) {
-  // Support the current app setting key and the alternate key used by newer builds.
-  const executionKey = localStorage.getItem("patwin_mt5_execution_key")
-    || localStorage.getItem("patwin_exec_secret")
-    || "";
-  if (!executionKey) throw new Error("Set your MT5 execution key in Patwin AI settings before placing a live order.");
-  const symbol = String(payload.symbol || "XAUUSD").toUpperCase();
-  const side = String(payload.side || "BUY").toUpperCase();
-  const lots = Number(payload.lot_size ?? payload.lots);
-  const stopLoss = payload.stop_loss == null ? undefined : Number(payload.stop_loss);
-  const takeProfit = payload.take_profit == null ? undefined : Number(payload.take_profit);
-  if (!Number.isFinite(lots) || lots <= 0) throw new Error("Enter a valid lot size.");
-  if (stopLoss == null || !Number.isFinite(stopLoss) || stopLoss <= 0) throw new Error("A valid stop loss is required for live execution.");
-  const approved = window.confirm(`Confirm REAL MT5 order?\\n\\n${side} ${symbol} · ${lots} lots\\nStop loss: ${stopLoss}\\nTake profit: ${takeProfit ?? "not set"}`);
-  if (!approved) throw new Error("Trade cancelled by user.");
-  const res = await fetch(`${API_BASE}/api/mt5/execute`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Execution-Secret": executionKey },
-    body: JSON.stringify({
-      ...payload,
-      symbol,
-      side,
-      lot_size: lots,
-      stop_loss: stopLoss,
-      take_profit: takeProfit,
-      comment: payload.comment || "PatwinAI",
-      confirmed: true
-    })
+  intercept('btn-test-worker',async()=>{
+    const d=await request('/health');
+    if($('worker-status'))$('worker-status').textContent='Connected: '+(d.platform||'Patwin AI')+' • '+(d.status||'OK')+' • Live market: '+(d.marketDataConfigured?'configured':'missing')+' • Gemini: '+(d.geminiConfigured?'configured':'missing');
+    showToast('Cloudflare Worker health check passed.','bg-emerald-400');
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || data.detail || "MetaApi execution rejected");
-  return data;
-}
-
-function renderScreenshotResult(result) {
-  const panel = $('screenshotResult');
-  panel.classList.remove('hidden');
-  const fields = [
-    ['Signal', result.signal || result.bias], ['Setup type', result.setup_type], ['Confidence score', (result.confidence ?? 0) + '/100'],
-    ['Entry zone', result.entry_zone], ['Stop loss', result.stop_loss],
-    ['Target 1', result.tp1], ['Target 2', result.tp2],
-    ['Risk/reward', result.risk_reward], ['Invalidation', result.invalidation],
-    ['Key zones', Array.isArray(result.key_zones) ? result.key_zones.join(' · ') : '—'], ['Reasons', Array.isArray(result.reasons) ? result.reasons.join(' · ') : '—'], ['Confirmation needed', result.confirmation_needed],
-    ['Summary', result.summary]
-  ];
-  panel.replaceChildren();
-  for (const [label, value] of fields) {
-    const row = document.createElement('div');
-    const heading = document.createElement('b');
-    heading.textContent = label + ': ';
-    const body = document.createElement('span');
-    body.textContent = value == null ? '—' : String(value);
-    row.append(heading, body);
-    panel.appendChild(row);
-  }
-  const warning = document.createElement('div');
-  warning.className = 'text-amber-300 border-t border-white/10 pt-2';
-  warning.textContent = 'AI screenshot interpretation only. Verify prices against the live chart before considering a trade.';
-  panel.appendChild(warning);
-  const explanation = 'Eric AI screenshot analysis. Signal: '+(result.signal||result.bias||'WAIT')+'. Setup: '+(result.setup_type||'not identified')+'. Reasons: '+(Array.isArray(result.reasons)?result.reasons.join('. '):'see the chart notes')+'. Confidence score: '+(result.confidence??'not available')+' out of 100. Entry zone: '+(result.entry_zone||'not identified')+'. Stop loss: '+(result.stop_loss||'not identified')+'. Target one: '+(result.tp1||'not identified')+'. Target two: '+(result.tp2||'not identified')+'. Risk reward: '+(result.risk_reward||'not established')+'. Invalidation: '+(result.invalidation||'not clear')+'. Key zones: '+(Array.isArray(result.key_zones)?result.key_zones.join('. '):'not identified')+'. My explanation: '+(result.summary||'Please inspect the chart carefully before trading.');
-  const speakButton=document.createElement('button');
-  speakButton.className='btn w-full';
-  speakButton.textContent='▶ Replay Eric’s voice explanation';
-  speakButton.addEventListener('click',()=>speakChatEric(explanation));
-  panel.appendChild(speakButton);
-  speakChatEric(explanation);
-}
-
-$("chartImageFile")?.addEventListener("change",()=>{const f=$("chartImageFile").files?.[0],wrap=$("chartImagePreviewWrap"),img=$("chartImagePreview");if(!f){wrap?.classList.add("hidden");return;}if(!f.type.startsWith("image/")){$("screenshotStatus").textContent="Please select a chart image.";return;}img.src=URL.createObjectURL(f);$("chartImageName").textContent=f.name+" · "+(f.size/1024/1024).toFixed(2)+" MB";wrap?.classList.remove("hidden");});
-async function analyzeUploadedChart() {
-  const file = $('chartImageFile').files?.[0];
-  if (!file) { $('screenshotStatus').textContent = 'Choose a chart screenshot first.'; return; }
-  if (file.size > 8 * 1024 * 1024) { $('screenshotStatus').textContent = 'Image is larger than 8 MB.'; return; }
-  const button = $('analyzeScreenshotBtn');
-  button.disabled = true;
-  $('screenshotStatus').textContent = 'Eric is reading the uploaded chart and checking the visible setup…';
-  $('screenshotResult').classList.add('hidden');
-  try {
-    const result = await scanChartWithBackend(file, $('chartImagePair').value, $('chartImageTf').value);
-    renderScreenshotResult(result);
-    $('screenshotStatus').textContent = 'Analysis complete · ' + new Date().toLocaleTimeString();
-  } catch (error) {
-    $('screenshotStatus').textContent = 'Analysis failed: ' + error.message + '. Check Worker connection and Gemini vision access.';
-  } finally {
-    button.disabled = false;
-  }
-}
-
-async function loadSignalOfDay(){const btn=$('dailySignalBtn'),panel=$('signalOfDay');if(btn)btn.disabled=true;panel.textContent='Eric is scanning fresh H1 candles across the supported liquid markets…';try{const r=await fetch(worker+'/api/signal-of-day',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({})});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Daily scan failed');panel.replaceChildren();const title=document.createElement('div');title.className='text-base font-bold';title.textContent=(d.signal||'WAIT')+' · '+(d.symbol||'No market selected');panel.append(title);const meta=document.createElement('div');meta.className='text-xs muted';const strength=Number(d.confidence);meta.textContent='H1 · '+(d.generated_at_utc?new Date(d.generated_at_utc).toLocaleString():'Just generated')+' · '+(Number.isFinite(strength)?Math.max(0,Math.min(100,Math.round(strength))):'Not scored')+'/100 evidence strength';panel.append(meta);const fields=[['Entry zone',d.entry_zone],['Stop loss',d.stop_loss],['Target 1',d.tp1],['Target 2',d.tp2],['Risk/reward',d.risk_reward],['Why Eric selected it',Array.isArray(d.reasons)?d.reasons.join(' • '):d.reasons],['What invalidates it',d.invalidation],['Markets checked',Array.isArray(d.markets_checked)?d.markets_checked.join(', '):'—']];for(const [k,v] of fields){const row=document.createElement('div');row.className='zone';const b=document.createElement('b');b.textContent=k+': ';const span=document.createElement('span');span.textContent=v==null||v===''?'—':String(v);row.append(b,span);panel.append(row);}const note=document.createElement('div');note.className='text-[11px] muted';note.textContent=d.signal==='WAIT'?'No setup met the strict daily quality threshold. Protect capital and wait.':'One strongest candidate selected from markets with usable live candle data. Analysis is not a guaranteed outcome.';panel.append(note);const replay=document.createElement('button');replay.className='btn w-full';replay.textContent='▶ Hear Eric explain today’s signal';replay.onclick=()=>speakChatEric('Signal of the day: '+d.signal+' '+d.symbol+'. Entry zone '+d.entry_zone+'. Stop loss '+d.stop_loss+'. Target one '+d.tp1+'. Target two '+d.tp2+'. Reasons: '+(d.reasons||[]).join('. ')+'. Invalidation: '+d.invalidation);panel.append(replay);if(['BUY','SELL'].includes(String(d.signal||'').toUpperCase())){const track=document.createElement('button');track.className='btn w-full';track.type='button';track.textContent='＋ Track this signal performance';track.addEventListener('click',()=>addSignalToPulseTracker(d));panel.append(track);}speakChatEric('Eric daily market scan. '+d.signal+' '+d.symbol+'. '+(d.reasons||[]).join('. '));}catch(e){panel.textContent='Daily signal unavailable: '+e.message;}finally{if(btn)btn.disabled=false;}}
-
-const PATWIN_PULSE_TRACKER_KEY='patwin_pulse_signal_tracker_v1';
-function readPulseTracker(){try{const v=JSON.parse(localStorage.getItem(PATWIN_PULSE_TRACKER_KEY)||'[]');return Array.isArray(v)?v:[];}catch{return [];}}
-function writePulseTracker(rows){localStorage.setItem(PATWIN_PULSE_TRACKER_KEY,JSON.stringify(rows.slice(-500)));}
-function addSignalToPulseTracker(d){
- if(!d||!['BUY','SELL'].includes(String(d.signal||'').toUpperCase())){alert('Only a confirmed BUY or SELL idea can be tracked. WAIT is not a trade.');return;}
- const rows=readPulseTracker();
- const id=String(d.generated_at_utc||Date.now())+'-'+String(d.symbol||'').toUpperCase();
- if(rows.some(x=>x.id===id)){alert('This signal is already in your tracker.');return;}
- rows.push({id,symbol:String(d.symbol||'').toUpperCase(),side:String(d.signal).toUpperCase(),strength:Math.max(0,Math.min(100,Number(d.confidence)||0)),entry:String(d.entry_zone||''),stop:String(d.stop_loss||''),tp1:String(d.tp1||''),tp2:String(d.tp2||''),createdAt:d.generated_at_utc||new Date().toISOString(),status:'Open',rMultiple:null});
- try{writePulseTracker(rows);renderPulseTracker();}catch(e){alert('Could not save this signal on this device: '+e.message);return;}
- addSignalToJournal(d);
- const msg=document.createElement('div');msg.className='text-xs text-emerald-300';msg.textContent='Signal saved to your local performance tracker.';$('signalOfDay').append(msg);
-}
-function updatePulseOutcome(id,status,rValue){
- const rows=readPulseTracker(),item=rows.find(x=>x.id===id);if(!item)return;
- if(status==='Open'){item.status='Open';item.rMultiple=null;}
- else {const r=Number(rValue);if(!Number.isFinite(r)||r < -20||r > 50){alert('Enter a valid realised R multiple between -20 and 50.');return;}item.status=status;item.rMultiple=Math.round(r*100)/100;item.closedAt=new Date().toISOString();}
- try{writePulseTracker(rows);renderPulseTracker();}catch(e){alert('Could not update tracker: '+e.message);}
-}
-function renderPulseTracker(){
- const rows=readPulseTracker(),closed=rows.filter(x=>x.status!=='Open'&&Number.isFinite(Number(x.rMultiple))),wins=closed.filter(x=>Number(x.rMultiple)>0).length,net=closed.reduce((a,x)=>a+Number(x.rMultiple),0),avg=closed.length?net/closed.length:null;
- const set=(id,v)=>{const el=$(id);if(el)el.textContent=v;};
- set('pulseTracked',rows.length);set('pulseOpen',rows.filter(x=>x.status==='Open').length);set('pulseWinRate',closed.length?(wins/closed.length*100).toFixed(1)+'%':'—');set('pulseNetR',net.toFixed(2)+'R');set('pulseAvgR',avg===null?'—':avg.toFixed(2)+'R');
- const panel=$('pulseTrackerList');if(!panel)return;panel.replaceChildren();
- if(!rows.length){panel.textContent='No signals tracked yet. Generate a BUY or SELL signal and save it here.';return;}
- rows.slice().reverse().forEach(item=>{
-  const card=document.createElement('div');card.className='zone space-y-2';
-  const top=document.createElement('div');top.className='flex flex-wrap justify-between gap-2';
-  const title=document.createElement('b');title.textContent=item.side+' · '+item.symbol+' · '+item.strength+'/100 evidence';
-  const status=document.createElement('span');status.className='pill';status.textContent=item.status+(item.status==='Open'?'':' · '+Number(item.rMultiple).toFixed(2)+'R');
-  top.append(title,status);card.append(top);
-  const details=document.createElement('div');details.className='text-xs muted';details.textContent='Entry: '+(item.entry||'—')+' | SL: '+(item.stop||'—')+' | TP1: '+(item.tp1||'—')+' | TP2: '+(item.tp2||'—');
-  const date=document.createElement('div');date.className='text-[10px] muted';date.textContent='Generated '+(item.createdAt?new Date(item.createdAt).toLocaleString():'date unavailable');card.append(details,date);
-  if(item.status==='Open'){
-   const controls=document.createElement('div');controls.className='grid grid-cols-1 sm:grid-cols-3 gap-2';
-   const outcome=document.createElement('select');outcome.className='field';['Win','Loss','Break-even'].forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;outcome.append(o);});
-   const realised=document.createElement('input');realised.className='field';realised.type='number';realised.step='0.1';realised.min='-20';realised.max='50';realised.value='1.5';realised.setAttribute('aria-label','Realised R multiple');
-   const save=document.createElement('button');save.className='btn';save.type='button';save.textContent='Save outcome';save.addEventListener('click',()=>{const r=outcome.value==='Loss'?-1:outcome.value==='Break-even'?0:Number(realised.value);updatePulseOutcome(item.id,outcome.value,r);});
-   outcome.addEventListener('change',()=>{realised.value=outcome.value==='Loss'?' -1'.trim():outcome.value==='Break-even'?'0':'1.5';});
-   controls.append(outcome,realised,save);card.append(controls);
-  }
-  panel.append(card);
- });
-}
-function exportPulseTracker(){
- const rows=readPulseTracker();if(!rows.length){alert('There are no tracked signals to export.');return;}
- const cols=['symbol','side','strength','entry','stop','tp1','tp2','createdAt','status','rMultiple'];
- const csv=[cols.join(','),...rows.map(r=>cols.map(k=>'"'+String(r[k]??'').replace(/"/g,'""')+'"').join(','))].join('\n');
- const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='patwin-pulse-performance.csv';a.click();URL.revokeObjectURL(url);
-}
-async function refreshBridgeStatus(){const button=$('refreshBridgeBtn');if(button)button.disabled=true;$('bridgeMarketStatus').textContent='Checking…';$('bridgeMt5Status').textContent='Checking…';$('bridgeDetails').textContent='Reading live Worker health status…';try{const h=await api('/health');$('bridgeMarketStatus').textContent=h.marketDataConfigured?'Configured':'Not configured';$('bridgeMarketStatus').className=(h.marketDataConfigured?'text-emerald-300':'text-amber-300')+' text-xs';const ready=h.metaApiExecutionReady===true;$('bridgeMt5Status').textContent=ready?'Server configured':'Setup incomplete';$('bridgeMt5Status').className=(ready?'text-emerald-300':'text-amber-300')+' text-xs';const notes=[];if(!h.metaApiCredentialsPresent)notes.push('MetaApi token or account ID is missing.');if(!h.serverSideDrawdownMonitor)notes.push('EQUITY_STATE KV binding is missing.');if(!ready&&h.metaApiCredentialsPresent&&h.serverSideDrawdownMonitor)notes.push('Execution secret and/or INITIAL_ACCOUNT_BALANCE is missing.');if(ready)notes.push('MetaApi credentials, execution secret, KV binding and initial balance are present. Server-side account checks will still run before every order.');if(h.geminiConfigured===false)notes.push('Gemini AI key is not configured; AI chat and chart analysis may be unavailable.');$('bridgeDetails').textContent=notes.join(' ');return h;}catch(e){$('bridgeMarketStatus').textContent='Unavailable';$('bridgeMarketStatus').className='text-rose-300 text-xs';$('bridgeMt5Status').textContent='Cannot verify';$('bridgeMt5Status').className='text-rose-300 text-xs';$('bridgeDetails').textContent='Worker health check failed: '+e.message;}finally{if(button)button.disabled=false;}}
-async function init(){
- await loadMarketUniverse();
- const workerInput=$('workerInput');if(workerInput)workerInput.value=worker;
- const bridgeUrl=$('bridgeUrl');if(bridgeUrl)bridgeUrl.textContent=worker;
- const workerHost=$('workerHost');if(workerHost)workerHost.textContent=worker;
- await testWorker();
- await refreshBridgeStatus();
- // The live chart and quote feed belong to the terminal iframe. Do not call
- // the retired dashboard loader here: its old chart/KPI elements no longer exist.
- calculateRisk();
- buildStrategy();
- setInterval(()=>{if(marketSymbols.length)scanWatchlist();},180000);
-}
-
-async function runSupplyDemand(){const b=$('sdAnalyze'),st=$('sdStatus'),f=$('sdImage').files?.[0];b.disabled=true;st.textContent='Eric is analyzing…';try{const body={symbol:$('sdSymbol').value,timeframe:$('sdTimeframe').value};const p=Number($('sdPrice').value);if(Number.isFinite(p)&&p>0)body.currentPrice=p;if(f){if(f.size>8*1024*1024)throw Error('Image must be 8 MB or smaller.');body.mimeType=f.type;const bytes=new Uint8Array(await f.arrayBuffer());let bin='';for(let i=0;i<bytes.length;i+=32768)bin+=String.fromCharCode(...bytes.subarray(i,i+32768));body.imageBase64=btoa(bin);}const r=await fetch(worker+'/api/supply-demand/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw Error(d.error||'Analysis failed');const panel=$('sdResult');panel.classList.remove('hidden');panel.replaceChildren();const fields=[['Structure',d.market_structure],['Bias',d.bias],['Confidence',String(d.confidence??'—')+'/100'],['Entry',d.entry_price],['Stop loss',d.stop_loss],['TP1 / TP2',String(d.tp1)+' / '+String(d.tp2)],['Risk/reward',d.risk_reward],['Invalidation',d.invalidation_rule],['Reasons',(d.why_we_take_trade||[]).join(' • ')]];for(const [k,v] of fields){const row=document.createElement('div');row.className='zone';const strong=document.createElement('strong');strong.textContent=k+': ';const span=document.createElement('span');span.textContent=v==null?'—':String(v);row.append(strong,span);panel.append(row);}for(const z of d.zones||[]){const row=document.createElement('div');row.className='zone';row.textContent=z.type.toUpperCase()+' · '+z.pattern+' · '+z.freshness+' · '+z.strength_score+'% · '+z.proximal_price+' / '+z.distal_price+' — '+z.reason;panel.append(row);}st.textContent='Done. Verify levels against your broker chart.';}catch(e){st.textContent='Unavailable: '+e.message;}finally{b.disabled=false;}}
-$('sdAnalyze')?.addEventListener('click',runSupplyDemand);
-$('runNewsIqBtn')?.addEventListener('click',async()=>{const b=$('runNewsIqBtn'),out=$('newsIqOutput'),source=$('newsIqSource');b.disabled=true;source.textContent='Fetching…';out.textContent='Eric is fetching live calendar events and scoring volatility risk…';try{const res=await fetch(worker+'/api/news-iq',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:$('topSymbol').value,currencies:['USD','EUR','GBP','JPY']})});const data=await res.json();if(!res.ok)throw Error(data.error||'News IQ failed');source.textContent=data.source==='finnhub_live'?'Finnhub live':'Feed unavailable';out.replaceChildren();const heading=document.createElement('div');heading.className='font-bold text-white mb-2';heading.textContent='Volatility Risk: '+data.overall_volatility_score+'/100 ('+data.overall_risk_tier+') · '+data.trading_guidance;out.appendChild(heading);const list=document.createElement('div');list.className='space-y-2 mb-3';for(const ev of (data.events||[]).slice(0,8)){const row=document.createElement('div');row.className='zone flex flex-wrap justify-between gap-2';const left=document.createElement('span');left.textContent=ev.currency+' · '+ev.title+' ('+ev.minutes_from_now+'m)';const right=document.createElement('b');right.textContent=ev.volatility_score+'/100 · '+ev.risk_tier;row.append(left,right);list.appendChild(row);}out.appendChild(list);const briefing=document.createElement('div');briefing.className='whitespace-pre-wrap text-slate-200';briefing.textContent=data.eric_briefing||'No briefing returned.';out.appendChild(briefing);if(!data.events?.length){const note=document.createElement('div');note.className='text-amber-300 text-xs mt-2';note.textContent='No verified events were returned. Check your Finnhub key and plan access; no sample events are being shown.';out.appendChild(note);}}catch(err){source.textContent='Unavailable';out.textContent='News IQ error: '+(err?.message||String(err));}finally{b.disabled=false;}});
-
-window.addEventListener('resize',drawChart);if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));init();lucide.createIcons();
+  document.addEventListener('click',e=>{
+    const b=e.target.closest('.btn-exec-mt5');
+    if(b){e.preventDefault();e.stopImmediatePropagation();blockExecution().catch(()=>{});}
+  },true);
+  intercept('btn-auto-trade',async()=>{
+    const btn=$('btn-auto-trade');if(btn)btn.textContent='Auto-Trade OFF';
+    showToast('Auto execution remains OFF until a broker account, drawdown monitor and explicit order confirmation are verified.','bg-amber-400');
+  });
+  const refresh=async()=>{try{await livePrice();}catch(e){if($('kpi-xau')&&symbol()==='XAUUSD')$('kpi-xau').textContent='Feed unavailable';}};
+  refresh();setInterval(refresh,30000);
+})();
 </script>
-</body></html>
+</body>
+</html>

@@ -514,7 +514,7 @@
     <section id="tab-settings" class="tab-panel hidden space-y-6">
       <div class="glass rounded-2xl p-6 max-w-2xl space-y-4">
         <h2 class="text-lg font-bold text-white">Cloudflare Worker &amp; GitHub Integration</h2>
-        <p class="text-xs text-slate-400">Connect this frontend to your Cloudflare Worker backend (<code class="text-cyan-300">patwin-ai.simoneric579.workers.dev</code>) once deployed from <code class="text-cyan-300">simoneric579-ai/patwin-ai2</code>.</p>
+        <p class="text-xs text-slate-400">This app uses the deployed Cloudflare Worker at <code class="text-cyan-300">pat-ai.simoneric579.workers.dev</code> from <code class="text-cyan-300">simoneric579-ai/pat-ai</code>. Older saved Worker URLs are updated automatically.</p>
         <div class="space-y-3 text-xs">
           <div>
             <label class="block text-slate-400 mb-1">Cloudflare Worker URL</label>
@@ -1171,6 +1171,13 @@
     const el=$(id);if(!el)return;
     el.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();Promise.resolve().then(fn).catch(err=>{setText('scan-summary','Request failed: '+err.message);notify(err.message);});},true);
   }
+  try{
+    const saved=cfg();
+    if(saved.workerUrl!==API){
+      localStorage.setItem('patwin_cfg',JSON.stringify({...saved,workerUrl:API}));
+      if($('cfg-worker-url'))$('cfg-worker-url').value=API;
+    }
+  }catch{}
   intercept('btn-scan-market',runSupplyDemand);
   intercept('btn-analyze-news',runNewsIQ);
   intercept('btn-analyze-chart',analyzeUploadedChart);

@@ -265,7 +265,7 @@ async function refreshMt5Status(){
   const d=await api('/api/mt5/status');
   executionReady=!!d.canExecute;
   if(label){label.textContent=d.message||'MT5 status checked.';label.className='text-xs '+(d.status==='connected'?'text-emerald-300':d.status==='waiting_for_funds'?'text-amber-300':'text-rose-300');}
-  if(balance){const amount=Number.isFinite(Number(d.balance))?' · Balance: '+Number(d.balance).toFixed(2):'';balance.textContent='Connection: '+(d.connectionStatus||'unknown')+' · MetaApi state: '+(d.accountState||'unknown')+amount+' · Checked '+new Date(d.checkedAt||Date.now()).toLocaleTimeString();}
+  if(balance){const amount=d.balance!==null&&Number.isFinite(Number(d.balance))?' · Balance: '+Number(d.balance).toFixed(2):'';balance.textContent='Connection: '+(d.connectionStatus||'unknown')+' · MetaApi state: '+(d.accountState||'unknown')+amount+' · Checked '+new Date(d.checkedAt||Date.now()).toLocaleTimeString();}
   $('executionReadyLabel').textContent=executionReady?'MT5 connected · risk checks ready':'MT5 not ready · execution locked';
   $('executionReadyLabel').className='text-[10px] '+(executionReady?'text-emerald-300':'text-amber-300');
  }catch(e){

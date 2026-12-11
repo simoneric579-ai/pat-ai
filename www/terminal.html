@@ -207,12 +207,9 @@ async function runEricCouncil(){
   $('councilStatus').textContent='Four feeds validated. Eric AI is comparing institutional bias, structure, zones and entry confirmation…';
   const d=await api('/api/eric/council',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol,timeframe:tfLabel,currentPrice:lastPrice,candles:candles.slice(-80),timeframes,tradeHistory:(()=>{try{const rows=JSON.parse(localStorage.getItem("patwin_journal_entries")||"[]");return Array.isArray(rows)?rows.slice(-100):[];}catch{return [];}})(),question:'Run the full multi-timeframe SMC assessment: H4 institutional bias, H1 BOS/CHoCH structure, M15 fresh supply/demand and liquidity, M5 entry confirmation. Require alignment; otherwise WAIT or NO TRADE.'})});
   const lines=['ERIC AI · MULTI-TIMEFRAME COUNCIL','Decision: '+(d.decision||'WAIT'),'H4 → H1 → M15 → M5: '+(d.timeframe_alignment||'Alignment not established'),'Market bias: '+(d.market_bias||'Not established'),'Evidence strength: '+(d.confidence_strength??0)+'/100 (not win probability)','Council consensus: '+(d.consensus||'No consensus'),'Key evidence: '+((d.key_evidence||[]).join('; ')||'No verified evidence'),'Entry trigger: '+(d.entry_trigger||'Wait for confirmation'),'Invalidation: '+(d.invalidation||'Not established'),'Risk verdict: '+(d.risk_verdict||'Unverified'),'News verdict: '+(d.news_verdict||'Unverified'),'Journal verdict: '+(d.journal_verdict||'No journal records supplied'),'Missing evidence: '+((d.missing_evidence||[]).join('; ')||'None reported'),'Next steps: '+((d.next_steps||[]).join('; ')||'Monitor for confirmation')];
-  const report=lines.join('
-');addMessage('assistant',report);history.push({role:'assistant',text:report});
-  const agentSummary=(d.agents||[]).map(a=>a.name+': '+a.status+' — '+a.assessment).join('
-');
-  if(agentSummary)addMessage('assistant','SPECIALIST REVIEWS
-'+agentSummary);
+  const report=lines.join('\\n');addMessage('assistant',report);history.push({role:'assistant',text:report});
+  const agentSummary=(d.agents||[]).map(a=>a.name+': '+a.status+' — '+a.assessment).join('\\n');
+  if(agentSummary)addMessage('assistant','SPECIALIST REVIEWS\\n'+agentSummary);
   speakEric(lines.slice(0,10).join('. '));$('councilStatus').textContent='Multi-timeframe council complete · '+(d.agents||[]).filter(a=>a.status==='complete').length+'/5 specialists · '+(d.timeframes_analyzed||[]).join(' / ');$('aiStatus').textContent='Council complete';
  }catch(e){$('councilStatus').textContent='Multi-timeframe analysis blocked: '+e.message;$('aiStatus').textContent='WAIT · Feed validation';addMessage('assistant','Eric AI did not issue a directional signal. '+e.message+' Check the market feed and retry.');}
  finally{button.disabled=false;}

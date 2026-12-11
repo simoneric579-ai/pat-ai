@@ -123,8 +123,9 @@
           <p class="text-[11px] text-slate-400 mt-1">AI analysis requires verified market evidence</p>
         </div>
         <div class="glass rounded-2xl p-4">
-          <p class="text-xs text-slate-400 font-medium">XAU/USD Live Spot</p>
-          <p id="kpi-xau" class="text-xl font-bold text-cyan-300 mt-1">--</p>
+          <p class="text-xs text-slate-400 font-medium">Selected Pair • Live Spot</p>
+          <p id="selected-pair-label" class="text-[11px] font-bold text-cyan-300 mt-1">XAU/USD</p>
+          <p id="selected-live-price" class="text-2xl font-extrabold tracking-tight text-white mt-1 tabular-nums">--</p>
           <p id="kpi-xau-chg" class="text-[11px] text-slate-400 mt-1">Awaiting live quote</p>
           <p id="price-source" class="text-[10px] text-slate-500 mt-1">No quote verified yet</p>
         </div>
@@ -141,9 +142,9 @@
       </div>
 
       <!-- Chart + Signals Grid -->
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="grid grid-cols-1 gap-5">
         <!-- Live Market Chart -->
-        <div class="lg:col-span-2 glass rounded-2xl p-5 flex flex-col gap-4">
+        <div class="glass rounded-2xl p-4 sm:p-5 flex flex-col gap-4 min-w-0">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-2">
               <select id="pair-select" class="bg-slate-900/90 border border-slate-700 text-white text-sm font-semibold rounded-xl px-3 py-2 focus:outline-none focus:border-cyan-400">
@@ -172,7 +173,7 @@
             <span id="zone-score-pill" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-semibold">Zone validation: waiting for live analysis</span>
           </div>
           <div id="eric-chart-wrap" class="hidden" aria-hidden="true"></div>
-          <div id="tv-chart-wrap" class="relative h-72 w-full rounded-xl overflow-hidden border border-slate-800 bg-slate-950">
+          <div id="tv-chart-wrap" class="relative h-[420px] sm:h-[540px] xl:h-[650px] w-full rounded-xl overflow-hidden border border-slate-700/80 bg-slate-950 shadow-inner">
             <div id="tv_widget_container" class="w-full h-full"></div>
           </div>
           <div class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/60 p-3">
@@ -189,6 +190,29 @@
             </div>
             <span id="scan-confidence" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-bold">Not scored</span>
           </div>
+          <section id="ai-setup-signals" class="rounded-2xl border border-cyan-500/25 bg-gradient-to-br from-slate-900/95 to-slate-950 p-4 sm:p-5 space-y-4 shadow-lg">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div><p class="text-[10px] uppercase tracking-[.2em] text-cyan-300 font-bold">Eric V6.0 • Trade Intelligence</p><h2 class="text-base sm:text-lg font-extrabold text-white mt-1">AI-Generated Setup Signals</h2><p id="setup-signal-subtitle" class="text-xs text-slate-400 mt-1">Run an analysis to populate verified trade setups for the selected pair.</p></div>
+              <span id="setup-signal-status" class="rounded-full px-3 py-1 text-[11px] font-bold bg-slate-800 text-slate-300">Awaiting analysis</span>
+            </div>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div class="rounded-xl bg-slate-800/65 border border-slate-700/70 p-3"><p class="text-[10px] uppercase tracking-wider text-slate-400">Direction</p><p id="setup-direction" class="text-lg font-extrabold text-white mt-1">WAIT</p></div>
+              <div class="rounded-xl bg-slate-800/65 border border-slate-700/70 p-3"><p class="text-[10px] uppercase tracking-wider text-slate-400">Setup type</p><p id="setup-type" class="text-sm font-bold text-white mt-1">Not confirmed</p></div>
+              <div class="rounded-xl bg-slate-800/65 border border-slate-700/70 p-3"><p class="text-[10px] uppercase tracking-wider text-slate-400">Entry zone</p><p id="setup-entry" class="text-sm font-bold text-white mt-1">—</p></div>
+              <div class="rounded-xl bg-slate-800/65 border border-slate-700/70 p-3"><p class="text-[10px] uppercase tracking-wider text-slate-400">Evidence strength</p><p id="setup-strength" class="text-sm font-bold text-white mt-1">Not scored</p></div>
+            </div>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3"><p class="text-[10px] text-slate-400">Stop loss</p><p id="setup-stop" class="text-sm font-semibold text-rose-300 mt-1">—</p></div>
+              <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3"><p class="text-[10px] text-slate-400">Target 1</p><p id="setup-target1" class="text-sm font-semibold text-emerald-300 mt-1">—</p></div>
+              <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3"><p class="text-[10px] text-slate-400">Target 2</p><p id="setup-target2" class="text-sm font-semibold text-emerald-300 mt-1">—</p></div>
+              <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3"><p class="text-[10px] text-slate-400">Risk / reward</p><p id="setup-rr" class="text-sm font-semibold text-white mt-1">—</p></div>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-3"><p class="text-[10px] uppercase tracking-wider text-cyan-300 font-bold mb-2">Validated supply &amp; demand zones</p><div id="setup-zones" class="space-y-2 text-xs text-slate-300">No validated zones yet.</div></div>
+              <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-3"><p class="text-[10px] uppercase tracking-wider text-cyan-300 font-bold mb-2">Why Eric selected this setup</p><div id="setup-reasons" class="space-y-2 text-xs text-slate-300">Analysis evidence will appear here.</div><p class="text-[10px] text-slate-500 mt-3">Signals are analytical guidance, not guaranteed outcomes. Confirm entry, spread, news and risk before trading.</p></div>
+            </div>
+            <p id="setup-invalidation" class="text-xs text-amber-200 rounded-lg bg-amber-500/10 border border-amber-500/20 p-3">Invalidation: awaiting analysis.</p>
+          </section>
           <!-- Eric V6.0 Interactive Voice & Reasoning Console -->
           <div class="p-4 rounded-xl bg-slate-950/70 border border-violet-500/30 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1035,7 +1059,8 @@
   async function livePrice(sym=symbol()){
     const d=await request('/market-data?symbol='+encodeURIComponent(sym));
     const price=Number(d.price);if(!(price>0))throw new Error('Provider returned no valid price for '+sym);
-    if(sym==='XAUUSD')setText('kpi-xau',price.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:3}));
+    setText('selected-pair-label',sym.replace(/([A-Z]{3})([A-Z]{3})/,'$1/$2'));
+    setText('selected-live-price',price.toLocaleString(undefined,{maximumFractionDigits:6}));
     setText('live-price',price.toLocaleString(undefined,{maximumFractionDigits:6}));
     const source=$('price-source');if(source)source.textContent='Live • '+(d.source||'Market feed')+' • '+new Date(d.timestamp||Date.now()).toLocaleTimeString();
     return price;
@@ -1046,8 +1071,22 @@
     if(rows.length<30)throw new Error('Only '+rows.length+' valid candles returned. At least 30 are required.');
     return rows;
   }
+  function renderSetupSignals(d){
+    const side=String(d.signal||d.bias||'WAIT').toUpperCase();
+    const zones=Array.isArray(d.zones)?d.zones:[];
+    const reasons=Array.isArray(d.reasons)?d.reasons:(Array.isArray(d.why_we_take_trade)?d.why_we_take_trade:[]);
+    setText('setup-signal-subtitle',symbol().replace(/([A-Z]{3})([A-Z]{3})/,'$1/$2')+' • '+tf()+' • '+new Date().toLocaleString());
+    setText('setup-signal-status',side==='WAIT'?'WAIT / NO TRADE':'New AI setup');
+    setText('setup-direction',side);setText('setup-type',d.setup_type||d.market_structure||'Not confirmed');
+    setText('setup-entry',d.entry_zone||d.entry_price||'—');setText('setup-strength',String(d.confidence??'—')+(d.confidence==null?'':'/100'));
+    setText('setup-stop',d.stop_loss||'—');setText('setup-target1',d.tp1||'—');setText('setup-target2',d.tp2||'—');setText('setup-rr',d.risk_reward||'—');
+    setText('setup-invalidation','Invalidation: '+(d.invalidation||d.invalidation_level||'Not supplied by analysis'));
+    const zoneBox=$('setup-zones');if(zoneBox){zoneBox.replaceChildren();if(!zones.length){zoneBox.textContent='No validated supply or demand zones returned.';}else zones.slice(0,5).forEach(z=>{const item=document.createElement('div');item.className='rounded-lg border border-slate-700/70 bg-slate-800/60 p-2';const title=document.createElement('p');title.className='font-bold text-white';title.textContent=String(z.type||z.side||'Zone')+' • '+String(z.freshness||'freshness unverified');const detail=document.createElement('p');detail.className='text-slate-400 mt-1';detail.textContent='Proximal: '+String(z.proximal_price??z.proximal??'—')+' • Distal: '+String(z.distal_price??z.distal??'—')+' • Strength: '+String(z.strength_score??'—');item.append(title,detail);zoneBox.append(item);});}
+    const reasonBox=$('setup-reasons');if(reasonBox){reasonBox.replaceChildren();if(!reasons.length){reasonBox.textContent=d.summary||'No explicit setup reasons returned.';}else reasons.slice(0,6).forEach(reason=>{const p=document.createElement('p');p.className='border-l-2 border-cyan-400/60 pl-2';p.textContent=String(reason);reasonBox.append(p);});}
+  }
   function setAnalysis(d){
     lastAnalysis=d;
+    renderSetupSignals(d);
     const side=d.signal||'WAIT';
     setText('scan-summary',(side==='WAIT'?'WAIT / NO TRADE: ':side+' '+symbol()+': ')+(d.summary||d.reason||(d.reasons||[]).join(' ')||'No verified setup.'));
     setText('scan-confidence',String(d.confidence??0)+'/100 evidence score — not win probability');
@@ -1307,12 +1346,13 @@
     const b=e.target.closest('.btn-exec-mt5');
     if(b){e.preventDefault();e.stopImmediatePropagation();notify('Execution requires a single verified entry, stop and target plus explicit confirmation.');}
   },true);
-  if($('pair-select'))$('pair-select').addEventListener('change',()=>{setText('scan-summary','Selected '+symbol()+'. Fetching live market data…');livePrice().catch(e=>setText('scan-summary','Live price unavailable: '+e.message));});
+  if($('pair-select'))$('pair-select').addEventListener('change',()=>{setText('selected-pair-label',symbol().replace(/([A-Z]{3})([A-Z]{3})/,'$1/$2'));setText('selected-live-price','Loading…');setText('scan-summary','Selected '+symbol()+'. Fetching live market data…');setText('setup-signal-subtitle','Selected '+symbol()+' • run analysis to refresh setup signals.');livePrice().catch(e=>{setText('selected-live-price','Unavailable');setText('scan-summary','Live price unavailable: '+e.message);});});
   document.querySelectorAll('.tf-btn').forEach(b=>b.addEventListener('click',()=>{setTimeout(()=>livePrice().catch(()=>{}),0);}));
   async function refresh(){
     try{await livePrice();}catch(e){setText('live-price','Unavailable');}
   }
   if($('signal-list'))setText('signal-list','No AI pulse scan has been run yet.');
+  renderSetupSignals({signal:'WAIT',confidence:null,zones:[],reasons:[],summary:'Run Eric analysis to generate the first setup signal.'});
   if($('bot-list'))setText('bot-list','No verified MT5 bot sessions are connected.');
   loadUniverse().then(()=>{refresh();setTimeout(()=>runSupplyDemand().catch(e=>setText('scan-summary','Live analysis unavailable: '+e.message)),1200);}).catch(()=>refresh());
   refreshHeatmap().catch(e=>setText('heatmap-grid','Live heatmap unavailable: '+e.message));

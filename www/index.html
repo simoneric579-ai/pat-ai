@@ -842,8 +842,8 @@
     // Eric V6.0 Voice & Interactive Explanation Engine
     async function speakText(text) {
       try {
-        if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TextToSpeech) {
-          await window.Capacitor.Plugins.TextToSpeech.speak({
+        if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PatwinTTS) {
+          await window.Capacitor.Plugins.PatwinTTS.speak({
             text,
             lang: 'en-US',
             rate: 1.0,
@@ -964,9 +964,10 @@
     });
 
     document.getElementById('btn-connect-mt5').addEventListener('click', () => {
-      const server = document.getElementById('mt5-broker-server').value.trim() || 'Exness-MT5Real';
-      const login = document.getElementById('mt5-account-login').value.trim() || '8842190';
-      const lot = document.getElementById('mt5-lot-default').value || '0.10';
+      const server = document.getElementById('mt5-broker-server').value.trim();
+      const login = document.getElementById('mt5-account-login').value.trim();
+      const lot = document.getElementById('mt5-lot-default').value || '0.01';
+      if (!server || !login) { showToast('Enter your real broker server and login. No connection has been made.'); return; }
       store.set('patwin_cfg', { ...store.get('patwin_cfg', {}), mt5Id: `${server}:${login}`, defaultLot: lot });
       document.getElementById('broker-conn-badge').textContent = `Connected (${server})`;
       document.getElementById('broker-conn-badge').className = 'px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[10px]';

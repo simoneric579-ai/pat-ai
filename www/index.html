@@ -308,7 +308,8 @@ let worker=localStorage.getItem('patwin_worker')||DEFAULT_WORKER;if(worker.inclu
 const $=id=>document.getElementById(id);
 window.addEventListener('message',e=>{if(e.data?.type==='PATWIN_OPEN_MENU')toggleMenu(true);if(e.data?.type==='PATWIN_WORKER_STATUS'){const status=$('workspaceActionStatus');if(status)status.textContent=e.data.message||'Terminal status updated.';}});
 function sendWorkspaceCommand(type,payload={}){const frame=$('terminalFrame');if(!frame?.contentWindow){$('workspaceActionStatus').textContent='Terminal is not ready yet.';return;}frame.contentWindow.postMessage({type,...payload},'*');$('workspaceActionStatus').textContent='Sent '+type.replace('PATWIN_','').toLowerCase().replaceAll('_',' ')+' to Eric AI terminal.';}
-$('workspaceSymbol')?.addEventListener('change',e=>sendWorkspaceCommand('PATWIN_SELECT_SYMBOL',{symbol:e.target.value}));
+$('workspaceSymbol')?.addEventListener('change',e=>{$('topSymbol').value=e.target.value;symbol=e.target.value;sendWorkspaceCommand('PATWIN_SELECT_SYMBOL',{symbol:e.target.value});loadMarket();});
+$('topSymbol')?.addEventListener('change',e=>{$('workspaceSymbol').value=e.target.value;symbol=e.target.value;sendWorkspaceCommand('PATWIN_SELECT_SYMBOL',{symbol:e.target.value});loadMarket();});
 $('workspaceTimeframe')?.addEventListener('change',e=>sendWorkspaceCommand('PATWIN_SET_TIMEFRAME',{timeframe:e.target.value}));
 $('workspaceRefresh')?.addEventListener('click',()=>sendWorkspaceCommand('PATWIN_RUN_ACTION',{action:'refresh'}));
 $('workspaceAnalyze')?.addEventListener('click',()=>sendWorkspaceCommand('PATWIN_RUN_ACTION',{action:'analyze'}));

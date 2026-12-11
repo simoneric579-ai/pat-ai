@@ -86,7 +86,7 @@
       <div class="flex items-center gap-2.5">
         <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 text-xs font-medium">
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-          <span id="header-credits">Unlimited AI Credits</span>
+          <span id="header-credits">Live AI Assistant</span>
         </div>
         <button id="mobile-menu-btn" class="lg:hidden p-2 rounded-xl glass text-slate-200 hover:text-white" aria-label="Toggle Menu">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
@@ -210,8 +210,8 @@
         <!-- PipNex Pulse Signals -->
         <div class="glass rounded-2xl p-5 flex flex-col gap-4">
           <div class="flex items-center justify-between">
-            <h2 class="text-sm font-bold text-white uppercase tracking-wider">Unlimited Pulse Signals</h2>
-            <button id="btn-new-signal" class="text-xs font-semibold text-cyan-300 hover:text-cyan-200">+ Generate</button>
+            <h2 class="text-sm font-bold text-white uppercase tracking-wider">AI Pulse Signals — Live S&amp;D Scan</h2>
+            <button id="btn-new-signal" class="text-xs font-semibold text-cyan-300 hover:text-cyan-200">Scan Gold &amp; FX</button>
           </div>
           <div id="signal-list" class="space-y-3 overflow-y-auto max-h-80 pr-1"></div>
         </div>
@@ -304,7 +304,7 @@
           <label for="chart-upload" class="flex flex-col items-center justify-center border-2 border-dashed border-slate-700 hover:border-cyan-400/70 rounded-2xl p-8 cursor-pointer bg-slate-900/40 transition text-center">
             <svg class="w-10 h-10 text-cyan-400 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
             <span class="text-sm font-semibold text-white">Drop chart screenshot here or click to upload</span>
-            <span class="text-xs text-slate-400 mt-1">PNG, JPG, WebP • Unlimited Daily Uploads</span>
+            <span class="text-xs text-slate-400 mt-1">PNG, JPG, WebP • Subject to provider limits</span>
             <input id="chart-upload" type="file" accept="image/*" class="hidden" />
           </label>
           <div id="preview-wrap" class="hidden space-y-3">
@@ -575,13 +575,6 @@
     });
 
     // Market Chart Data & Rendering
-    const pairBases = {
-      'XAU/USD': { base: 2642, step: 3.5, decimals: 2 },
-      'EUR/USD': { base: 1.0845, step: 0.0018, decimals: 4 },
-      'GBP/USD': { base: 1.2680, step: 0.0022, decimals: 4 },
-      'USD/JPY': { base: 152.40, step: 0.35, decimals: 2 }
-    };
-
     let currentPair = 'XAU/USD';
     let currentTf = 'H1';
     let marketChart = null;
@@ -672,7 +665,7 @@
     async function sendSignalToMt5(sig) {
       logMt5Exec(`QUEUED ${sig.side} ${sig.pair} @ ${sig.entry} (SL ${sig.sl}, TP ${sig.tp})`, 'text-emerald-400');
       showToast(`Sent ${sig.pair} ${sig.side} to MT5 queue`, 'bg-emerald-400');
-      const cfg = store.get('patwin_cfg', { workerUrl: 'https://pat-ai.simoneric579.workers.dev', mt5Id: 'MT5-8842190' });
+      const cfg = store.get('patwin_cfg', { workerUrl: 'https://pat-ai.simoneric579.workers.dev', mt5Id: '' });
       if (cfg.workerUrl && cfg.workerUrl.startsWith('https://')) {
         try {
           await fetch(`${cfg.workerUrl.replace(/\/$/, '')}/api/mt5-queue`, {
@@ -814,10 +807,10 @@
     // Settings & Worker test
     const savedCfg = store.get('patwin_cfg', {
       workerUrl: 'https://pat-ai.simoneric579.workers.dev',
-      mt5Id: 'MT5-8842190'
+      mt5Id: ''
     });
     document.getElementById('cfg-worker-url').value = savedCfg.workerUrl;
-    document.getElementById('cfg-mt5-id').value = savedCfg.mt5Id;
+    document.getElementById('cfg-mt5-id').value = savedCfg.mt5Id === 'MT5-8842190' ? '' : (savedCfg.mt5Id || '');
 
     document.getElementById('btn-save-cfg').addEventListener('click', () => {
       const workerUrl = document.getElementById('cfg-worker-url').value.trim();
@@ -1179,7 +1172,7 @@
   async function executeConfirmedSignal(sig){
     const status=await request('/api/mt5/status');
     if(!status.canExecute){notify(status.message||'MT5 execution is not armed. No order placed.');return;}
-    const parse=v=>{const n=Number(String(v??'').replace(/,/g,''));return Number.isFinite(n)&&n>0?n:null;};
+    const parse=v=>{const raw=String(v??'').trim().replace(/,/g,'');if(!/^\d+(?:\.\d+)?$/.test(raw))return null;const n=Number(raw);return Number.isFinite(n)&&n>0?n:null;};
     const entry=parse(sig.entry_price??sig.entry_zone),sl=parse(sig.stop_loss??sig.sl),tp=parse(sig.tp1??sig.tp);
     if(!entry||!sl||!tp){notify('This signal has no single verified entry, stop and target. Execution blocked.');return;}
     const side=String(sig.signal||sig.side||'').toUpperCase(),sym=String(sig.symbol||sig.pair||symbol()).replaceAll('/','').toUpperCase();

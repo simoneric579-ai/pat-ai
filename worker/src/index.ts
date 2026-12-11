@@ -177,9 +177,9 @@ async function fetchLiveEconomicEvents(env:Env,currencies:string[]):Promise<{eve
 async function news(req:Request,env:Env){
  const b:any=await req.json().catch(()=>({}));const currencies=Array.isArray(b?.currencies)&&b.currencies.length?b.currencies:["USD","EUR","GBP","JPY"];
  const {events,source}=await fetchLiveEconomicEvents(env,currencies);
- const overallScore=events.length?Math.max(...events.map(e=>e.volatility_score)):15;
- const overallTier:RiskTier=overallScore>=80?"Extreme":overallScore>=58?"High":overallScore>=32?"Moderate":"Low";
- const tradingGuidance:"Trade Zones Normally"|"Tighten Risk / Await Sweep"|"Stand Aside Around Release"=overallScore>=80?"Stand Aside Around Release":overallScore>=55?"Tighten Risk / Await Sweep":"Trade Zones Normally";
+ const overallScore:number|null=events.length?Math.max(...events.map(e=>e.volatility_score)):null;
+ const overallTier=overallScore===null?"Unverified":overallScore>=80?"Extreme":overallScore>=58?"High":overallScore>=32?"Moderate":"Low";
+ const tradingGuidance=overallScore===null?"Calendar Unverified — Wait":overallScore>=80?"Stand Aside Around Release":overallScore>=55?"Tighten Risk / Await Sweep":"Trade Zones Normally";
  const prompt=[
   "Symbol focus: "+String(b?.symbol||"XAUUSD")+".",
   "Overall Volatility Score: "+overallScore+"/100 ("+overallTier+").",
@@ -240,7 +240,7 @@ async function fetchLiveCandles(env:Env,symbol:string,interval:string,outputsize
 }
 async function liveCurrencyHeatmap(env:Env){
  if(!env.TWELVE_DATA_API_KEY)return json({error:"TWELVE_DATA_API_KEY is not configured."},503);
- const fxGroups=MARKET_UNIVERSE.filter(g=>g.group==="Forex majors"||g.group==="Forex minors");
+ const fxGroups=MARKET_UNIVERSE.filter(g=>g.group==="Forex majors");
  const pairs=fxGroups.flatMap(g=>g.symbols);
  const changes:{symbol:string;base:string;quote:string;changePct:number}[]=[];
  const unavailable:{symbol:string;reason:string}[]=[];let cursor=0;
@@ -319,25 +319,26 @@ const DAILY_CANDIDATES=["XAUUSD","EURUSD","GBPUSD","USDJPY","AUDUSD"];
 const DAILY_SCHEMA:any={type:"OBJECT",properties:{signal:{type:"STRING",enum:["BUY","SELL","WAIT"]},symbol:{type:"STRING"},confidence:{type:"INTEGER"},entry_zone:{type:"STRING"},stop_loss:{type:"STRING"},tp1:{type:"STRING"},tp2:{type:"STRING"},risk_reward:{type:"STRING"},reasons:{type:"ARRAY",items:{type:"STRING"}},invalidation:{type:"STRING"},setup_type:{type:"STRING"}},required:["signal","symbol","confidence","entry_zone","stop_loss","tp1","tp2","risk_reward","reasons","invalidation","setup_type"]};
 async function signalOfDay(_req:Request,env:Env){
  if(!env.TWELVE_DATA_API_KEY)return json({error:"TWELVE_DATA_API_KEY is not configured."},503);
- const intervals:Record<string,string>={H4:"4h",H1:"1h",M15:"15min",M5:"5min"};
- const marketData:any[]=[];let cursor=0;
- async function pull(){while(cursor<DAILY_CANDIDATES.length){const symbol=DAILY_CANDIDATES[cursor++];if(!symbol)continue;try{
-  const pairs=await Promise.all(Object.entries(intervals).map(async ([tf,iv])=>[tf,await fetchLiveCandles(env,symbol,iv,60)] as [string,LiveCandle[]]));
-  const timeframes=Object.fromEntries(pairs.map(([tf,rows])=>[tf,rows.slice(-50).map(c=>({time:c.datetime,open:c.open,high:c.high,low:c.low,close:c.close}))]));
-  if(Object.values(timeframes).every((rows:any)=>rows.length>=25))marketData.push({symbol,timeframes});
- }catch{} }}
- await Promise.all([pull(),pull()]);
- if(!marketData.length)return json({error:"No candidate returned enough verified H4/H1/M15/M5 live candles. No pulse signal was generated."},503);
- const raw=await ai(env,[{role:"user",parts:[{text:"UTC date: "+new Date().toISOString().slice(0,10)+". Analyze the following live OHLC data for five markets. Each market includes H4 institutional bias, H1 market structure, M15 supply/demand zone and liquidity context, and M5 entry confirmation. Use strict S&D: DBR/RBD/RBR/DBD base quality, departure displacement, fresh/untested zone, retest count, liquidity sweep, candle close confirmation, invalidation and minimum 1:2 reward-to-risk. Rank all supplied markets and select only the single strongest valid BUY or SELL if every timeframe supports the direction, a fresh zone is evidenced, M5 confirms, and numeric entry/SL/targets are supported by the candles. Otherwise return WAIT. Never infer data for markets not included. Never call confidence a win probability. Verified candidates: "+JSON.stringify(marketData)}]}],"You are Eric, Patwin AI's institutional Supply & Demand signal committee. Be conservative. H4 sets bias; H1 confirms structure; M15 must show a valid fresh supply/demand zone and liquidity context; M5 must confirm entry. Only use supplied candles. No invented price levels, no guaranteed outcomes, no trade when any required evidence is missing.",DAILY_SCHEMA);
+ const h1Candidates:any[]=[];let cursor=0;
+ async function pullH1(){while(cursor<DAILY_CANDIDATES.length){const symbol=DAILY_CANDIDATES[cursor++];if(!symbol)continue;try{const candles=await fetchLiveCandles(env,symbol,"1h",60);if(candles.length>=30)h1Candidates.push({symbol,candles:candles.slice(-50).map(c=>({time:c.datetime,open:c.open,high:c.high,low:c.low,close:c.close}))});}catch{} }}
+ await Promise.all([pullH1(),pullH1()]);
+ if(!h1Candidates.length)return json({error:"No candidate markets returned enough verified H1 candles. No pulse signal was generated."},503);
+ const shortlistRaw=await ai(env,[{role:"user",parts:[{text:"Rank these live H1 candle series for the strongest potential institutional supply/demand setup. Consider directional structure, compact base, displacement, liquidity sweep, and pullback potential. Return the symbol of the single best candidate from the supplied list only. This is a shortlist, not a trade signal; choose WAIT if none has useful evidence. Data: "+JSON.stringify(h1Candidates)}]}],"You are Eric's first-pass market scanner. Select only a candidate present in the supplied H1 data. Do not invent a trade or price levels.",DAILY_SCHEMA);
+ let shortlist:any;try{shortlist=JSON.parse(shortlistRaw)}catch{return json({error:"Eric could not rank the live market shortlist."},502)}
+ let selected=h1Candidates.find(x=>x.symbol===String(shortlist.symbol||"").toUpperCase());
+ if(!selected)selected=h1Candidates[0];
+ const extra:any={};for(const [tf,iv] of [["H4","4h"],["M15","15min"],["M5","5min"]] as [string,string][]){try{const rows=await fetchLiveCandles(env,selected.symbol,iv,60);if(rows.length<30)throw Error("Insufficient candles");extra[tf]=rows.slice(-50).map(c=>({time:c.datetime,open:c.open,high:c.high,low:c.low,close:c.close}));}catch(e){return json({error:"Pulse scan selected "+selected.symbol+" but "+tf+" live candles are unavailable. No signal was issued.",markets_checked:h1Candidates.map(x=>x.symbol)},503);}}
+ const allTf={H1:selected.candles,...extra};
+ const raw=await ai(env,[{role:"user",parts:[{text:"UTC date: "+new Date().toISOString().slice(0,10)+". Final multi-timeframe analysis for "+selected.symbol+". H4 = institutional bias, H1 = structure and swing direction, M15 = supply/demand base, departure displacement, freshness and liquidity, M5 = entry rejection/confirmation. Use only these verified live OHLC candles: "+JSON.stringify(allTf)+". Identify DBR/RBD/RBR/DBD. Return BUY or SELL only when a strong fresh/at-most-once-tested zone, directional structure, liquidity context, M5 confirmation and minimum 1:2 reward-to-risk all align. Otherwise WAIT. Numeric entry, stop and targets must be derived from supplied candles. No invented levels or guaranteed outcomes."}]}],"You are Eric, Patwin AI's strict institutional Supply & Demand analyst. Use only the supplied four timeframe candles. Never invent zones or price levels. A WAIT decision is correct whenever evidence is incomplete or conflicting. Confidence is evidence strength, not win probability.",DAILY_SCHEMA);
  let d:any;try{d=JSON.parse(raw)}catch{return json({error:"Eric returned invalid structured pulse analysis."},502)}
- const candidateSymbol=String(d.symbol||"").toUpperCase(),side=String(d.signal||"").toUpperCase(),candidate=marketData.find(x=>x.symbol===candidateSymbol);
+ const candidateSymbol=String(d.symbol||"").toUpperCase(),side=String(d.signal||"").toUpperCase();
  const numeric=(v:any)=>{const n=Number(String(v??"").replace(/,/g,"").match(/-?\d+(?:\.\d+)?/)?.[0]);return Number.isFinite(n)?n:null;};
  const entry=numeric(d.entry_zone),stop=numeric(d.stop_loss),tp=numeric(d.tp1),confidence=Math.max(0,Math.min(100,Math.round(Number(d.confidence)||0)));
  const validDirection=side==="BUY"?entry!==null&&stop!==null&&tp!==null&&stop<entry&&tp>entry:side==="SELL"?entry!==null&&stop!==null&&tp!==null&&stop>entry&&tp<entry:false;
- const valid=!!candidate&&["BUY","SELL"].includes(side)&&confidence>=75&&validDirection&&String(d.invalidation||"").trim().length>8;
+ const valid=candidateSymbol===selected.symbol&&["BUY","SELL"].includes(side)&&confidence>=75&&validDirection&&String(d.invalidation||"").trim().length>8;
  d.confidence=confidence;d.signal=valid?side:"WAIT";
  if(!valid){d.entry_zone="No trade";d.stop_loss="—";d.tp1="—";d.tp2="—";d.risk_reward="—";d.invalidation="No setup qualified across verified H4/H1/M15/M5 evidence.";d.reasons=Array.isArray(d.reasons)&&d.reasons.length?d.reasons:["No market met the strict multi-timeframe S&D criteria."];}
- return json({...d,symbol:candidateSymbol||"—",generated_at_utc:new Date().toISOString(),timeframes_checked:["H4","H1","M15","M5"],markets_checked:marketData.map(x=>x.symbol),source:"Twelve Data H4/H1/M15/M5 candles + Eric AI",evidence_only:true,execution:"ANALYSIS_ONLY — no order was placed."});
+ return json({...d,symbol:selected.symbol,generated_at_utc:new Date().toISOString(),timeframes_checked:["H4","H1","M15","M5"],markets_checked:h1Candidates.map(x=>x.symbol),source:"Twelve Data live H1 shortlist + H4/H1/M15/M5 validation + Eric AI",evidence_only:true,execution:"ANALYSIS_ONLY — no order was placed."});
 }
 
 

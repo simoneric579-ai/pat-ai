@@ -1266,7 +1266,7 @@
     const form=new FormData();form.append('file',file);form.append('pair',symbol());form.append('timeframe',tf());
     setText('scan-summary','Eric is reading the uploaded TradingView chart…');
     const d=await request('/api/analyze-chart',{method:'POST',body:form});setAnalysis(d);
-    const spoken='TradingView screenshot analysis for '+symbol()+' '+tf()+'. '+(d.summary||'')+' Bias '+(d.bias||'WAIT')+'. Setup '+(d.setup_type||'not confirmed')+'. Visible zones: '+((d.key_zones||[]).join('; ')||'none reliably identified')+'. Reasons: '+((d.reasons||[]).join('; ')||'No clear confirmation')+'. Invalidation: '+(d.invalidation||'not visible')+'.';
+    const spoken='TradingView screenshot analysis for '+symbol()+' '+tf()+'. '+(d.summary||'')+' Bias '+(d.bias||'WAIT')+'. Setup '+(d.setup_type||'not confirmed')+'. Visible tools: '+((d.visible_tools||[]).join('; ')||'not clearly identifiable')+'. Drawings: '+((d.visible_drawings||[]).join('; ')||'none clearly visible')+'. Indicator readings: '+((d.indicator_readings||[]).join('; ')||'not legible')+'. Visible zones: '+((d.key_zones||[]).join('; ')||'none reliably identified')+'. Reasons: '+((d.reasons||[]).join('; ')||'No clear confirmation')+'. Invalidation: '+(d.invalidation||'not visible')+'.';
     appendChat('Eric Chart Vision',spoken);await speak(spoken);
   });
   intercept('btn-analyze-news',runNewsIQ);

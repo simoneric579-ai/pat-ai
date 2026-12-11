@@ -372,13 +372,16 @@ async function mt5ConnectionStatus(env:Env){
  else infoError=`Account metrics unavailable (${infoRes.status}).`;
  const connected=connection==="CONNECTED";
  const funded=balance!==null&&balance>0;
- const canExecute=connected&&funded&&Number(env.INITIAL_ACCOUNT_BALANCE)>0&&!!env.EQUITY_STATE&&!!env.MT5_EXECUTION_SECRET;
+ let canExecute=connected&&funded&&Number(env.INITIAL_ACCOUNT_BALANCE)>0&&!!env.EQUITY_STATE&&!!env.MT5_EXECUTION_SECRET;
+ let riskMetrics:TrustedAccountMetrics|null=null,riskMonitorError:string|null=null;
+ if(canExecute){try{riskMetrics=await fetchTrustedAccountMetrics(env,String(env.METAAPI_ACCOUNT_ID));}catch(e){canExecute=false;riskMonitorError=e instanceof Error?e.message:"Trusted account risk monitor unavailable.";}}
  let status="disconnected",message="MetaApi account is not connected. Check its broker login, server and deployment in MetaApi.";
- if(connected&&!funded){status="waiting_for_funds";message="MT5 is connected, but the broker reports zero or unavailable balance. Patwin will keep checking automatically.";}
- else if(connected&&funded){status="connected";message="MT5 is connected and a positive balance is visible. Server-side risk checks still apply.";}
+ if(connected&&!funded){status="waiting_for_funds";message="MT5 is connected, but the broker reports zero or unavailable balance. No orders can be sent.";}
+ else if(connected&&funded&&!canExecute){status="risk_monitor_locked";message="MT5 is connected, but live execution remains locked: "+(riskMonitorError||"server-side drawdown controls are not configured.");}
+ else if(connected&&funded){status="connected";message="MT5 account, live balance and server-side drawdown monitor are verified. Explicit order confirmation is still required.";}
  else if(state!=="DEPLOYED"){status="not_deployed";message="MetaApi account is not deployed. Deploy it in MetaApi dashboard; Patwin will then monitor the connection.";}
  else if(infoError){status="metrics_unavailable";message=infoError+" Connection state is separate from balance verification.";}
- return json({configured:true,connected,funded,balance,equity,accountState:state,connectionStatus:connection,status,canExecute,message,checkedAt:new Date().toISOString()});
+ return json({configured:true,connected,funded,balance,equity,accountState:state,connectionStatus:connection,status,canExecute,dailyDrawdownPct:riskMetrics?.dailyDrawdownPct??null,totalDrawdownPct:riskMetrics?.totalDrawdownPct??null,initialBalance:riskMetrics?.initialBalance??null,riskMonitorError, message,checkedAt:new Date().toISOString()});
 }
 async function executeMetaApiTrade(req:Request,env:Env){
  if(!env.METAAPI_TOKEN||!env.METAAPI_ACCOUNT_ID||!env.MT5_EXECUTION_SECRET)return json({error:"Server not armed for live execution: METAAPI_TOKEN, METAAPI_ACCOUNT_ID, and MT5_EXECUTION_SECRET must all be configured."},503);

@@ -179,9 +179,22 @@ async function signalOfDay(_req:Request,env:Env){
  if(!marketData.length)return json({error:"No candidate markets returned enough live H1 candles. No signal was generated."},503);
  const raw=await ai(env,[{role:"user",parts:[{text:"UTC date: "+new Date().toISOString().slice(0,10)+". Review these current H1 OHLC candle series from Twelve Data. Rank all supplied markets by a conservative SMC setup: directional structure, displacement, pullback into a fresh zone, liquidity sweep, candle confirmation, clear invalidation and reward-to-risk. Select exactly one strongest BUY or SELL only if at least 4 independent conditions align and entry, stop and targets can be derived from supplied OHLC values. Otherwise return WAIT. Never invent prices or claim unavailable markets were checked. Candidate data: "+JSON.stringify(marketData)}]}],"You are Eric, Patwin AI's strict daily signal selector. Analyze only supplied real H1 OHLC candles. Choose one strongest evidence-backed setup for today, or WAIT. BUY stop must be below entry and SELL stop above entry; targets must be directionally correct. Never promise profit. Return schema JSON.",DAILY_SCHEMA);
  let d:any;try{d=JSON.parse(raw)}catch{return json({error:"Eric returned an invalid daily signal."},502)}
- d.signal=["BUY","SELL"].includes(d.signal)&&marketData.some(x=>x.symbol===d.symbol)&&Number(d.confidence)>=75?d.signal:"WAIT";
- if(d.signal==="WAIT"){d.entry_zone="No trade";d.stop_loss="—";d.tp1="—";d.tp2="—";d.risk_reward="—";d.reasons=Array.isArray(d.reasons)?d.reasons:["No candidate met the minimum evidence threshold."];}
- return json({...d,generated_at_utc:new Date().toISOString(),timeframe:"H1",markets_checked:marketData.map(x=>x.symbol),source:"Twelve Data H1 candles + Eric AI"});
+ const confidence=Number(d.confidence);
+ d.confidence=Number.isFinite(confidence)?Math.max(0,Math.min(100,Math.round(confidence))):0;
+ const candidateSymbol=String(d.symbol||"").toUpperCase();
+ const candidateSide=String(d.signal||"").toUpperCase();
+ const hasCandidate=marketData.some(x=>x.symbol===candidateSymbol);
+ const levelsPresent=[d.entry_zone,d.stop_loss,d.tp1,d.tp2].every(v=>v!==null&&v!==undefined&&String(v).trim()!==""&&String(v).trim()!=="—");
+ d.signal=["BUY","SELL"].includes(candidateSide)&&hasCandidate&&d.confidence>=75&&levelsPresent?candidateSide:"WAIT";
+ const invalidationText=typeof d.invalidation==="string"?d.invalidation.trim():"";
+ if(!invalidationText||/^-?\\d+(?:\\.\\d+)?$/.test(invalidationText)){
+  d.invalidation=d.signal==="WAIT"?"No trade: the setup did not qualify. Reassess after a confirmed structure break, liquidity event and retest.":"Setup invalid if price reaches the stop-loss level or the supporting market structure breaks.";
+ }
+ if(d.signal==="WAIT"){
+  d.entry_zone="No trade";d.stop_loss="—";d.tp1="—";d.tp2="—";d.risk_reward="—";
+  d.reasons=Array.isArray(d.reasons)&&d.reasons.length?d.reasons:["No candidate met the minimum evidence threshold."];
+ }
+ return json({...d,symbol:candidateSymbol||"—",generated_at_utc:new Date().toISOString(),timeframe:"H1",markets_checked:marketData.map(x=>x.symbol),source:"Twelve Data H1 candles + Eric AI"});
 }
 
 

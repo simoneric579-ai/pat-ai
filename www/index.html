@@ -1145,8 +1145,9 @@
       const badge=$('broker-conn-badge');
       if(badge){badge.textContent=s.connected?'MT5 connected':(s.status||'Not connected');badge.className='px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-bold text-[10px]';}
       setText('kpi-bots',s.canExecute?'MT5 ready':'0 / 10 MT5');
-      if(s.balance!=null)setText('proppass-progress','Balance '+s.balance+' • Equity '+s.equity);
-      if(s.dailyDrawdownPct!=null)setText('daily-dd-status',s.dailyDrawdownPct.toFixed(2)+'%');
+      if(s.balance!=null){setText('proppass-progress','Balance '+s.balance+' • Equity '+s.equity);setText('kpi-equity',Number(s.equity).toLocaleString(undefined,{maximumFractionDigits:2}));}
+      else setText('kpi-equity','Not verified');
+      if(s.dailyDrawdownPct!=null){setText('daily-dd-status',s.dailyDrawdownPct.toFixed(2)+'%');const bar=$('daily-dd-bar');if(bar)bar.style.width=Math.max(0,Math.min(100,s.dailyDrawdownPct/5*100))+'%';}
       else setText('daily-dd-status','Not verified by broker monitor');
       if(!s.connected)setText('vps-status','Worker online • MT5 offline');
     }catch(e){setText('worker-status','Worker unavailable: '+e.message);setText('vps-status','Status unavailable');}
@@ -1222,13 +1223,16 @@
   async function refresh(){
     try{await livePrice();}catch(e){setText('live-price','Unavailable');}
   }
-  loadUniverse().then(()=>{refresh();}).catch(()=>refresh());
+  if($('signal-list'))setText('signal-list','No AI pulse scan has been run yet.');
+  if($('bot-list'))setText('bot-list','No verified MT5 bot sessions are connected.');
+  loadUniverse().then(()=>{refresh();setTimeout(()=>runSupplyDemand().catch(e=>setText('scan-summary','Live analysis unavailable: '+e.message)),1200);}).catch(()=>refresh());
   refreshHeatmap().catch(e=>setText('heatmap-grid','Live heatmap unavailable: '+e.message));
   runNewsIQ().catch(e=>{setText('niq-tone','Unavailable');setText('niq-thesis',e.message);setText('dashboard-news-events','Live calendar unavailable: '+e.message);});
   refreshStatus();
   setInterval(refresh,20000);
   setInterval(()=>refreshHeatmap().catch(()=>{}),120000);
-  setInterval(()=>runNewsIQ().catch(()=>{}),180000);
+  setInterval(()=>runNewsIQ().catch(()=>{}),300000);
+  setInterval(()=>runSupplyDemand().catch(()=>{}),300000);
 })();
 </script>
 

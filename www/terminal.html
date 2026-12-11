@@ -130,7 +130,7 @@ const $=id=>document.getElementById(id);
 $('terminalMenuButton')?.addEventListener('click',()=>{try{window.parent.postMessage({type:'PATWIN_OPEN_MENU'},'*');}catch(e){}});
 let symbol='XAUUSD',tf='1h',tfLabel='H1',candles=[],lastPrice=null,lastPlan=null,history=[];
 let autoSpeak=true,executionReady=false;
-const voicePrefs={engine:'browser',voiceURI:'',rate:0.92,pitch:1.05};
+const voicePrefs={engine:(window.Capacitor?.Plugins?.PatwinTTS||window.Capacitor?.Plugins?.PatwinTTSPlugin||window.parent?.Capacitor?.Plugins?.PatwinTTS||window.parent?.Capacitor?.Plugins?.PatwinTTSPlugin)?'android':'browser',voiceURI:'',rate:0.92,pitch:1.05};
 try{Object.assign(voicePrefs,JSON.parse(localStorage.getItem('patwinEricVoicePrefs')||'{}'));}catch{}
 let availableEricVoices=[];
 function getNativeEricVoice(){try{return window.Capacitor?.Plugins?.PatwinTTS||window.Capacitor?.Plugins?.PatwinTTSPlugin||window.parent?.Capacitor?.Plugins?.PatwinTTS||window.parent?.Capacitor?.Plugins?.PatwinTTSPlugin||null;}catch{return null;}}

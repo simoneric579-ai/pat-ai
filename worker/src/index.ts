@@ -17,18 +17,18 @@ async function sd(req:Request,env:Env){
  const raw=await ai(env,[{role:"user",parts}],"You are Eric, Patwin AI's strict institutional Supply & Demand analyst. Use only the supplied verified price and candles. Do not hallucinate zones or exact levels. Require a compact base, clear displacement, a fresh/at-most-once-tested zone, structure alignment and a confirming candle. Return schema JSON.",SD_SCHEMA);
  let d:any;try{d=JSON.parse(raw)}catch{return json({error:"Invalid structured analysis."},502)}
  d.confidence=Math.max(0,Math.min(100,Number(d.confidence)||0));
- const hi=Math.max(...candles.map(c=>c.high)),lo=Math.min(...candles.map(c=>c.low));
+ const hi=Math.max(...candles.map((c:any)=>c.high)),lo=Math.min(...candles.map((c:any)=>c.low));
  const validZones=(Array.isArray(d.zones)?d.zones:[]).filter((z:any)=>{
   const proximal=Number(z.proximal_price),distal=Number(z.distal_price),sr=Number(z.start_bar_ratio),er=Number(z.end_bar_ratio),score=Number(z.strength_score);
   if(!Number.isFinite(proximal)||!Number.isFinite(distal)||proximal<=0||distal<=0||proximal===distal||!Number.isFinite(sr)||!Number.isFinite(er)||sr<0||er>1||er<=sr||score<60)return false;
   const low=Math.min(proximal,distal),high=Math.max(proximal,distal);if(low<lo||high>hi)return false;
   const si=Math.floor(sr*(candles.length-1)),ei=Math.floor(er*(candles.length-1));if(si<1||ei<=si||ei>=candles.length-2)return false;
-  const base=candles.slice(si,ei+1);if(!base.length||!base.some(c=>c.high>=low&&c.low<=high))return false;
+  const base=candles.slice(si,ei+1);if(!base.length||!base.some((c:any)=>c.high>=low&&c.low<=high))return false;
   const atr=atrAt(candles,ei,14);if(!(atr>0)||high-low>atr*2.2)return false;
   const after=candles.slice(ei+1,Math.min(candles.length,ei+4));
-  const departure=z.type==="demand"?Math.max(...after.map(c=>c.close))-high:low-Math.min(...after.map(c=>c.close));
+  const departure=z.type==="demand"?Math.max(...after.map((c:any)=>c.close))-high:low-Math.min(...after.map(c=>c.close));
   if(after.length<2||departure<atr*1.2)return false;
-  const touches=candles.slice(ei+1).filter(c=>c.high>=low&&c.low<=high).length;
+  const touches=candles.slice(ei+1).filter((c:any)=>c.high>=low&&c.low<=high).length;
   z.freshness=touches===0?"Fresh (Untested)":touches===1?"Tested Once":"Mitigated";
   z.retest_count=touches;z.zone_width=Number((high-low).toPrecision(8));
   return touches<=1;

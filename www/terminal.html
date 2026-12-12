@@ -254,66 +254,25 @@ async function runEricAction(){const button=$('runEricAction');if(button)button.
 async function analyze(prompt){if(!Number.isFinite(lastPrice)||lastPrice<=0||candles.length<30){addMessage('assistant','Analysis paused for '+symbol+': at least 20 valid candles and a verified live price are required. Refresh or choose a supported timeframe. No guessed trade levels will be generated.');$('planState').textContent='Insufficient verified market data';return false;}const b=$('analyze');b.disabled=true;$('aiStatus').textContent='Analyzing…';$('planState').textContent='Eric is analyzing candles…';try{const d=await api('/api/supply-demand/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:symbol,timeframe:tfLabel,currentPrice:lastPrice,candles:candles.slice(-100),question:prompt||'Perform full SMC supply and demand analysis. Identify structure, fresh zones, liquidity and only a valid trade if evidence supports it.'})});renderPlan(d);publishSignal('Eric OHLC Analyzer',d);const spokenPlan=formatPlan(d);addMessage('assistant',spokenPlan);speakEric(spokenPlan);$('aiStatus').textContent='Analysis ready';return true;}catch(e){$('planState').textContent='Analysis failed';$('aiStatus').textContent='Error';addMessage('assistant','Analysis could not be completed: '+e.message);return false;}finally{b.disabled=false;}}
 function formatPlan(d){return 'Market structure: '+(d.market_structure||'—')+'\\nBias: '+(d.bias||'WAIT')+'\\nConfidence strength: '+(d.confidence??'—')+'/100\\nEntry: '+(d.entry_price??'—')+'\\nStop loss: '+(d.stop_loss??'—')+'\\nTP1 / TP2: '+(d.tp1??'—')+' / '+(d.tp2??'—')+'\\nRisk/reward: '+(d.risk_reward||'—')+'\\nReasons: '+((d.why_we_take_trade||[]).join('; ')||'No confirmed setup')+'\\nInvalidation: '+(d.invalidation_rule||'—');}
 async function runEricCouncil(){
- const button=$('runCouncil');button.disabled=true;$('aiStatus').textContent='Loading H4 · H1 · M15 · M5…';$('councilStatus').textContent='Fetching four verified Twelve Data candle sets before convening the five specialists…';
+ const button=$('runCouncil');button.disabled=true;$('aiStatus').textContent='Eric Council · live feeds…';$('councilStatus').textContent='Cloudflare Worker is fetching and validating fresh H4/H1/M15/M5 OHLC directly from Twelve Data…';
  try{
-  const specs={H4:'4h',H1:'1h',M15:'15min',M5:'5min'};
-  const entries=[];
-  for(const [name,interval] of Object.entries(specs)){
-   const d=await api('/market-candles?symbol='+encodeURIComponent(symbol)+'&interval='+interval);
-   const rows=Array.isArray(d.values)?d.values:[];
-   if(rows.length<20)throw Error(name+' returned only '+rows.length+' candles; 20 are required.');
-   const sample=rows.slice(-60);
-   const valid=sample.every((c,i,a)=>{
-    const o=Number(c.open),hi=Number(c.high),lo=Number(c.low),cl=Number(c.close);
-    if(![o,hi,lo,cl].every(Number.isFinite)||o<=0||hi<=0||lo<=0||cl<=0||hi<Math.max(o,cl,lo)||lo>Math.min(o,cl,hi))return false;
-    if(i){const prev=Date.parse(String(a[i-1].datetime||'').replace(' ','T')+'Z'),cur=Date.parse(String(c.datetime||'').replace(' ','T')+'Z');if(Number.isFinite(prev)&&Number.isFinite(cur)&&cur<=prev)return false;}
-    return true;
-   });
-   if(!valid)throw Error(name+' candles failed OHLC or chronological validation.');
-   const last=sample.at(-1),lastMs=Date.parse(String(last.datetime||'').replace(' ','T')+'Z');
-   if(Number.isFinite(lastMs)&&lastMs>Date.now()+30*60*1000)throw Error(name+' feed contains future-dated candles.');
-   entries.push([name,sample]);
-  }
-  const timeframes=Object.fromEntries(entries);
-  $('aiStatus').textContent='Convene five specialists…';
-  $('councilStatus').textContent='Four feeds validated. Eric AI is comparing institutional bias, structure, zones and entry confirmation…';
-  const d=await api('/api/eric/council',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol,timeframe:tfLabel,currentPrice:lastPrice,candles:candles.slice(-80),timeframes,tradeHistory:(()=>{try{const rows=JSON.parse(localStorage.getItem("patwin_journal_entries")||"[]");return Array.isArray(rows)?rows.slice(-100):[];}catch{return [];}})(),question:'Run the full multi-timeframe SMC assessment: H4 institutional bias, H1 BOS/CHoCH structure, M15 fresh supply/demand and liquidity, M5 entry confirmation. Require alignment; otherwise WAIT or NO TRADE.'})});
+  const d=await api('/api/eric/council',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol,timeframe:tfLabel,currentPrice:lastPrice,candles:candles.slice(-80),tradeHistory:(()=>{try{const rows=JSON.parse(localStorage.getItem("patwin_journal_entries")||"[]");return Array.isArray(rows)?rows.slice(-100):[];}catch{return [];}})(),question:'Run the full multi-timeframe SMC assessment: H4 institutional bias, H1 BOS/CHoCH structure, M15 fresh supply/demand and liquidity, M5 entry confirmation. Require alignment; otherwise WAIT or NO TRADE.'})});
   const lines=['ERIC AI · MULTI-TIMEFRAME COUNCIL','Decision: '+(d.decision||'WAIT'),'H4 → H1 → M15 → M5: '+(d.timeframe_alignment||'Alignment not established'),'Market bias: '+(d.market_bias||'Not established'),'Evidence strength: '+(d.confidence_strength??0)+'/100 (not win probability)','Council consensus: '+(d.consensus||'No consensus'),'Key evidence: '+((d.key_evidence||[]).join('; ')||'No verified evidence'),'Entry trigger: '+(d.entry_trigger||'Wait for confirmation'),'Invalidation: '+(d.invalidation||'Not established'),'Risk verdict: '+(d.risk_verdict||'Unverified'),'News verdict: '+(d.news_verdict||'Unverified'),'Journal verdict: '+(d.journal_verdict||'No journal records supplied'),'Missing evidence: '+((d.missing_evidence||[]).join('; ')||'None reported'),'Next steps: '+((d.next_steps||[]).join('; ')||'Monitor for confirmation')];
-  const report=lines.join('\\n');addMessage('assistant',report);history.push({role:'assistant',text:report});
-  const agentSummary=(d.agents||[]).map(a=>a.name+': '+a.status+' — '+a.assessment).join('\\n');
-  if(agentSummary)addMessage('assistant','SPECIALIST REVIEWS\\n'+agentSummary);
-  publishSignal('Eric AI Council',d);speakEric(lines.slice(0,10).join('. '));$('councilStatus').textContent='Multi-timeframe council complete · '+(d.agents||[]).filter(a=>a.status==='complete').length+'/5 specialists · '+(d.timeframes_analyzed||[]).join(' / ');$('aiStatus').textContent='Council complete';return true;
+  const report=lines.join('\\n');publishSignal('Eric AI Council',d);addMessage('assistant',report);history.push({role:'assistant',text:report});
+  const agentSummary=(d.agents||[]).map(a=>a.name+': '+a.status+' — '+a.assessment).join('\\n');if(agentSummary)addMessage('assistant','SPECIALIST REVIEWS\\n'+agentSummary);
+  speakEric(lines.slice(0,10).join('. '));$('councilStatus').textContent='Council complete · '+(d.agents||[]).filter(a=>a.status==='complete').length+'/5 specialists · '+(d.timeframes_analyzed||[]).join(' / ');$('aiStatus').textContent='Council complete';return true;
  }catch(e){$('councilStatus').textContent='Multi-timeframe analysis blocked: '+e.message;$('aiStatus').textContent='WAIT · Feed validation';addMessage('assistant','Eric AI did not issue a directional signal. '+e.message+' Check the market feed and retry.');return false;}
  finally{button.disabled=false;}
 }
 
 async function runInstitutionalSignal(){
- const button=$('runInstitutionalSignal');button.disabled=true;
- $('institutionalSignalStatus').textContent='Validating H4, H1, M15 and M5 candle feeds…';
+ const button=$('runInstitutionalSignal');button.disabled=true;$('institutionalSignalStatus').textContent='Worker is fetching live H4/H1/M15/M5 candles and validating a fresh M15 supply/demand zone…';
  try{
-  const specs={H4:'4h',H1:'1h',M15:'15min',M5:'5min'};
-  const pairs=[];
-  for(const [name,interval] of Object.entries(specs)){
-   const d=await api('/market-candles?symbol='+encodeURIComponent(symbol)+'&interval='+interval);
-   const rows=Array.isArray(d.values)?d.values.slice(-60):[];
-   if(rows.length<20)throw Error(name+' has fewer than 20 candles.');
-   const valid=rows.every((c,i,a)=>{
-    const o=Number(c.open),h=Number(c.high),l=Number(c.low),cl=Number(c.close);
-    if(![o,h,l,cl].every(Number.isFinite)||o<=0||h<Math.max(o,cl,l)||l>Math.min(o,cl,h))return false;
-    if(i){const p=Date.parse(String(a[i-1].datetime||'').replace(' ','T')+'Z'),n=Date.parse(String(c.datetime||'').replace(' ','T')+'Z');if(Number.isFinite(p)&&Number.isFinite(n)&&n<=p)return false;}
-    return true;
-   });
-   if(!valid)throw Error(name+' failed candle validation.');
-   const ms=Date.parse(String(rows.at(-1).datetime||'').replace(' ','T')+'Z');
-   if(Number.isFinite(ms)&&ms>Date.now()+1800000)throw Error(name+' feed has future-dated candles.');
-   pairs.push([name,rows]);
-  }
-  const d=await api('/api/institutional-signal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol,timeframes:Object.fromEntries(pairs)})});
+  const d=await api('/api/institutional-signal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol})});
   const c=d.components||{},p=d.plan;
   const lines=['PATWIN INSTITUTIONAL SIGNAL ENGINE','Market: '+symbol,'Decision: '+(d.decision||'WAIT'),'Evidence score: '+(d.score??0)+'/100 (not win probability)','H4 / H1 / M15 / M5: '+Object.entries(d.timeframe_bias||{}).map(([k,v])=>k+' '+v).join(' · '),'Alignment: '+(d.alignment||'Not established'),'Liquidity sweep: '+(d.liquidity_sweep||'Not confirmed'),'Zone reaction: '+(d.zone_proximity||'Not confirmed'),'Entry trigger: '+(d.entry_trigger||'Waiting'),'Score breakdown: Structure '+(c.structure??0)+' · Confluence '+(c.timeframe_confluence??0)+' · Liquidity '+(c.liquidity_sweep??0)+' · Zone '+(c.supply_demand_proximity??0)+' · Momentum '+(c.entry_momentum??0),'News: '+(d.news?.verified?'Verified calendar':'Calendar unverified')+' · '+(d.news?.blocked?'BLOCKED by high-impact event':'No detected high-impact event within 30 minutes'),'Trade plan: '+(p?'Entry '+p.entry+' · SL '+p.stop_loss+' · TP1 '+p.tp1+' · TP2 '+p.tp2+' · TP3 '+p.tp3:'No levels — WAIT'),'Reasons: '+((d.reasons||[]).join(' | ')||'All required gates passed.'),'Execution: analysis only; no order placed.'];
-  const report=lines.join('\n');publishSignal('Patwin Institutional Engine',d);addMessage('assistant',report);history.push({role:'assistant',text:report});
-  $('institutionalSignalStatus').textContent='Completed · '+d.decision+' · '+d.score+'/100 · '+(d.news?.verified?'calendar verified':'calendar unverified');
-  $('aiStatus').textContent='Signal engine complete';speakEric(lines.slice(0,9).join('. '));return true;
+  const report=lines.join('\\n');publishSignal('Patwin Institutional Engine',d);addMessage('assistant',report);history.push({role:'assistant',text:report});
+  $('institutionalSignalStatus').textContent='Completed · '+d.decision+' · '+d.score+'/100 · '+(d.news?.verified?'calendar verified':'calendar unverified');$('aiStatus').textContent='Signal engine complete';speakEric(lines.slice(0,9).join('. '));return true;
  }catch(e){$('institutionalSignalStatus').textContent='Signal blocked: '+e.message;addMessage('assistant','Institutional signal engine returned WAIT. '+e.message);return false;}
  finally{button.disabled=false;}
 }

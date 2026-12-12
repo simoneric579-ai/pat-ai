@@ -46,6 +46,12 @@ jobs:
           });
           console.log('Checked ' + scripts.length + ' inline JavaScript blocks.');
           NODE
+      - name: Validate Vela chart module
+        working-directory: .
+        run: |
+          node --check www/vela-chart.js
+          grep -q 'vela-chart.js' www/index.html
+          if grep -q 's3.tradingview.com/tv.js\|widgetembed' www/index.html; then echo 'Legacy TradingView embed remains'; exit 1; fi
       - name: Install Worker dependencies
         run: npm install
       - name: Type-check Worker

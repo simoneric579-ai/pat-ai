@@ -22,6 +22,8 @@ let activeSymbol = 'XAUUSD';
 let activeTf = '60';
 let aiDrawingIds = [];
 let initialised = false;
+const candleCache = new Map();
+const candleRequests = new Map();
 
 function workerBase() {
   try {
@@ -68,8 +70,39 @@ function normaliseBars(values) {
 async function fetchBars(ticker, timeframe, range = {}) {
   const symbol = String(ticker || activeSymbol).replaceAll('/', '').toUpperCase();
   const interval = TF_TO_API[String(timeframe)] || '1h';
-  const data = await getJson('/market-candles?symbol=' + encodeURIComponent(symbol) + '&interval=' + encodeURIComponent(interval));
-  let bars = normaliseBars(data.values || data.candles || data.data || []);
+  const key = symbol + ':' + interval;
+  let cached = candleCache.get(key);
+  // Restore a very recent candle snapshot after an app restart so returning
+  // to a pair does not always require a full history round-trip.
+  if (!cached) {
+    try {
+      const saved = JSON.parse(localStorage.getItem('patwin_vela_candles_v1_' + key) || 'null');
+      if (saved && Date.now() - saved.at < 30000 && Array.isArray(saved.bars)) {
+        cached = saved;
+        candleCache.set(key, saved);
+      }
+    } catch {}
+  }
+  let sourceBars;
+  if (cached && Date.now() - cached.at < 30000) {
+    sourceBars = cached.bars;
+  } else {
+    let request = candleRequests.get(key);
+    if (!request) {
+      request = getJson('/market-candles?symbol=' + encodeURIComponent(symbol) + '&interval=' + encodeURIComponent(interval))
+        .then(data => {
+          const rows = normaliseBars(data.values || data.candles || data.data || []);
+          if (!rows.length) throw new Error(data.error || 'No candle history returned for ' + symbol);
+          const snapshot = { at: Date.now(), bars: rows.slice(-180) };
+          candleCache.set(key, snapshot);
+          try { localStorage.setItem('patwin_vela_candles_v1_' + key, JSON.stringify(snapshot)); } catch {}
+          return rows;
+        }).finally(() => candleRequests.delete(key));
+      candleRequests.set(key, request);
+    }
+    sourceBars = await request;
+  }
+  let bars = sourceBars.slice();
   if (Number.isFinite(range.from)) bars = bars.filter(bar => bar.time >= range.from);
   if (Number.isFinite(range.to)) bars = bars.filter(bar => bar.time <= range.to);
   if (Number.isFinite(range.limit) && range.limit > 0) bars = bars.slice(-range.limit);
@@ -97,14 +130,12 @@ const patwinProvider = {
       if (stopped || busy) return;
       busy = true;
       try {
-        const [rows, quote] = await Promise.all([
-          fetchBars(symbol, tf, { limit: 3 }),
-          getJson('/market-data?symbol=' + encodeURIComponent(symbol))
-        ]);
+        const quote = await getJson('/market-data?symbol=' + encodeURIComponent(symbol));
         const price = Number(quote.price ?? quote.close ?? quote.last);
         const quoteTime = toMillis(quote.timestamp || Date.now());
-        if (!rows.length || !(price > 0) || !Number.isFinite(quoteTime) || Date.now() - quoteTime > 180000) return;
-        const last = rows[rows.length - 1];
+        if (!(price > 0) || !Number.isFinite(quoteTime) || Date.now() - quoteTime > 180000) return;
+        const last = lastBars[lastBars.length - 1];
+        if (!last || symbol !== activeSymbol || tf !== activeTf) return;
         const bucket = Math.floor(quoteTime / duration) * duration;
         // Do not fabricate a new candle's open when the Worker candle endpoint
         // has not yet rolled to the new interval. Wait for its verified OHLC bar.
@@ -154,12 +185,12 @@ async function boot() {
   const host = $('vela-chart');
   if (!host) return;
   try {
-    setStatus('Connecting Vela chart engine…');
+    setStatus('Loading chart engine…');
     const { Vela } = await import('https://esm.sh/@luxalgo/vela@0.11.2?bundle');
     chart = new Vela(host, {
       symbol: 'patwin:' + activeSymbol,
       timeframe: activeTf,
-      bars: 300,
+      bars: 100,
       live: true,
       theme: 'dark',
       nativeBackend: 'auto',
@@ -177,7 +208,7 @@ async function boot() {
       restoreUserDrawings();
       lastBars = [];
     });
-    setStatus('Vela ready • PAT-AI Worker candles • live quote polling');
+    setStatus('Chart ready • live quote updates');
     const pending = window.PATWIN_PENDING_ANALYSIS;
     if (pending) drawAnalysis(pending);
     const pair = document.getElementById('pair-select')?.value || 'XAU/USD';

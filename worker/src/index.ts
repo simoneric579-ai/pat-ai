@@ -74,6 +74,7 @@ async function sd(req:Request,env:Env){
  const htfTrend=(rows:any[])=>{if(!Array.isArray(rows)||rows.length<20)return "unknown";const x=rows.slice(-20),early=x.slice(0,5).reduce((s:number,c:any)=>s+Number(c.close),0)/5,late=x.slice(-5).reduce((s:number,c:any)=>s+Number(c.close),0)/5;return late>early?"bullish":late<early?"bearish":"flat";};
  const h1Bias=htfTrend(higher.H1),h4Bias=htfTrend(higher.H4);
  const htfAligned=mode!=="scalping"||(side==="BUY"&&h1Bias==="bullish"&&h4Bias==="bullish")||(side==="SELL"&&h1Bias==="bearish"&&h4Bias==="bearish");
+ const timeframeContext={H4:{status:higher.H4?.length>=20?"checked":"missing",bias:h4Bias},H1:{status:higher.H1?.length>=20?"checked":"missing",bias:h1Bias},M15:{status:higher.M15?.length>=20?"checked":"missing",bias:htfTrend(higher.M15)},M5:{status:higher.M5?.length>=20?"checked":"missing",bias:htfTrend(higher.M5)}};
  const setupQualified=side!=="WAIT"&&d.confidence>=65&&!!alignedZone&&entryInsideZone&&directionValid&&rr>=1.5&&entry>=lo&&entry<=hi&&htfAligned;
  const qualified=setupQualified&&nearZone;
  d.analysis_mode=mode;

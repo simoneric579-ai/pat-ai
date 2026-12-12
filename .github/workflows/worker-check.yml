@@ -51,7 +51,8 @@ jobs:
         run: |
           node --check www/vela-chart.js
           grep -q 'vela-chart.js' www/index.html
-          if grep -q 's3.tradingview.com/tv.js\|widgetembed' www/index.html; then echo 'Legacy TradingView embed remains'; exit 1; fi
+          grep -q 'embed-widget-advanced-chart.js' www/vela-chart.js
+          if grep -q 'lightweight-charts' www/vela-chart.js; then echo 'Custom chart renderer must not replace TradingView'; exit 1; fi
       - name: Install Worker dependencies
         run: npm install
       - name: Type-check Worker

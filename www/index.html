@@ -217,6 +217,23 @@
               <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-3"><p class="text-[10px] uppercase tracking-wider text-cyan-300 font-bold mb-2">Validated supply &amp; demand zones</p><div id="setup-zones" class="space-y-2 text-xs text-slate-300">No validated zones yet.</div></div>
               <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-3"><p class="text-[10px] uppercase tracking-wider text-cyan-300 font-bold mb-2">Why Eric selected this setup</p><div id="setup-reasons" class="space-y-2 text-xs text-slate-300">Analysis evidence will appear here.</div><p class="text-[10px] text-slate-500 mt-3">Signals are analytical guidance, not guaranteed outcomes. Confirm entry, spread, news and risk before trading.</p></div>
             </div>
+            <div class="rounded-xl bg-slate-900/70 border border-violet-500/25 p-3 space-y-2">
+              <p class="text-[10px] uppercase tracking-wider text-violet-300 font-bold">Liquidity evidence • OHLC-derived proxies</p>
+              <p id="setup-liquidity" class="text-xs text-slate-300">Waiting for verified candle evidence.</p>
+              <p class="text-[10px] text-slate-500">Equal highs/lows, sweeps, displacement and FVG candidates are inferred from candles; they are not a live order book or proof of institutional orders.</p>
+            </div>
+            <div class="rounded-xl bg-slate-900/70 border border-emerald-500/20 p-3 space-y-2">
+              <p class="text-[10px] uppercase tracking-wider text-emerald-300 font-bold">Record setup outcome • controlled learning</p>
+              <div class="flex flex-wrap gap-2">
+                <button data-eric-outcome="WIN" class="px-3 py-2 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-200 text-xs">Win</button>
+                <button data-eric-outcome="LOSS" class="px-3 py-2 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-200 text-xs">Loss</button>
+                <button data-eric-outcome="BREAKEVEN" class="px-3 py-2 rounded-lg bg-slate-700 text-slate-200 text-xs">Breakeven</button>
+                <button data-eric-outcome="INVALIDATED" class="px-3 py-2 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-200 text-xs">Invalidated</button>
+                <button data-eric-outcome="MISSED" class="px-3 py-2 rounded-lg bg-slate-700 text-slate-200 text-xs">Missed</button>
+              </div>
+              <div class="flex items-center gap-2"><label for="eric-outcome-r" class="text-[10px] text-slate-400">R multiple (optional)</label><input id="eric-outcome-r" type="number" step="0.1" min="-20" max="20" placeholder="e.g. 1.5" class="w-24 rounded-lg bg-slate-950 border border-slate-700 p-2 text-xs text-white"><span id="eric-learning-status" class="text-[10px] text-slate-400">No outcomes recorded yet.</span></div>
+              <p class="text-[10px] text-slate-500">Eric stores outcomes and reports statistics. It never silently changes setup rules or risk settings.</p>
+            </div>
             <p id="setup-invalidation" class="text-xs text-amber-200 rounded-lg bg-amber-500/10 border border-amber-500/20 p-3">Invalidation: awaiting analysis.</p>
           </section>
           <!-- Eric V6.0 Interactive Voice & Reasoning Console -->
@@ -1112,7 +1129,8 @@
     setText('sd-bos',d.market_structure||'Not confirmed');
     setText('sd-htf',d.timeframes_checked?.length?d.timeframes_checked.join(' / '):'Not checked');
     const allReasons=(d.reasons||d.why_we_take_trade||[]).join(' ').toLowerCase();
-    setText('sd-sweep',/sweep|liquidity grab/.test(allReasons)?'Evidence noted':'Not confirmed');
+    setText('sd-sweep',d.liquidity_evidence?.entry_timeframe?.sweeps?.length?'OHLC sweep candidate detected':'Not confirmed');
+    const liq=d.liquidity_evidence?.entry_timeframe;setText('setup-liquidity',liq?('Equal highs: '+liq.equal_highs.length+' • Equal lows: '+liq.equal_lows.length+' • Sweep candidates: '+liq.sweeps.length+' • FVG candidates: '+liq.fair_value_gaps.length):'Liquidity evidence unavailable');
     if(d.reasons?.length)appendChat('Eric',d.reasons.join(' '));
   }
   async function runSupplyDemandImpl(selectedSymbol=symbol()){
@@ -1123,17 +1141,16 @@
     }
     setText('scan-summary','Fetching verified live price, entry candles and institutional context…');
     const [price,rows]=await Promise.all([livePrice(selectedSymbol),liveCandles(selectedSymbol,timeframe)]);
-    let higherTimeframes={};
-    if(mode==='scalping'){
-      const specs={H1:'1h',H4:'4h'};
-      const entries=await Promise.all(Object.entries(specs).map(async ([name,iv])=>{
-        const d=await request('/market-candles?symbol='+encodeURIComponent(selectedSymbol)+'&interval='+iv);
+    const specs={H4:'4h',H1:'1h',M15:'15min',M5:'5min'};
+    const entries=await Promise.all(Object.entries(specs).map(async ([name,iv])=>{
+      try{const d=await request('/market-candles?symbol='+encodeURIComponent(selectedSymbol)+'&interval='+iv);
         const candles=(d.values||[]).map(c=>({datetime:c.datetime,open:+c.open,high:+c.high,low:+c.low,close:+c.close}));
-        if(candles.length<20)throw new Error(name+' context unavailable: at least 20 verified candles are required.');
         return [name,candles.slice(-100)];
-      }));
-      higherTimeframes=Object.fromEntries(entries);
-    }
+      }catch(error){return [name,[]];}
+    }));
+    const higherTimeframes=Object.fromEntries(entries);
+    const missing=Object.entries(higherTimeframes).filter(([k,a])=>a.length<20).map(([k])=>k);
+    if(mode==='scalping'&&missing.some(k=>['H1','H4'].includes(k)))throw new Error('Institutional Scalping is WAIT: verified H1 and H4 context is missing.');
     const d=await request('/api/supply-demand/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:selectedSymbol,timeframe,currentPrice:price,candles:rows,analysisMode:mode,higherTimeframes})});
     if(symbol()===selectedSymbol)setAnalysis(d);
     return d;
@@ -1163,7 +1180,7 @@
     setText('niq-thesis',d.eric_briefing||'No AI briefing returned.');
     const lines=(d.events||[]).map(e=>[e.time_utc?new Date(e.time_utc).toLocaleString():'Time unavailable',e.currency||'',e.title||'Economic event',e.impact||'Unknown impact','Actual: '+(e.actual??'—'),'Forecast: '+(e.estimate??'—'),'Previous: '+(e.previous??'—')].join(' • '));
     const msg=lines.length?lines.join('\n'):(d.source==='finnhub_live'?'No relevant events returned for the selected currencies and time window.':'No verified live calendar feed. Check Finnhub API configuration.');
-    setText('news-calendar-list',msg);setText('dashboard-news-events',msg);
+    setText('news-calendar-list',msg);setText('dashboard-news-events',msg);window.PatwinVelaChart?.drawNewsEvents(d.events||[]);
     return d;
   }
   async function askEric(){
@@ -1367,6 +1384,17 @@
     appendChat('Eric Chart Vision',spoken);await speak(spoken);
   });
   intercept('btn-analyze-news',runNewsIQ);
+  document.addEventListener('click',async e=>{
+    const button=e.target.closest('[data-eric-outcome]');if(!button)return;
+    if(!lastAnalysis){notify('Run an analysis first so the outcome is linked to a recorded setup.');return;}
+    const status=$('eric-learning-status');if(status)status.textContent='Saving outcome…';
+    const rValue=$('eric-outcome-r')?.value;
+    try{const payload={id:String(lastAnalysis.setup_record_id||(lastAnalysis.setup_record_id='eric-'+symbol()+'-'+Date.now())),symbol:symbol(),timeframe:tf(),setup_model:lastAnalysis.setup_model||lastAnalysis.setup_type||'Unclassified',analysis_mode:lastAnalysis.analysis_mode||$('analysis-mode')?.value||'super',result:button.dataset.ericOutcome,r_multiple:rValue===''?null:Number(rValue),news_risk:lastNews?.overall_risk_tier||'unknown'};
+      const saved=await request('/api/eric/outcomes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      if(status)status.textContent=saved.review?.records+' records • '+saved.review?.segments?.length+' segments reviewed; no automatic strategy change.';
+    }catch(error){if(status)status.textContent='Could not save: '+error.message;}
+  });
+
   intercept('btn-analyze-chart',analyzeUploadedChart);
   intercept('btn-trish-ask',askEric);
   intercept('btn-eric-council',runEricCouncil);

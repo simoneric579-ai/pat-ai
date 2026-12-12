@@ -9,7 +9,6 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <script src="https://s3.tradingview.com/tv.js"></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -174,21 +173,22 @@
           <div class="flex items-center justify-between text-[11px]">
             <div class="flex gap-1.5">
               <button id="btn-mode-eric" class="hidden" type="button" aria-hidden="true">Legacy chart disabled</button>
-              <button id="btn-mode-tv" class="px-2.5 py-1 rounded-lg bg-cyan-500/20 text-cyan-300 font-bold border border-cyan-500/35">Live TradingView Chart</button>
+              <button id="btn-mode-tv" class="px-2.5 py-1 rounded-lg bg-cyan-500/20 text-cyan-300 font-bold border border-cyan-500/35">Vela Institutional Chart</button>
             </div>
             <span id="zone-score-pill" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-semibold">Zone validation: waiting for live analysis</span>
           </div>
           <div id="eric-chart-wrap" class="hidden" aria-hidden="true"></div>
-          <div id="tv-chart-wrap" class="relative h-[420px] sm:h-[540px] xl:h-[650px] w-full rounded-xl overflow-hidden border border-slate-700/80 bg-slate-950 shadow-inner">
-            <div id="tv_widget_container" class="w-full h-full"></div>
+          <div id="tv-chart-wrap" class="relative h-[460px] sm:h-[580px] xl:h-[680px] w-full rounded-xl overflow-hidden border border-slate-700/80 bg-slate-950 shadow-inner">
+            <div id="vela-chart" class="w-full h-full min-h-[420px]"></div>
+            <div id="vela-chart-status" class="absolute left-3 bottom-3 z-20 rounded-lg border border-slate-700 bg-slate-950/90 px-3 py-1.5 text-[10px] text-slate-300">Loading Vela chart engine…</div>
           </div>
           <div class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-            <span class="text-xs text-slate-300 flex-1">Chart vision: upload a TradingView screenshot for Eric to read candles, drawn zones, indicators and visible levels.</span>
+            <span class="text-xs text-slate-300 flex-1">Chart vision: upload a Vela or MT5 screenshot for Eric to inspect visible candles, zones, indicators and levels.</span>
             <input id="dashboard-chart-upload" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
             <button id="btn-pick-tv-chart" type="button" class="px-3 py-2 rounded-lg bg-slate-800 text-slate-100 text-xs font-semibold border border-slate-700">Upload chart screenshot</button>
             <button id="btn-analyze-tv-chart" type="button" class="px-3 py-2 rounded-lg bg-cyan-500/20 text-cyan-200 text-xs font-semibold border border-cyan-500/35">Analyze screenshot</button>
           </div>
-          <p class="text-[10px] text-slate-500">TradingView's embedded chart is isolated by the provider; Eric cannot silently read its private canvas or your drawings. Upload a screenshot to let chart vision inspect what is visible.</p>
+          <p class="text-[10px] text-slate-500">Vela is rendered inside PAT-AI using the app market feed. Eric draws only validated zones returned by the analysis engine; manual drawings remain yours.</p>
           <div id="ai-scan-banner" class="p-3.5 rounded-xl bg-slate-900/75 border border-cyan-500/25 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div>
               <span class="font-bold text-cyan-300">Eric V6.0 Market Read:</span>
@@ -625,44 +625,8 @@
     function drawEricZoneChart() { return; }
 
     function loadTradingViewWidget() {
-      const container = document.getElementById('tv_widget_container');
-      if (!container) return;
-      const rawSymbol = currentPair.replaceAll('/', '').toUpperCase();
-      // Crypto symbols must use a crypto exchange feed, never the FX: namespace.
-      const cryptoTvSymbols = {
-        BTCUSD: 'BITSTAMP:BTCUSD',
-        ETHUSD: 'BITSTAMP:ETHUSD',
-        BNBUSD: 'BINANCE:BNBUSDT',
-        SOLUSD: 'BINANCE:SOLUSDT',
-        XRPUSD: 'BINANCE:XRPUSDT',
-        ADAUSD: 'BINANCE:ADAUSDT',
-        DOGEUSD: 'BINANCE:DOGEUSDT',
-        AVAXUSD: 'BINANCE:AVAXUSDT',
-        DOTUSD: 'BINANCE:DOTUSDT',
-        LINKUSD: 'BINANCE:LINKUSDT',
-        LTCUSD: 'BINANCE:LTCUSDT',
-        BCHUSD: 'COINBASE:BCHUSD',
-        TRXUSD: 'BINANCE:TRXUSDT',
-        SHIBUSD: 'BINANCE:SHIBUSDT',
-        UNIUSD: 'BINANCE:UNIUSDT',
-        ATOMUSD: 'BINANCE:ATOMUSDT',
-        NEARUSD: 'BINANCE:NEARUSDT',
-        ETCUSD: 'BINANCE:ETCUSDT',
-        XLMUSD: 'BINANCE:XLMUSDT'
-      };
-      const tvSym = rawSymbol === 'XAUUSD' ? 'OANDA:XAUUSD'
-        : rawSymbol === 'XAGUSD' ? 'OANDA:XAGUSD'
-        : cryptoTvSymbols[rawSymbol] || (/^[A-Z]{6}$/.test(rawSymbol) ? 'FX:' + rawSymbol : 'TVC:' + rawSymbol);
-      const tvInterval = currentTf === 'M5' ? '5' : currentTf === 'M15' ? '15' : currentTf === 'H1' ? '60' : currentTf === 'H4' ? '240' : '1D';
-      const params = new URLSearchParams({symbol:tvSym,interval:tvInterval,timezone:'Etc/UTC',theme:'dark',style:'1',locale:'en',hide_top_toolbar:'0',hide_side_toolbar:'0',allow_symbol_change:'1',save_image:'1',withdateranges:'1',details:'0',hotlist:'0',calendar:'0',studies:'[]'});
-      const frame = document.createElement('iframe');
-      frame.title = currentPair + ' ' + currentTf + ' TradingView chart';
-      frame.className = 'w-full h-full border-0';
-      frame.setAttribute('allowfullscreen','true');
-      frame.setAttribute('loading','eager');
-      frame.referrerPolicy = 'origin';
-      frame.src = 'https://www.tradingview.com/widgetembed/?' + params.toString();
-      container.replaceChildren(frame);
+      // Vela owns the chart surface; its provider is connected to the PAT-AI Worker.
+      if (window.PatwinVelaChart) window.PatwinVelaChart.setMarket(currentPair, currentTf);
     }
 
     function renderMarketChart() { if (chartMode === 'tv') loadTradingViewWidget(); }
@@ -1106,6 +1070,7 @@
   function setAnalysis(d){
     lastAnalysis=d;
     renderSetupSignals(d);
+    if (window.PatwinVelaChart) window.PatwinVelaChart.drawAnalysis(d); else window.PATWIN_PENDING_ANALYSIS=d;
     const side=d.signal||'WAIT';
     setText('scan-summary',(d.entry_status==='PENDING_ZONE_RETEST'?'VALID '+side+' SETUP — WAIT FOR ZONE RETEST: ':side==='WAIT'?'WAIT / NO TRADE: ':side+' '+symbol()+': ')+(d.summary||d.reason||(d.reasons||[]).join(' ')||'No verified setup.'));
     setText('scan-confidence',String(d.confidence??0)+'/100 evidence score — not win probability');
@@ -1351,10 +1316,10 @@
   const chartPick=$('btn-pick-tv-chart'),chartFile=$('dashboard-chart-upload');
   if(chartPick&&chartFile)chartPick.addEventListener('click',()=>chartFile.click());
   intercept('btn-analyze-tv-chart',async()=>{
-    const file=chartFile?.files?.[0];if(!file)throw new Error('Upload a TradingView screenshot first.');
+    const file=chartFile?.files?.[0];if(!file)throw new Error('Upload a chart screenshot first.');
     if(!/^image\/(png|jpeg|webp)$/.test(file.type)||file.size>8*1024*1024)throw new Error('Use a PNG, JPG or WebP screenshot up to 8 MB.');
     const form=new FormData();form.append('file',file);form.append('pair',symbol());form.append('timeframe',tf());
-    setText('scan-summary','Eric is reading the uploaded TradingView chart…');
+    setText('scan-summary','Eric is reading the uploaded chart…');
     const d=await request('/api/analyze-chart',{method:'POST',body:form});setAnalysis(d);
     const spoken='TradingView screenshot analysis for '+symbol()+' '+tf()+'. '+(d.summary||'')+' Bias '+(d.bias||'WAIT')+'. Setup '+(d.setup_type||'not confirmed')+'. Visible tools: '+((d.visible_tools||[]).join('; ')||'not clearly identifiable')+'. Drawings: '+((d.visible_drawings||[]).join('; ')||'none clearly visible')+'. Indicator readings: '+((d.indicator_readings||[]).join('; ')||'not legible')+'. Visible zones: '+((d.key_zones||[]).join('; ')||'none reliably identified')+'. Reasons: '+((d.reasons||[]).join('; ')||'No clear confirmation')+'. Invalidation: '+(d.invalidation||'not visible')+'.';
     appendChat('Eric Chart Vision',spoken);await speak(spoken);
@@ -1415,5 +1380,6 @@
   setInterval(()=>runSupplyDemand().catch(()=>{}),300000);
 })();
 </script>
+<script type="module" src="./vela-chart.js"></script>
 
 </body></html>

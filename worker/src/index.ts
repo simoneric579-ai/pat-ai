@@ -50,7 +50,12 @@ async function sd(req:Request,env:Env){
  const directionValid=side==="BUY"?stop>0&&stop<entry&&tp>entry:side==="SELL"?stop>entry&&tp<entry:false;
  const rr=directionValid&&Math.abs(entry-stop)>0?Math.abs(tp-entry)/Math.abs(entry-stop):0;
  const atrNow=atrAt(candles,candles.length-1,14),entryInsideZone=!!alignedZone&&entry>=zlo-atrNow*.15&&entry<=zhi+atrNow*.15;
- const qualified=side!=="WAIT"&&d.confidence>=70&&alignedZone&&nearZone&&entryInsideZone&&directionValid&&rr>=1.5&&entry>=lo&&entry<=hi;
+ const htfTrend=(rows:any[])=>{if(!Array.isArray(rows)||rows.length<20)return "unknown";const x=rows.slice(-20),early=x.slice(0,5).reduce((s:number,c:any)=>s+Number(c.close),0)/5,late=x.slice(-5).reduce((s:number,c:any)=>s+Number(c.close),0)/5;return late>early?"bullish":late<early?"bearish":"flat";};
+ const h1Bias=htfTrend(higher.H1),h4Bias=htfTrend(higher.H4);
+ const htfAligned=mode!=="scalping"||(side==="BUY"&&h1Bias==="bullish"&&h4Bias==="bullish")||(side==="SELL"&&h1Bias==="bearish"&&h4Bias==="bearish");
+ const qualified=side!=="WAIT"&&d.confidence>=70&&alignedZone&&nearZone&&entryInsideZone&&directionValid&&rr>=1.5&&entry>=lo&&entry<=hi&&htfAligned;
+ d.analysis_mode=mode;
+ if(mode==="scalping"&&!htfAligned)reasons.push("H1 and H4 directional context do not both align with the proposed scalp. Wait for alignment.");
  const reasons=Array.isArray(d.why_we_take_trade)?d.why_we_take_trade.filter((x:any)=>typeof x==="string"):[];
  if(!alignedZone)reasons.push("No verified fresh zone of the required direction survived candle-by-candle validation.");
  if(alignedZone&&!nearZone)reasons.push("Live price is not near the validated zone; wait for a pullback.");

@@ -38,6 +38,7 @@
           <div><div class="text-sm font-bold text-white">Eric outcome learning lab</div><div class="text-[10px] text-slate-400">Records results; never silently changes strategy rules</div></div>
           <span id="pi-learning-count" class="text-[10px] rounded-lg px-2 py-1 bg-slate-800 text-slate-300">0 closed</span>
         </div>
+        <div id="pi-orderflow" class="rounded-lg bg-slate-950/50 border border-slate-800 p-2 text-[10px] text-slate-300 mb-3">Run analysis to see candle-based liquidity inferences. Actual order-book flow is not visible in OHLC.</div>
         <div id="pi-learning-stats" class="text-xs text-slate-300 mb-3">Loading recorded outcomes…</div>
         <div class="flex flex-wrap gap-2 mb-3">
           <button data-outcome="WIN" class="pi-outcome rounded-lg px-3 py-2 text-xs font-bold bg-emerald-500/15 border border-emerald-500/30 text-emerald-200">Record WIN</button>

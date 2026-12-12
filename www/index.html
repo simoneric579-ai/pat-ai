@@ -629,31 +629,19 @@
       if (!container) return;
       const rawSymbol = currentPair.replaceAll('/', '').toUpperCase();
       const tvSym = rawSymbol === 'XAUUSD' ? 'OANDA:XAUUSD' : rawSymbol === 'XAGUSD' ? 'OANDA:XAGUSD' : /^[A-Z]{6}$/.test(rawSymbol) ? 'FX:' + rawSymbol : 'TVC:' + rawSymbol;
-      const tvInterval = currentTf === 'M5' ? '5' : currentTf === 'M15' ? '15' : currentTf === 'H1' ? '60' : currentTf === 'H4' ? '240' : 'D';
-      container.innerHTML = '';
-      if (typeof TradingView !== 'undefined') {
-        new TradingView.widget({
-          autosize: true,
-          symbol: tvSym,
-          interval: tvInterval,
-          timezone: 'Etc/UTC',
-          theme: 'dark',
-          style: '1',
-          locale: 'en',
-          enable_publishing: false,
-          hide_top_toolbar: false,
-          hide_side_toolbar: false,
-          allow_symbol_change: true,
-          withdateranges: true,
-          save_image: true,
-          container_id: 'tv_widget_container'
-        });
-      } else {
-        container.innerHTML = '<div class="flex items-center justify-center h-full text-xs text-slate-400">Live chart provider unavailable for this symbol. Verified Twelve Data prices and analysis remain available when connected.</div>';
-      }
+      const tvInterval = currentTf === 'M5' ? '5' : currentTf === 'M15' ? '15' : currentTf === 'H1' ? '60' : currentTf === 'H4' ? '240' : '1D';
+      const params = new URLSearchParams({symbol:tvSym,interval:tvInterval,timezone:'Etc/UTC',theme:'dark',style:'1',locale:'en',hide_top_toolbar:'0',hide_side_toolbar:'0',allow_symbol_change:'1',save_image:'1',withdateranges:'1',details:'0',hotlist:'0',calendar:'0',studies:'[]'});
+      const frame = document.createElement('iframe');
+      frame.title = currentPair + ' ' + currentTf + ' TradingView chart';
+      frame.className = 'w-full h-full border-0';
+      frame.setAttribute('allowfullscreen','true');
+      frame.setAttribute('loading','eager');
+      frame.referrerPolicy = 'origin';
+      frame.src = 'https://www.tradingview.com/widgetembed/?' + params.toString();
+      container.replaceChildren(frame);
     }
 
-    function renderMarketChart() { loadTradingViewWidget(); }
+    function renderMarketChart() { if (chartMode === 'tv') loadTradingViewWidget(); }
 
     document.getElementById('btn-mode-eric').addEventListener('click', () => {
       chartMode = 'eric';
@@ -1078,11 +1066,12 @@
     return rows;
   }
   function renderSetupSignals(d){
-    const side=String(d.signal||d.bias||'WAIT').toUpperCase();
+    const side=String(d.setup_signal||d.signal||d.bias||'WAIT').toUpperCase();
     const zones=Array.isArray(d.zones)?d.zones:[];
+    const pending=d.entry_status==='PENDING_ZONE_RETEST';
     const reasons=Array.isArray(d.reasons)?d.reasons:(Array.isArray(d.why_we_take_trade)?d.why_we_take_trade:[]);
     setText('setup-signal-subtitle',symbol().replace(/([A-Z]{3})([A-Z]{3})/,'$1/$2')+' • '+tf()+' • '+new Date().toLocaleString());
-    setText('setup-signal-status',side==='WAIT'?'WAIT / NO TRADE':'New AI setup');
+    setText('setup-signal-status',pending?'VALID SETUP • WAIT FOR RETEST':side==='WAIT'?'WAIT / NO TRADE':d.entry_status==='ENTRY_ZONE_ACTIVE'?'ENTRY ZONE ACTIVE':'New AI setup');
     setText('setup-direction',side);setText('setup-type',d.setup_type||d.market_structure||'Not confirmed');
     setText('setup-entry',d.entry_zone||d.entry_price||'—');setText('setup-strength',String(d.confidence??'—')+(d.confidence==null?'':'/100'));
     setText('setup-stop',d.stop_loss||'—');setText('setup-target1',d.tp1||'—');setText('setup-target2',d.tp2||'—');setText('setup-rr',d.risk_reward||'—');
@@ -1094,7 +1083,7 @@
     lastAnalysis=d;
     renderSetupSignals(d);
     const side=d.signal||'WAIT';
-    setText('scan-summary',(side==='WAIT'?'WAIT / NO TRADE: ':side+' '+symbol()+': ')+(d.summary||d.reason||(d.reasons||[]).join(' ')||'No verified setup.'));
+    setText('scan-summary',(d.entry_status==='PENDING_ZONE_RETEST'?'VALID '+side+' SETUP — WAIT FOR ZONE RETEST: ':side==='WAIT'?'WAIT / NO TRADE: ':side+' '+symbol()+': ')+(d.summary||d.reason||(d.reasons||[]).join(' ')||'No verified setup.'));
     setText('scan-confidence',String(d.confidence??0)+'/100 evidence score — not win probability');
     setText('zone-score-pill',d.zone_validation||'Live candle validation complete');
     setText('lens-badge','Live Worker Analysis');

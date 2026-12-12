@@ -87,7 +87,7 @@
     };
     script.textContent=JSON.stringify(config);
     script.onerror=()=>{if(seq===generation)status('TradingView could not load. Check internet access or retry.',true);};
-    root.appendChild(script);host.appendChild(root);
+    host.appendChild(root);root.appendChild(script);
     status('Official TradingView Advanced Chart • '+tvSymbol+' • '+activeTf+' • loading…');
     script.onload=()=>{if(seq===generation)status('TradingView widget script loaded • '+tvSymbol+' • '+activeTf);};
   }

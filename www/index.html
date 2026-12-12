@@ -628,7 +628,31 @@
       const container = document.getElementById('tv_widget_container');
       if (!container) return;
       const rawSymbol = currentPair.replaceAll('/', '').toUpperCase();
-      const tvSym = rawSymbol === 'XAUUSD' ? 'OANDA:XAUUSD' : rawSymbol === 'XAGUSD' ? 'OANDA:XAGUSD' : /^[A-Z]{6}$/.test(rawSymbol) ? 'FX:' + rawSymbol : 'TVC:' + rawSymbol;
+      // Crypto symbols must use a crypto exchange feed, never the FX: namespace.
+      const cryptoTvSymbols = {
+        BTCUSD: 'BITSTAMP:BTCUSD',
+        ETHUSD: 'BITSTAMP:ETHUSD',
+        BNBUSD: 'BINANCE:BNBUSDT',
+        SOLUSD: 'BINANCE:SOLUSDT',
+        XRPUSD: 'BINANCE:XRPUSDT',
+        ADAUSD: 'BINANCE:ADAUSDT',
+        DOGEUSD: 'BINANCE:DOGEUSDT',
+        AVAXUSD: 'BINANCE:AVAXUSDT',
+        DOTUSD: 'BINANCE:DOTUSDT',
+        LINKUSD: 'BINANCE:LINKUSDT',
+        LTCUSD: 'BINANCE:LTCUSDT',
+        BCHUSD: 'COINBASE:BCHUSD',
+        TRXUSD: 'BINANCE:TRXUSDT',
+        SHIBUSD: 'BINANCE:SHIBUSDT',
+        UNIUSD: 'BINANCE:UNIUSDT',
+        ATOMUSD: 'BINANCE:ATOMUSDT',
+        NEARUSD: 'BINANCE:NEARUSDT',
+        ETCUSD: 'BINANCE:ETCUSDT',
+        XLMUSD: 'BINANCE:XLMUSDT'
+      };
+      const tvSym = rawSymbol === 'XAUUSD' ? 'OANDA:XAUUSD'
+        : rawSymbol === 'XAGUSD' ? 'OANDA:XAGUSD'
+        : cryptoTvSymbols[rawSymbol] || (/^[A-Z]{6}$/.test(rawSymbol) ? 'FX:' + rawSymbol : 'TVC:' + rawSymbol);
       const tvInterval = currentTf === 'M5' ? '5' : currentTf === 'M15' ? '15' : currentTf === 'H1' ? '60' : currentTf === 'H4' ? '240' : '1D';
       const params = new URLSearchParams({symbol:tvSym,interval:tvInterval,timezone:'Etc/UTC',theme:'dark',style:'1',locale:'en',hide_top_toolbar:'0',hide_side_toolbar:'0',allow_symbol_change:'1',save_image:'1',withdateranges:'1',details:'0',hotlist:'0',calendar:'0',studies:'[]'});
       const frame = document.createElement('iframe');

@@ -523,9 +523,13 @@ async function institutionalSignal(req:Request,env:Env){
 
 async function ericOutcomes(req:Request,env:Env){
  if(!env.EQUITY_STATE)return json({error:"Learning storage is not configured. Configure the EQUITY_STATE KV binding."},503);
- const owner=String(new URL(req.url).searchParams.get("owner")||"").slice(0,80);\n if(req.method==="GET"&&!/^[a-zA-Z0-9_-]{12,80}$/.test(owner))return json({error:"Learning profile is invalid."},400);\n const bodyForKey=req.method==="POST"?await req.clone().json().catch(()=>({})):null;\n const ownerId=String(bodyForKey?.owner_id||owner);if(!/^[a-zA-Z0-9_-]{12,80}$/.test(ownerId))return json({error:"Learning profile ID is required."},400);\n const key="eric_learning_outcomes_v1_"+ownerId;
+ const owner=String(new URL(req.url).searchParams.get("owner")||"").slice(0,80);
+ if(req.method==="GET"&&!/^[a-zA-Z0-9_-]{12,80}$/.test(owner))return json({error:"Learning profile is invalid."},400);
+ const bodyForKey=req.method==="POST"?await req.clone().json().catch(()=>({})):null;
+ const ownerId=String(bodyForKey?.owner_id||owner);if(!/^[a-zA-Z0-9_-]{12,80}$/.test(ownerId))return json({error:"Learning profile ID is required."},400);
+ const key="eric_learning_outcomes_v1_"+ownerId;
  if(req.method==="GET"){const raw=await env.EQUITY_STATE.get(key);let rows:any[]=[];try{rows=raw?JSON.parse(raw):[]}catch{};return json({count:rows.length,records:rows.slice(-100),review:learningReview(rows)});}
- const b:any=await req.json().catch(()=>null);if(!b||typeof b!=="object")return json({error:"Outcome record required."},400);
+ const b:any=bodyForKey;if(!b||typeof b!=="object")return json({error:"Outcome record required."},400);
  const result=String(b.result||"").toUpperCase(),symbol=String(b.symbol||"").toUpperCase(),setup=String(b.setup_model||"Unclassified"),mode=String(b.analysis_mode||"super");
  if(!["WIN","LOSS","BREAKEVEN","INVALIDATED","MISSED"].includes(result)||!/^[A-Z0-9._-]{3,24}$/.test(symbol))return json({error:"Valid symbol and result (WIN, LOSS, BREAKEVEN, INVALIDATED, MISSED) required."},400);
  const raw=await env.EQUITY_STATE.get(key);let rows:any[]=[];try{rows=raw?JSON.parse(raw):[]}catch{}

@@ -324,7 +324,7 @@ function detectHistoricalZone(rows:LiveCandle[],signalIndex:number){
  return best;
 }
 async function runHistoricalBacktest(req:Request,env:Env){
- const b:any=bodyForKey;if(!b||typeof b!=="object")return json({error:"JSON backtest settings required."},400);
+ const b:any=await req.json().catch(()=>null);if(!b||typeof b!=="object")return json({error:"JSON backtest settings required."},400);
  const symbol=String(b.symbol||"XAUUSD").toUpperCase(),tf=String(b.timeframe||"H1").toUpperCase();
  const intervalMap:Record<string,string>={M5:"5min",M15:"15min",M30:"30min",H1:"1h",H4:"4h",D1:"1day"};
  if(!/^[A-Z0-9._-]{3,24}$/.test(symbol)||!intervalMap[tf])return json({error:"Select a supported symbol and timeframe."},400);

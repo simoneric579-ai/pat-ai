@@ -1151,7 +1151,7 @@
     const higherTimeframes=Object.fromEntries(entries);
     const missing=Object.entries(higherTimeframes).filter(([k,a])=>a.length<20).map(([k])=>k);
     if(mode==='scalping'&&missing.some(k=>['H1','H4'].includes(k)))throw new Error('Institutional Scalping is WAIT: verified H1 and H4 context is missing.');
-    const d=await request('/api/supply-demand/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:selectedSymbol,timeframe,currentPrice:price,candles:rows,analysisMode:mode,higherTimeframes,learningProfileId:(()=>{let id=localStorage.getItem("patwin_eric_learning_id");if(!id){id=crypto.randomUUID?crypto.randomUUID():("local-"+Date.now()+"-"+Math.random().toString(36).slice(2));localStorage.setItem("patwin_eric_learning_id",id);}return id;})()})});
+    const d=await request('/api/supply-demand/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:selectedSymbol,timeframe,currentPrice:price,candles:rows,analysisMode:mode,higherTimeframes,learningProfileId:(()=>{let id=localStorage.getItem("patwin_eric_learning_id");if(!id){id=crypto.randomUUID?crypto.randomUUID():("local-"+Date.now()+"-"+Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>x.toString(16).padStart(2,"0")).join(""));localStorage.setItem("patwin_eric_learning_id",id);}return id;})()})});
     if(symbol()===selectedSymbol)setAnalysis(d);
     return d;
   }
@@ -1389,7 +1389,7 @@
     if(!lastAnalysis){notify('Run an analysis first so the outcome is linked to a recorded setup.');return;}
     const status=$('eric-learning-status');if(status)status.textContent='Saving outcome…';
     const rValue=$('eric-outcome-r')?.value;
-    try{let ownerId=localStorage.getItem('patwin_eric_learning_id');if(!ownerId){ownerId=crypto.randomUUID?crypto.randomUUID():('local-'+Date.now()+'-'+Math.random().toString(36).slice(2));localStorage.setItem('patwin_eric_learning_id',ownerId);}const payload={owner_id:ownerId,id:String(lastAnalysis.setup_record_id||(lastAnalysis.setup_record_id='eric-'+symbol()+'-'+Date.now())),symbol:symbol(),timeframe:tf(),setup_model:lastAnalysis.setup_model||lastAnalysis.setup_type||'Unclassified',analysis_mode:lastAnalysis.analysis_mode||$('analysis-mode')?.value||'super',result:button.dataset.ericOutcome,r_multiple:rValue===''?null:Number(rValue),news_risk:lastNews?.overall_risk_tier||'unknown'};
+    try{let ownerId=localStorage.getItem('patwin_eric_learning_id');if(!ownerId){ownerId=crypto.randomUUID?crypto.randomUUID():('local-'+Date.now()+'-'+Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>x.toString(16).padStart(2,'0')).join(''));localStorage.setItem('patwin_eric_learning_id',ownerId);}const payload={owner_id:ownerId,id:String(lastAnalysis.setup_record_id||(lastAnalysis.setup_record_id='eric-'+symbol()+'-'+Date.now())),symbol:symbol(),timeframe:tf(),setup_model:lastAnalysis.setup_model||lastAnalysis.setup_type||'Unclassified',analysis_mode:lastAnalysis.analysis_mode||$('analysis-mode')?.value||'super',result:button.dataset.ericOutcome,r_multiple:rValue===''?null:Number(rValue),news_risk:lastNews?.overall_risk_tier||'unknown'};
       const saved=await request('/api/eric/outcomes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
       if(status)status.textContent=saved.review?.records+' records • '+saved.review?.segments?.length+' segments reviewed; no automatic strategy change.';
     }catch(error){if(status)status.textContent='Could not save: '+error.message;}

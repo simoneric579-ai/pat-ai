@@ -22,6 +22,7 @@ let activeSymbol = 'XAUUSD';
 let activeTf = '60';
 let aiDrawingIds = [];
 let newsDrawingIds = [];
+let pendingNewsEvents = [];
 let initialised = false;
 const candleCache = new Map();
 const candleRequests = new Map();
@@ -212,6 +213,7 @@ async function boot() {
     setStatus('Chart ready • live quote updates');
     const pending = window.PATWIN_PENDING_ANALYSIS;
     if (pending) drawAnalysis(pending);
+    if (pendingNewsEvents.length) drawNewsEvents(pendingNewsEvents);
     const pair = document.getElementById('pair-select')?.value || 'XAU/USD';
     const tf = document.querySelector('#tf-buttons .tf-btn.bg-cyan-500\\/20')?.dataset.tf || 'H1';
     if (symbolFor(pair) !== activeSymbol || timeframeFor(tf) !== activeTf) setMarket(pair, tf);
@@ -268,8 +270,10 @@ function drawAnalysis(analysis) {
   }
 }
 function drawNewsEvents(events) {
+  pendingNewsEvents=Array.isArray(events)?events:[];
   if(!chart?.drawings||!lastBars.length)return;
   try {
+    newsDrawingIds.forEach(id=>chart.drawings.remove(id));newsDrawingIds=[];
     const price=lastBars[lastBars.length-1].close;
     (events||[]).filter(e=>e.time_utc&&Number.isFinite(Date.parse(e.time_utc))).slice(0,12).forEach(e=>{
       const time=Date.parse(e.time_utc);

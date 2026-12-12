@@ -24,10 +24,29 @@ async function sd(req:Request,env:Env){
  const b:any=await req.json().catch(()=>null);if(!b)return json({error:"JSON body required."},400);
  const symbol=String(b.symbol||"XAUUSD").toUpperCase(),tf=String(b.timeframe||"H1").toUpperCase();
  if(!/^[A-Z0-9._-]{3,24}$/.test(symbol)||!["M5","M15","M30","H1","H4","D1"].includes(tf))return json({error:"Invalid symbol or timeframe."},400);
- const p=Number(b.currentPrice),price=Number.isFinite(p)&&p>0?p:null;
  const mode=["standard","super","scalping"].includes(String(b.analysisMode||"super"))?String(b.analysisMode||"super"):"super";
- const candles=Array.isArray(b.candles)?b.candles.slice(-100).filter((c:any)=>c&&["open","high","low","close"].every(k=>Number.isFinite(Number(c[k]))&&Number(c[k])>0)&&Number(c.high)>=Math.max(Number(c.open),Number(c.close),Number(c.low))&&Number(c.low)<=Math.min(Number(c.open),Number(c.close),Number(c.high))).map((c:any)=>({datetime:String(c.datetime||""),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)})):[]; 
- const higher:any={};if(b.higherTimeframes&&typeof b.higherTimeframes==="object")for(const k of ["H1","H4","M15","M5"]){const a=b.higherTimeframes[k];if(Array.isArray(a))higher[k]=a.slice(-100).filter((c:any)=>c&&["open","high","low","close"].every(x=>Number.isFinite(Number(c[x]))&&Number(c[x])>0)&&Number(c.high)>=Math.max(Number(c.open),Number(c.close),Number(c.low))&&Number(c.low)<=Math.min(Number(c.open),Number(c.close),Number(c.high))).map((c:any)=>({datetime:String(c.datetime||""),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)}));}
+ const intervalMap:Record<string,string>={M5:"5min",M15:"15min",M30:"30min",H1:"1h",H4:"4h",D1:"1day"};
+ if(!env.TWELVE_DATA_API_KEY)return json({error:"Live Twelve Data is not configured. Eric will not analyze browser-supplied or simulated candles."},503);
+ let candles:LiveCandle[],price:number;
+ try{
+  const [liveRows,priceResponse]=await Promise.all([
+   fetchLiveCandles(env,symbol,intervalMap[tf]!,100),
+   fetch("https://api.twelvedata.com/price?symbol="+encodeURIComponent(providerSymbol(symbol))+"&apikey="+encodeURIComponent(env.TWELVE_DATA_API_KEY))
+  ]);
+  const quote:any=await priceResponse.json().catch(()=>({}));
+  if(!priceResponse.ok||quote.status==="error"||!Number.isFinite(Number(quote.price))||Number(quote.price)<=0)throw new Error(quote.message||"A verified live quote was not returned.");
+  candles=liveRows.slice(-100);price=Number(quote.price);
+ }catch(e){return json({error:"Live market verification failed for "+symbol+" "+tf+": "+(e instanceof Error?e.message:"feed unavailable")+". No browser-supplied candles were used."},503);}
+ if(candles.length<30)return json({symbol,timeframe:tf,signal:"WAIT",bias:"Wait for Pullback",confidence:0,entry_price:0,stop_loss:0,tp1:0,tp2:0,risk_reward:"—",zones:[],reasons:["Twelve Data returned fewer than 30 valid live candles. No setup was generated."],summary:"WAIT — insufficient verified live OHLC data.",execution:"ANALYSIS_ONLY",market_data_source:"Twelve Data"},200);
+ const higher:any={};
+ if(mode!=="standard"){
+  const tfRequests:[string,string][]=[["H4","4h"],["H1","1h"],["M15","15min"],["M5","5min"]];
+  const results=await Promise.all(tfRequests.map(async([name,interval])=>{
+   if(name===tf)return [name,candles] as const;
+   try{return [name,(await fetchLiveCandles(env,symbol,interval,100)).slice(-100)] as const;}catch{return [name,[]] as const;}
+  }));
+  for(const [name,rows] of results)if(rows.length)higher[name]=rows;
+ }
  if(mode==="scalping"&&(!["M5","M15"].includes(tf)||!higher.H1||higher.H1.length<20||!higher.H4||higher.H4.length<20))return json({symbol,timeframe:tf,signal:"WAIT",bias:"Wait for Pullback",confidence:0,entry_price:0,stop_loss:0,tp1:0,tp2:0,risk_reward:"—",zones:[],reasons:["Institutional scalping requires M5 or M15 entry candles plus at least 20 verified H1 and H4 candles. No setup was generated."],summary:"WAIT — multi-timeframe evidence is incomplete.",execution:"ANALYSIS_ONLY",analysis_mode:mode},200);
  if(candles.length<30||price===null)return json({symbol,timeframe:tf,signal:"WAIT",bias:"Wait for Pullback",confidence:0,entry_price:0,stop_loss:0,tp1:0,tp2:0,risk_reward:"—",zones:[],reasons:["At least 30 verified live candles and a current live price are required. No setup was generated."],summary:"WAIT — verified live market evidence is incomplete.",execution:"ANALYSIS_ONLY"},200);
  const learningOwner=String(b.learningProfileId||"");let learningSegments:any[]=[];
@@ -73,7 +92,7 @@ async function sd(req:Request,env:Env){
  const htfTrend=(rows:any[])=>{if(!Array.isArray(rows)||rows.length<20)return "unknown";const x=rows.slice(-20),early=x.slice(0,5).reduce((s:number,c:any)=>s+Number(c.close),0)/5,late=x.slice(-5).reduce((s:number,c:any)=>s+Number(c.close),0)/5;return late>early?"bullish":late<early?"bearish":"flat";};
  const h1Bias=htfTrend(higher.H1),h4Bias=htfTrend(higher.H4);
  const timeframeContext:any={H4:h4Bias,H1:h1Bias,M15:htfTrend(higher.M15),M5:htfTrend(higher.M5),entry_timeframe:tf,alignment:h1Bias===h4Bias&&h1Bias!=="unknown"?"HTF aligned":"Mixed or incomplete"};
- const htfAligned=mode!=="scalping"||(side==="BUY"&&h1Bias==="bullish"&&h4Bias==="bullish")||(side==="SELL"&&h1Bias==="bearish"&&h4Bias==="bearish");
+ const htfAligned=mode==="standard"||((side==="BUY"&&h1Bias==="bullish"&&h4Bias==="bullish")||(side==="SELL"&&h1Bias==="bearish"&&h4Bias==="bearish"));
  const setupQualified=side!=="WAIT"&&d.confidence>=65&&!!alignedZone&&entryInsideZone&&directionValid&&rr>=1.5&&entry>=lo&&entry<=hi&&htfAligned;
  const qualified=setupQualified&&nearZone;
  d.analysis_mode=mode;
@@ -88,7 +107,7 @@ async function sd(req:Request,env:Env){
  if(!setupQualified){d.signal="WAIT";d.bias="Wait for Pullback";d.entry_price=0;d.stop_loss=0;d.tp1=0;d.tp2=0;d.risk_reward="—";d.summary="WAIT — no complete, risk-validated Supply & Demand setup passed validation.";d.reasons=reasons.length?reasons:["No strong, validated setup is currently present."]; }
  else if(!nearZone){d.signal="WAIT";d.bias="Wait for Pullback";d.summary=side+" setup validated. Keep it pending until live price returns to the validated "+alignedZone.type+" zone; no entry is active yet.";reasons.push("Valid setup identified, but price has not returned to the entry zone. Wait for the retest; do not chase price.");d.reasons=reasons;}
  else {d.signal=side;d.summary=side+" setup validated at a "+alignedZone.type+" zone. Entry zone is active. Evidence score "+d.confidence+"/100; this is not a probability of profit.";d.reasons=reasons;d.risk_reward="1:"+rr.toFixed(2);}
- return json({...d,learning_context:learningContext,timeframe_context:timeframeContext,timeframes_checked:Object.keys(higher).filter(k=>higher[k]?.length>=20),liquidity_evidence:{entry_timeframe:entryLiquidity,multi_timeframe:liquidityByTf,interpretation:"Liquidity pools and sweeps are inferred from candle highs/lows and closes. OHLC does not expose actual resting orders or order-book depth."},symbol,timeframe:tf,current_price:price,zone_validation:"OHLC range, compact base, displacement ATR, freshness, complete QM/MPL/engulfing/SNR model, structure alignment and live-price proximity checked",execution:"ANALYSIS_ONLY — no order was placed."});
+ return json({...d,learning_context:learningContext,timeframe_context:timeframeContext,timeframes_checked:Object.keys(higher).filter(k=>higher[k]?.length>=20),market_data_source:"Twelve Data live server-side quote and OHLC candles",market_data_timestamp_utc:new Date().toISOString(),latest_candle_time:candles.at(-1)?.datetime||null,liquidity_evidence:{entry_timeframe:entryLiquidity,multi_timeframe:liquidityByTf,interpretation:"Liquidity pools and sweeps are inferred from candle highs/lows and closes. OHLC does not expose actual resting orders or order-book depth."},symbol,timeframe:tf,current_price:price,zone_validation:"OHLC range, compact base, displacement ATR, freshness, complete QM/MPL/engulfing/SNR model, structure alignment and live-price proximity checked",execution:"ANALYSIS_ONLY — no order was placed."});
 }
 async function geminiTTS(req:Request,env:Env){
  if(!env.GEMINI_API_KEY)return json({error:"Gemini API key is not configured on the Worker."},503);
@@ -275,7 +294,7 @@ async function marketWatch(url:URL,env:Env){
 type LiveCandle={datetime:string;open:number;high:number;low:number;close:number;volume?:number};
 async function fetchLiveCandles(env:Env,symbol:string,interval:string,outputsize=200):Promise<LiveCandle[]>{
  const key=env.TWELVE_DATA_API_KEY;if(!key)throw new Error("TWELVE_DATA_API_KEY is not configured.");
- const url="https://api.twelvedata.com/time_series?symbol="+encodeURIComponent(providerSymbol(symbol))+"&interval="+encodeURIComponent(interval)+"&outputsize="+Math.min(500,Math.max(20,outputsize))+"&apikey="+encodeURIComponent(key);
+ const url="https://api.twelvedata.com/time_series?symbol="+encodeURIComponent(providerSymbol(symbol))+"&interval="+encodeURIComponent(interval)+"&outputsize="+Math.min(500,Math.max(20,outputsize))+"&timezone=UTC&apikey="+encodeURIComponent(key);
  const r=await fetch(url);const d:any=await r.json().catch(()=>({}));
  if(!r.ok||d.status==="error"||!Array.isArray(d.values))throw new Error(d.message||"Live historical candles unavailable for "+symbol+".");
  return d.values.slice().reverse().map((v:any)=>({datetime:String(v.datetime||""),open:Number(v.open),high:Number(v.high),low:Number(v.low),close:Number(v.close),volume:v.volume==null?undefined:Number(v.volume)})).filter((c:LiveCandle)=>[c.open,c.high,c.low,c.close].every(Number.isFinite)&&c.high>=Math.max(c.open,c.close,c.low)&&c.low<=Math.min(c.open,c.close,c.high));

@@ -46,25 +46,28 @@ async function sd(req:Request,env:Env){
  const alignedZone=validZones.find((z:any)=>side==="BUY"?z.type==="demand":side==="SELL"?z.type==="supply":false);
  const zlo=alignedZone?Math.min(Number(alignedZone.proximal_price),Number(alignedZone.distal_price)):0;
  const zhi=alignedZone?Math.max(Number(alignedZone.proximal_price),Number(alignedZone.distal_price)):0;
- const nearZone=!!alignedZone&&price>=zlo-atrAt(candles,candles.length-1,14)*.6&&price<=zhi+atrAt(candles,candles.length-1,14)*.6;
+ const atrNow=atrAt(candles,candles.length-1,14);
+ const nearZone=!!alignedZone&&price>=zlo-atrNow*1.5&&price<=zhi+atrNow*1.5;
  const directionValid=side==="BUY"?stop>0&&stop<entry&&tp>entry:side==="SELL"?stop>entry&&tp<entry:false;
  const rr=directionValid&&Math.abs(entry-stop)>0?Math.abs(tp-entry)/Math.abs(entry-stop):0;
- const atrNow=atrAt(candles,candles.length-1,14),entryInsideZone=!!alignedZone&&entry>=zlo-atrNow*.15&&entry<=zhi+atrNow*.15;
+ const entryInsideZone=!!alignedZone&&entry>=zlo-atrNow*.15&&entry<=zhi+atrNow*.15;
  const htfTrend=(rows:any[])=>{if(!Array.isArray(rows)||rows.length<20)return "unknown";const x=rows.slice(-20),early=x.slice(0,5).reduce((s:number,c:any)=>s+Number(c.close),0)/5,late=x.slice(-5).reduce((s:number,c:any)=>s+Number(c.close),0)/5;return late>early?"bullish":late<early?"bearish":"flat";};
  const h1Bias=htfTrend(higher.H1),h4Bias=htfTrend(higher.H4);
  const htfAligned=mode!=="scalping"||(side==="BUY"&&h1Bias==="bullish"&&h4Bias==="bullish")||(side==="SELL"&&h1Bias==="bearish"&&h4Bias==="bearish");
- const qualified=side!=="WAIT"&&d.confidence>=70&&alignedZone&&nearZone&&entryInsideZone&&directionValid&&rr>=1.5&&entry>=lo&&entry<=hi&&htfAligned;
+ const setupQualified=side!=="WAIT"&&d.confidence>=65&&!!alignedZone&&entryInsideZone&&directionValid&&rr>=1.5&&entry>=lo&&entry<=hi&&htfAligned;
+ const qualified=setupQualified&&nearZone;
  d.analysis_mode=mode;
-
  const reasons=Array.isArray(d.why_we_take_trade)?d.why_we_take_trade.filter((x:any)=>typeof x==="string"):[];
  if(mode==="scalping"&&!htfAligned)reasons.push("H1 and H4 directional context do not both align with the proposed scalp. Wait for alignment.");
  if(!alignedZone)reasons.push("No verified fresh zone of the required direction survived candle-by-candle validation.");
- if(alignedZone&&!nearZone)reasons.push("Live price is not near the validated zone; wait for a pullback.");
- if(alignedZone&&nearZone&&!entryInsideZone)reasons.push("The proposed entry is outside the validated zone; wait for a price inside the zone.");
+ if(alignedZone&&!entryInsideZone)reasons.push("The proposed entry is outside the validated zone; no limit setup is published.");
  if(!directionValid)reasons.push("AI entry, stop and target failed directional price validation.");
  if(directionValid&&rr<1.5)reasons.push("Risk-to-reward is below the 1:1.5 minimum.");
- if(!qualified){d.signal="WAIT";d.bias="Wait for Pullback";d.entry_price=0;d.stop_loss=0;d.tp1=0;d.tp2=0;d.risk_reward="—";d.summary="WAIT — no trade passed all live Supply & Demand validation gates.";d.reasons=reasons.length?reasons:["No strong, validated setup is currently present."]; }
- else {d.signal=side;d.summary=side+" setup validated at a "+alignedZone.type+" zone. Evidence score "+d.confidence+"/100; this is not a probability of profit.";d.reasons=reasons;d.risk_reward="1:"+rr.toFixed(2);}
+ d.setup_signal=setupQualified?side:"WAIT";
+ d.entry_status=setupQualified?(nearZone?"ENTRY_ZONE_ACTIVE":"PENDING_ZONE_RETEST"):"NOT_VALIDATED";
+ if(!setupQualified){d.signal="WAIT";d.bias="Wait for Pullback";d.entry_price=0;d.stop_loss=0;d.tp1=0;d.tp2=0;d.risk_reward="—";d.summary="WAIT — no complete, risk-validated Supply & Demand setup passed validation.";d.reasons=reasons.length?reasons:["No strong, validated setup is currently present."]; }
+ else if(!nearZone){d.signal="WAIT";d.bias="Wait for Pullback";d.summary=side+" setup validated. Keep it pending until live price returns to the validated "+alignedZone.type+" zone; no entry is active yet.";reasons.push("Valid setup identified, but price has not returned to the entry zone. Wait for the retest; do not chase price.");d.reasons=reasons;}
+ else {d.signal=side;d.summary=side+" setup validated at a "+alignedZone.type+" zone. Entry zone is active. Evidence score "+d.confidence+"/100; this is not a probability of profit.";d.reasons=reasons;d.risk_reward="1:"+rr.toFixed(2);}
  return json({...d,symbol,timeframe:tf,current_price:price,zone_validation:"OHLC range, compact base, displacement ATR, freshness, complete QM/MPL/engulfing/SNR model, structure alignment and live-price proximity checked",execution:"ANALYSIS_ONLY — no order was placed."});
 }
 async function geminiTTS(req:Request,env:Env){

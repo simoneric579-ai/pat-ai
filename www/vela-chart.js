@@ -81,7 +81,7 @@
     script.onerror=()=>{if(seq===generation)status('TradingView could not load. Check internet access or retry.',true);};
     root.appendChild(script);host.appendChild(root);
     status('Official TradingView Advanced Chart • '+tvSymbol+' • '+activeTf+' • loading…');
-    script.onload=()=>{if(seq===generation)status('Official TradingView chart loaded • '+tvSymbol+' • '+activeTf);};
+    script.onload=()=>{if(seq===generation)status('TradingView widget script loaded • '+tvSymbol+' • '+activeTf);};
   }
   function setMarket(pair,tf){
     const nextPair=cleanPair(pair||activePair),nextTf=String(tf||activeTf).toUpperCase();

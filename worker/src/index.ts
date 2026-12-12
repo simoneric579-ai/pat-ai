@@ -72,6 +72,7 @@ async function sd(req:Request,env:Env){
  const entryInsideZone=!!alignedZone&&entry>=zlo-atrNow*.15&&entry<=zhi+atrNow*.15;
  const htfTrend=(rows:any[])=>{if(!Array.isArray(rows)||rows.length<20)return "unknown";const x=rows.slice(-20),early=x.slice(0,5).reduce((s:number,c:any)=>s+Number(c.close),0)/5,late=x.slice(-5).reduce((s:number,c:any)=>s+Number(c.close),0)/5;return late>early?"bullish":late<early?"bearish":"flat";};
  const h1Bias=htfTrend(higher.H1),h4Bias=htfTrend(higher.H4);
+ const timeframeContext:any={H4:h4Bias,H1:h1Bias,M15:htfTrend(higher.M15),M5:htfTrend(higher.M5),entry_timeframe:tf,alignment:h1Bias===h4Bias&&h1Bias!=="unknown"?"HTF aligned":"Mixed or incomplete"};
  const htfAligned=mode!=="scalping"||(side==="BUY"&&h1Bias==="bullish"&&h4Bias==="bullish")||(side==="SELL"&&h1Bias==="bearish"&&h4Bias==="bearish");
  const setupQualified=side!=="WAIT"&&d.confidence>=65&&!!alignedZone&&entryInsideZone&&directionValid&&rr>=1.5&&entry>=lo&&entry<=hi&&htfAligned;
  const qualified=setupQualified&&nearZone;

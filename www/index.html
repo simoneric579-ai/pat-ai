@@ -173,7 +173,7 @@
           <div class="flex items-center justify-between text-[11px]">
             <div class="flex gap-1.5">
               <button id="btn-mode-eric" class="hidden" type="button" aria-hidden="true">Legacy chart disabled</button>
-              <button id="btn-mode-tv" class="px-2.5 py-1 rounded-lg bg-cyan-500/20 text-cyan-300 font-bold border border-cyan-500/35">Vela Institutional Chart</button>
+              <button id="btn-mode-tv" class="px-2.5 py-1 rounded-lg bg-cyan-500/20 text-cyan-300 font-bold border border-cyan-500/35">Trade View • Live Candles</button>
             </div>
             <span id="zone-score-pill" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-semibold">Zone validation: waiting for live analysis</span>
           </div>
@@ -188,7 +188,7 @@
             <button id="btn-pick-tv-chart" type="button" class="px-3 py-2 rounded-lg bg-slate-800 text-slate-100 text-xs font-semibold border border-slate-700">Upload chart screenshot</button>
             <button id="btn-analyze-tv-chart" type="button" class="px-3 py-2 rounded-lg bg-cyan-500/20 text-cyan-200 text-xs font-semibold border border-cyan-500/35">Analyze screenshot</button>
           </div>
-          <p class="text-[10px] text-slate-500">Vela is rendered inside PAT-AI using the app market feed. Eric draws only validated zones returned by the analysis engine; manual drawings remain yours.</p>
+          <p class="text-[10px] text-slate-500">Trade View uses a lightweight candlestick renderer for faster pair and timeframe switching. Eric analyses verified Worker OHLC candles independently of the chart, then overlays validated supply and demand levels here.</p>
           <div id="ai-scan-banner" class="p-3.5 rounded-xl bg-slate-900/75 border border-cyan-500/25 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div>
               <span class="font-bold text-cyan-300">Eric V6.0 Market Read:</span>
@@ -1445,7 +1445,7 @@
     pairAnalysisTimer=setTimeout(()=>runSupplyDemand().catch(e=>setText('scan-summary','Live analysis unavailable: '+e.message)),250);
   });
   if($('pair-select'))$('pair-select').addEventListener('change',()=>{window.PatwinVelaChart?.setMarket($('pair-select').value,tf());});
-  document.querySelectorAll('.tf-btn').forEach(b=>b.addEventListener('click',()=>{setTimeout(()=>{livePrice().catch(()=>{});window.PatwinVelaChart?.setMarket($('pair-select')?.value||'XAUUSD',tf());},0);}));
+  document.querySelectorAll('.tf-btn').forEach(b=>b.addEventListener('click',()=>{setTimeout(()=>{const selected=symbol(),selectedTf=tf();livePrice(selected).catch(()=>{});window.PatwinVelaChart?.setMarket($('pair-select')?.value||'XAUUSD',selectedTf);setText('scan-summary','Timeframe changed to '+selectedTf+'. Fetching fresh candles for Eric analysis…');setText('setup-signal-subtitle',selected+' '+selectedTf+' • refreshing analysis…');clearTimeout(pairAnalysisTimer);pairAnalysisTimer=setTimeout(()=>runSupplyDemand().catch(e=>setText('scan-summary','Live analysis unavailable: '+e.message)),250);},0);}));
   async function refresh(){
     try{await livePrice();}catch(e){setText('live-price','Unavailable');}
   }

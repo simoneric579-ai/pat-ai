@@ -21,6 +21,8 @@ let lastBars = [];
 let activeSymbol = 'XAUUSD';
 let activeTf = '60';
 let aiDrawingIds = [];
+let calendarDrawingIds = [];
+let calendarRefreshTimer = null;
 let initialised = false;
 const candleCache = new Map();
 const candleRequests = new Map();
@@ -179,6 +181,37 @@ function timeframeFor(tf) {
 }
 function symbolFor(pair) { return String(pair || 'XAU/USD').replaceAll('/', '').toUpperCase(); }
 
+
+async function refreshCalendarMarkers() {
+  if (!chart?.drawings) return;
+  try {
+    const data = await getJson('/api/economic-calendar?symbol=' + encodeURIComponent(activeSymbol));
+    calendarDrawingIds.forEach(id => { try { chart.drawings.remove(id); } catch {} });
+    calendarDrawingIds = [];
+    const events = Array.isArray(data.events) ? data.events : [];
+    const rangeStart = lastBars[0]?.time ?? 0;
+    const rangeEnd = (lastBars[lastBars.length - 1]?.time ?? 0) + (TF_TO_MS[activeTf] || 3600000) * 24;
+    events.filter(e => e.impact === 'High' || e.impact === 'Medium').forEach(event => {
+      const time = Date.parse(event.time_utc);
+      if (!Number.isFinite(time) || time < rangeStart || time > rangeEnd || !lastBars.length) return;
+      try {
+        const drawing = chart.drawings.add('vline', {
+          paneId: 'price',
+          anchors: [{ time, price: lastBars[lastBars.length - 1].close }],
+          text: (event.impact === 'High' ? 'HIGH' : 'MED') + ' • ' + event.currency + ' • ' + event.title
+        });
+        if (drawing?.id) calendarDrawingIds.push(drawing.id);
+      } catch (error) {
+        console.info('Vela calendar marker skipped:', error.message);
+      }
+    });
+    const risk = data.blocked ? ' • HIGH-IMPACT WINDOW — CAUTION' : ' • calendar checked';
+    setStatus('Vela • ' + activeSymbol + ' • ' + events.length + ' calendar events' + risk);
+  } catch (error) {
+    console.info('Calendar overlay unavailable:', error.message);
+  }
+}
+
 async function boot() {
   if (initialised) return;
   initialised = true;
@@ -211,6 +244,9 @@ async function boot() {
     setStatus('Chart ready • live quote updates');
     const pending = window.PATWIN_PENDING_ANALYSIS;
     if (pending) drawAnalysis(pending);
+    await refreshCalendarMarkers();
+    if (calendarRefreshTimer) clearInterval(calendarRefreshTimer);
+    calendarRefreshTimer = setInterval(refreshCalendarMarkers, 300000);
     const pair = document.getElementById('pair-select')?.value || 'XAU/USD';
     const tf = document.querySelector('#tf-buttons .tf-btn.bg-cyan-500\\/20')?.dataset.tf || 'H1';
     if (symbolFor(pair) !== activeSymbol || timeframeFor(tf) !== activeTf) setMarket(pair, tf);
@@ -233,6 +269,7 @@ function setMarket(pair, tf) {
   try {
     chart.setMarket({ symbol: 'patwin:' + activeSymbol, timeframe: activeTf });
     setStatus('Loading ' + activeSymbol + ' • ' + tf + ' from PAT-AI Worker…');
+    setTimeout(refreshCalendarMarkers, 2500);
   } catch (error) {
     console.error('Vela market switch failed:', error);
     setStatus('Could not switch chart market: ' + error.message, true);

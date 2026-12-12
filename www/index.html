@@ -1091,6 +1091,7 @@
   }
   function setAnalysis(d){
     lastAnalysis=d;
+    window.dispatchEvent(new CustomEvent('patwin:analysis',{detail:d}));
     renderSetupSignals(d);
     if (window.PatwinVelaChart) window.PatwinVelaChart.drawAnalysis(d); else window.PATWIN_PENDING_ANALYSIS=d;
     const side=d.signal||'WAIT';
@@ -1123,17 +1124,15 @@
     }
     setText('scan-summary','Fetching verified live price, entry candles and institutional context…');
     const [price,rows]=await Promise.all([livePrice(selectedSymbol),liveCandles(selectedSymbol,timeframe)]);
-    let higherTimeframes={};
-    if(mode==='scalping'){
-      const specs={H1:'1h',H4:'4h'};
-      const entries=await Promise.all(Object.entries(specs).map(async ([name,iv])=>{
-        const d=await request('/market-candles?symbol='+encodeURIComponent(selectedSymbol)+'&interval='+iv);
-        const candles=(d.values||[]).map(c=>({datetime:c.datetime,open:+c.open,high:+c.high,low:+c.low,close:+c.close}));
-        if(candles.length<20)throw new Error(name+' context unavailable: at least 20 verified candles are required.');
-        return [name,candles.slice(-100)];
-      }));
-      higherTimeframes=Object.fromEntries(entries);
-    }
+    const specs={H4:'4h',H1:'1h',M15:'15min',M5:'5min'};
+    const entries=await Promise.all(Object.entries(specs).map(async ([name,iv])=>{
+      if(name===timeframe)return [name,rows.slice(-100)];
+      const d=await request('/market-candles?symbol='+encodeURIComponent(selectedSymbol)+'&interval='+iv).catch(error=>{console.info('Optional timeframe unavailable:',error.message);return {values:[]};});
+      const candles=(d.values||[]).map(c=>({datetime:c.datetime,open:+c.open,high:+c.high,low:+c.low,close:+c.close}));
+      if(candles.length<20)return [name,[]];
+      return [name,candles.slice(-100)];
+    }));
+    const higherTimeframes=Object.fromEntries(entries);
     const d=await request('/api/supply-demand/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:selectedSymbol,timeframe,currentPrice:price,candles:rows,analysisMode:mode,higherTimeframes})});
     if(symbol()===selectedSymbol)setAnalysis(d);
     return d;
@@ -1439,5 +1438,6 @@
 })();
 </script>
 <script type="module" src="./vela-chart.js"></script>
+<script type="module" src="./market-intelligence.js"></script>
 
 </body></html>

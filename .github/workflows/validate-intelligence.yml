@@ -1,0 +1,37 @@
+name: Validate PATWIN AI intelligence upgrade
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'worker/**'
+      - 'www/**'
+      - '.github/workflows/validate-intelligence.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'worker/**'
+      - 'www/**'
+      - '.github/workflows/validate-intelligence.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install Worker dependencies
+        working-directory: worker
+        run: npm install
+      - name: Type-check Cloudflare Worker
+        working-directory: worker
+        run: npm run typecheck
+      - name: Check browser module syntax
+        run: |
+          node --check www/vela-chart.js
+          node --check www/market-intelligence.js

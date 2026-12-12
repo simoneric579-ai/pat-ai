@@ -1091,6 +1091,7 @@
   }
   function setAnalysis(d){
     lastAnalysis=d;
+    window.dispatchEvent(new CustomEvent('patwin:analysis',{detail:d}));
     renderSetupSignals(d);
     if (window.PatwinVelaChart) window.PatwinVelaChart.drawAnalysis(d); else window.PATWIN_PENDING_ANALYSIS=d;
     const side=d.signal||'WAIT';
@@ -1439,5 +1440,6 @@
 })();
 </script>
 <script type="module" src="./vela-chart.js"></script>
+<script type="module" src="./market-intelligence.js"></script>
 
 </body></html>

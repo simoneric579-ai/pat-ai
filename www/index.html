@@ -1151,7 +1151,7 @@
     const higherTimeframes=Object.fromEntries(entries);
     const missing=Object.entries(higherTimeframes).filter(([k,a])=>a.length<20).map(([k])=>k);
     if(mode==='scalping'&&missing.some(k=>['H1','H4'].includes(k)))throw new Error('Institutional Scalping is WAIT: verified H1 and H4 context is missing.');
-    const d=await request('/api/supply-demand/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:selectedSymbol,timeframe,currentPrice:price,candles:rows,analysisMode:mode,higherTimeframes})});
+    const d=await request('/api/supply-demand/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:selectedSymbol,timeframe,currentPrice:price,candles:rows,analysisMode:mode,higherTimeframes,learningProfileId:(()=>{let id=localStorage.getItem("patwin_eric_learning_id");if(!id){id=crypto.randomUUID?crypto.randomUUID():("local-"+Date.now()+"-"+Math.random().toString(36).slice(2));localStorage.setItem("patwin_eric_learning_id",id);}return id;})()})});
     if(symbol()===selectedSymbol)setAnalysis(d);
     return d;
   }

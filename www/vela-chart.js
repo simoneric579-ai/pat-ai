@@ -98,16 +98,11 @@ const patwinProvider = {
         if (!rows.length || !(price > 0) || !Number.isFinite(quoteTime) || Date.now() - quoteTime > 180000) return;
         const last = rows[rows.length - 1];
         const bucket = Math.floor(quoteTime / duration) * duration;
-        let liveBar;
-        if (bucket > last.time) {
-          liveBar = { time: bucket, open: last.close, high: Math.max(last.close, price), low: Math.min(last.close, price), close: price, volume: 0 };
-        } else {
-          liveBar = { ...last, high: Math.max(last.high, price), low: Math.min(last.low, price), close: price };
-        }
-        if (symbol === activeSymbol && tf === activeTf) {
-          if (bucket > last.time) lastBars = [...lastBars, liveBar].slice(-500);
-          else lastBars = [...lastBars.slice(0, -1), liveBar];
-        }
+        // Do not fabricate a new candle's open when the Worker candle endpoint
+        // has not yet rolled to the new interval. Wait for its verified OHLC bar.
+        if (bucket > last.time) return;
+        const liveBar = { ...last, high: Math.max(last.high, price), low: Math.min(last.low, price), close: price };
+        if (symbol === activeSymbol && tf === activeTf) lastBars = [...lastBars.slice(0, -1), liveBar];
         onBar(liveBar);
       } catch (error) {
         console.info('PAT-AI Vela feed poll:', error.message);

@@ -55,8 +55,9 @@ async function sd(req:Request,env:Env){
  const htfAligned=mode!=="scalping"||(side==="BUY"&&h1Bias==="bullish"&&h4Bias==="bullish")||(side==="SELL"&&h1Bias==="bearish"&&h4Bias==="bearish");
  const qualified=side!=="WAIT"&&d.confidence>=70&&alignedZone&&nearZone&&entryInsideZone&&directionValid&&rr>=1.5&&entry>=lo&&entry<=hi&&htfAligned;
  d.analysis_mode=mode;
- if(mode==="scalping"&&!htfAligned)reasons.push("H1 and H4 directional context do not both align with the proposed scalp. Wait for alignment.");
+
  const reasons=Array.isArray(d.why_we_take_trade)?d.why_we_take_trade.filter((x:any)=>typeof x==="string"):[];
+ if(mode==="scalping"&&!htfAligned)reasons.push("H1 and H4 directional context do not both align with the proposed scalp. Wait for alignment.");
  if(!alignedZone)reasons.push("No verified fresh zone of the required direction survived candle-by-candle validation.");
  if(alignedZone&&!nearZone)reasons.push("Live price is not near the validated zone; wait for a pullback.");
  if(alignedZone&&nearZone&&!entryInsideZone)reasons.push("The proposed entry is outside the validated zone; wait for a price inside the zone.");

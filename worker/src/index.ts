@@ -27,7 +27,7 @@ async function sd(req:Request,env:Env){
  const mode=["standard","super","scalping"].includes(String(b.analysisMode||"super"))?String(b.analysisMode||"super"):"super";
  const intervalMap:Record<string,string>={M5:"5min",M15:"15min",M30:"30min",H1:"1h",H4:"4h",D1:"1day"};
  if(!env.TWELVE_DATA_API_KEY&&!env.FINNHUB_API_KEY)return json({error:"No live market-data provider is configured. Eric will not analyze browser-supplied or simulated candles."},503);
- let candles:LiveCandle[],price:number;
+ let candles:LiveCandleSet,price:number;
  try{
   const [liveRows,priceResponse]=await Promise.all([
    fetchLiveCandles(env,symbol,intervalMap[tf]!,100),
@@ -138,7 +138,7 @@ async function ericCouncil(req:Request,env:Env){
  if(!/^[A-Z0-9._-]{3,24}$/.test(symbol)||!["M5","M15","M30","H1","H4","D1"].includes(tf))return json({error:"Invalid symbol or timeframe."},400);
  const intervalMap:Record<string,string>={M5:"5min",M15:"15min",M30:"30min",H1:"1h",H4:"4h",D1:"1day"};
  if(!env.TWELVE_DATA_API_KEY&&!env.FINNHUB_API_KEY)return json({error:"No live market-data provider is configured. Council will not use browser-supplied candles."},503);
- let candles:LiveCandle[]=[],verifiedPrice:number|null=null;
+ let candles:LiveCandleSet=[],verifiedPrice:number|null=null;
  try{
   const [rows,quoteResponse]=await Promise.all([
    fetchLiveCandles(env,symbol,intervalMap[tf]!,80),

@@ -342,13 +342,14 @@ async function fetchFinnhubCandles(env:Env,symbol:string,interval:string,count:n
  return d.t.map((t:number,i:number)=>({datetime:new Date(t*1000).toISOString().replace("T"," ").slice(0,19),open:Number(d.o[i]),high:Number(d.h[i]),low:Number(d.l[i]),close:Number(d.c[i]),volume:d.v?.[i]==null?undefined:Number(d.v[i])})).filter((c:LiveCandle)=>[c.open,c.high,c.low,c.close].every(Number.isFinite)&&c.high>=Math.max(c.open,c.close,c.low)&&c.low<=Math.min(c.open,c.close)).slice(-count);
 }
 async function fetchLiveCandles(env:Env,symbol:string,interval:string,outputsize=200):Promise<LiveCandleSet>{
- const payload=await providerCached(env,"ohlc_"+symbol+"_"+interval,cacheTtl(interval),async()=>{
+ const bucket=Math.min(500,Math.max(100,Math.ceil(outputsize/100)*100));
+ const payload=await providerCached(env,"ohlc_"+symbol+"_"+interval+"_"+bucket,cacheTtl(interval),async()=>{
   let primaryError="Twelve Data key is not configured.";
-  if(env.TWELVE_DATA_API_KEY){try{const u="https://api.twelvedata.com/time_series?symbol="+encodeURIComponent(providerSymbol(symbol))+"&interval="+encodeURIComponent(interval)+"&outputsize="+Math.min(500,Math.max(100,outputsize))+"&timezone=UTC&apikey="+encodeURIComponent(env.TWELVE_DATA_API_KEY),r=await fetch(u),d:any=await r.json().catch(()=>({}));
+  if(env.TWELVE_DATA_API_KEY){try{const u="https://api.twelvedata.com/time_series?symbol="+encodeURIComponent(providerSymbol(symbol))+"&interval="+encodeURIComponent(interval)+"&outputsize="+bucket+"&timezone=UTC&apikey="+encodeURIComponent(env.TWELVE_DATA_API_KEY),r=await fetch(u),d:any=await r.json().catch(()=>({}));
    if(r.ok&&d.status!=="error"&&Array.isArray(d.values)){const rows=d.values.slice().reverse().map((v:any)=>({datetime:String(v.datetime||""),open:Number(v.open),high:Number(v.high),low:Number(v.low),close:Number(v.close),volume:v.volume==null?undefined:Number(v.volume)})).filter((c:LiveCandle)=>[c.open,c.high,c.low,c.close].every(Number.isFinite)&&c.high>=Math.max(c.open,c.close,c.low)&&c.low<=Math.min(c.open,c.close,c.high));if(rows.length>=20)return {rows,source:"Twelve Data"};}
    primaryError=d.message||"Twelve Data returned insufficient valid candles.";
   }catch(e){primaryError=e instanceof Error?e.message:"Twelve Data request failed.";}}
-  try{return {rows:await fetchFinnhubCandles(env,symbol,interval,Math.max(100,outputsize)),source:"Finnhub backup"};}catch(e){throw Error(primaryError+" Finnhub fallback: "+(e instanceof Error?e.message:"unavailable"));}
+  try{return {rows:await fetchFinnhubCandles(env,symbol,interval,bucket),source:"Finnhub backup"};}catch(e){throw Error(primaryError+" Finnhub fallback: "+(e instanceof Error?e.message:"unavailable"));}
  });
  const rows=(payload.rows||[]).slice(-outputsize) as LiveCandleSet;rows.feedSource=payload.source||"unknown";rows.feedCached=!!payload.__cached;rows.feedStale=!!payload.__stale;rows.feedTimestamp=new Date(Number(payload.__storedAt)||Date.now()).toISOString();return rows;
 }

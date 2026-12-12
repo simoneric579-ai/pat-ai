@@ -1445,7 +1445,7 @@
     pairAnalysisTimer=setTimeout(()=>runSupplyDemand().catch(e=>setText('scan-summary','Live analysis unavailable: '+e.message)),250);
   });
   if($('pair-select'))$('pair-select').addEventListener('change',()=>{window.PatwinVelaChart?.setMarket($('pair-select').value,tf());});
-  document.querySelectorAll('.tf-btn').forEach(b=>b.addEventListener('click',()=>{setTimeout(()=>{livePrice().catch(()=>{});window.PatwinVelaChart?.setMarket($('pair-select')?.value||'XAUUSD',tf());},0);}));
+  document.querySelectorAll('.tf-btn').forEach(b=>b.addEventListener('click',()=>{setTimeout(()=>{const selected=symbol(),selectedTf=tf();livePrice(selected).catch(()=>{});window.PatwinVelaChart?.setMarket($('pair-select')?.value||'XAUUSD',selectedTf);setText('scan-summary','Timeframe changed to '+selectedTf+'. Fetching fresh candles for Eric analysis…');setText('setup-signal-subtitle',selected+' '+selectedTf+' • refreshing analysis…');clearTimeout(pairAnalysisTimer);pairAnalysisTimer=setTimeout(()=>runSupplyDemand().catch(e=>setText('scan-summary','Live analysis unavailable: '+e.message)),250);},0);}));
   async function refresh(){
     try{await livePrice();}catch(e){setText('live-price','Unavailable');}
   }

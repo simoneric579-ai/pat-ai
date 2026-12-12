@@ -1363,7 +1363,8 @@
     if(b){e.preventDefault();e.stopImmediatePropagation();notify('Execution requires a single verified entry, stop and target plus explicit confirmation.');}
   },true);
   if($('pair-select'))$('pair-select').addEventListener('change',()=>{setText('selected-pair-label',symbol().replace(/([A-Z]{3})([A-Z]{3})/,'$1/$2'));setText('selected-live-price','Loading…');setText('scan-summary','Selected '+symbol()+'. Fetching live market data…');setText('setup-signal-subtitle','Selected '+symbol()+' • run analysis to refresh setup signals.');livePrice().catch(e=>{setText('selected-live-price','Unavailable');setText('scan-summary','Live price unavailable: '+e.message);});});
-  document.querySelectorAll('.tf-btn').forEach(b=>b.addEventListener('click',()=>{setTimeout(()=>livePrice().catch(()=>{}),0);}));
+  if($('pair-select'))$('pair-select').addEventListener('change',()=>{window.PatwinVelaChart?.setMarket($('pair-select').value,tf());});
+  document.querySelectorAll('.tf-btn').forEach(b=>b.addEventListener('click',()=>{setTimeout(()=>{livePrice().catch(()=>{});window.PatwinVelaChart?.setMarket($('pair-select')?.value||'XAUUSD',tf());},0);}));
   async function refresh(){
     try{await livePrice();}catch(e){setText('live-price','Unavailable');}
   }

@@ -173,25 +173,14 @@
           <div class="flex items-center justify-between text-[11px]">
             <div class="flex gap-1.5">
               <button id="btn-mode-eric" class="hidden" type="button" aria-hidden="true">Legacy chart disabled</button>
-              <button id="btn-mode-tv" class="px-2.5 py-1 rounded-lg bg-cyan-500/20 text-cyan-300 font-bold border border-cyan-500/35">Trade View • Live Candles</button>
+              <button id="btn-mode-tv" class="px-2.5 py-1 rounded-lg bg-cyan-500/20 text-cyan-300 font-bold border border-cyan-500/35">TradingView • Advanced Chart</button>
             </div>
             <span id="zone-score-pill" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-semibold">Zone validation: waiting for live analysis</span>
           </div>
           <div id="eric-chart-wrap" class="hidden" aria-hidden="true"></div>
-          <div id="tradeview-toolbar" class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-700/80 bg-slate-950/90 p-2">
- <span class="text-[10px] uppercase tracking-wider font-bold text-slate-400 px-1">Chart tools</span>
- <button data-tv-tool="cursor" class="px-2.5 py-1.5 rounded-lg border border-cyan-400/50 bg-cyan-500/25 text-cyan-200 text-xs">↖ Cursor</button>
- <button data-tv-tool="horizontal" class="px-2.5 py-1.5 rounded-lg border border-slate-700 text-slate-300 text-xs">— Horizontal</button>
- <button data-tv-tool="trendline" class="px-2.5 py-1.5 rounded-lg border border-slate-700 text-slate-300 text-xs">／ Trendline</button>
- <button data-tv-tool="rectangle" class="px-2.5 py-1.5 rounded-lg border border-slate-700 text-slate-300 text-xs">▱ Zone</button>
- <span class="h-5 w-px bg-slate-700 mx-1"></span>
- <button data-tv-type="candles" class="px-2.5 py-1.5 rounded-lg bg-cyan-500/25 text-cyan-200 text-xs">Candles</button>
- <button data-tv-type="line" class="px-2.5 py-1.5 rounded-lg border border-slate-700 text-slate-300 text-xs">Line</button>
- <button data-tv-action="volume" class="px-2.5 py-1.5 rounded-lg border border-slate-700 text-slate-300 text-xs">Volume</button>
- <button data-tv-action="fit" class="px-2.5 py-1.5 rounded-lg border border-slate-700 text-slate-300 text-xs">Fit</button>
- <button data-tv-action="refresh" class="px-2.5 py-1.5 rounded-lg border border-slate-700 text-slate-300 text-xs">↻ Refresh</button>
- <button data-tv-action="clear" class="px-2.5 py-1.5 rounded-lg border border-slate-700 text-slate-300 text-xs">Clear drawings</button>
- <button data-tv-action="live" class="px-2.5 py-1.5 rounded-lg border border-emerald-500/40 text-emerald-300 text-xs">● LIVE ON</button>
+          <div id="tradeview-toolbar" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-700/80 bg-slate-950/90 p-3">
+ <div class="text-xs font-semibold text-slate-200">TradingView Advanced Chart</div>
+ <div class="text-[10px] text-slate-400">Native TradingView drawing toolbar, indicators, chart types, zoom and symbol controls are inside the chart.</div>
 </div>
 <div id="tv-chart-wrap" class="relative h-[460px] sm:h-[580px] xl:h-[680px] w-full rounded-xl overflow-hidden border border-slate-700/80 bg-slate-950 shadow-inner">
             <div id="vela-chart" class="w-full h-full min-h-[420px]"></div>
@@ -203,7 +192,7 @@
             <button id="btn-pick-tv-chart" type="button" class="px-3 py-2 rounded-lg bg-slate-800 text-slate-100 text-xs font-semibold border border-slate-700">Upload chart screenshot</button>
             <button id="btn-analyze-tv-chart" type="button" class="px-3 py-2 rounded-lg bg-cyan-500/20 text-cyan-200 text-xs font-semibold border border-cyan-500/35">Analyze screenshot</button>
           </div>
-          <p class="text-[10px] text-slate-500">Trade View uses a lightweight candlestick renderer for faster pair and timeframe switching. Eric analyses verified Worker OHLC candles independently of the chart, then overlays validated supply and demand levels here.</p>
+          <p class="text-[10px] text-slate-500">Official TradingView Advanced Chart widget. Use its native drawing tools and indicators. Eric AI analyses independently verified Worker OHLC data; TradingView widget data is displayed separately.</p>
           <div id="ai-scan-banner" class="p-3.5 rounded-xl bg-slate-900/75 border border-cyan-500/25 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div>
               <span class="font-bold text-cyan-300">Eric V6.0 Market Read:</span>

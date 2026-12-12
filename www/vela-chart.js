@@ -1,9 +1,17 @@
 const WORKER_DEFAULT = 'https://pat-ai.simoneric579.workers.dev';
 const SYMBOLS = [
-  'XAUUSD','XAGUSD','EURUSD','GBPUSD','USDJPY','USDCHF','USDCAD','AUDUSD','NZDUSD',
-  'GBPJPY','EURJPY','AUDJPY','EURAUD','GBPAUD','EURGBP','CADJPY','CHFJPY',
-  'BTCUSD','ETHUSD','BNBUSD','SOLUSD','XRPUSD','ADAUSD','DOGEUSD',
-  'NAS100','US30','US500','GER40','UK100'
+  'EURUSD', 'GBPUSD', 'USDJPY', 'USDCHF', 'USDCAD', 'AUDUSD',
+  'NZDUSD', 'EURGBP', 'EURJPY', 'EURCHF', 'EURAUD', 'EURNZD',
+  'EURCAD', 'GBPJPY', 'GBPCHF', 'GBPAUD', 'GBPCAD', 'GBPNZD',
+  'AUDJPY', 'AUDNZD', 'AUDCAD', 'AUDCHF', 'NZDJPY', 'NZDCAD',
+  'NZDCHF', 'CADJPY', 'CADCHF', 'CHFJPY', 'USDZAR', 'USDMXN',
+  'USDTRY', 'USDSEK', 'USDNOK', 'USDSGD', 'USDHKD', 'USDPLN',
+  'USDHUF', 'USDCNH', 'EURTRY', 'EURZAR', 'GBPZAR', 'XAUUSD',
+  'XAGUSD', 'XPTUSD', 'XPDUSD', 'WTI', 'BRENT', 'NATGAS',
+  'COPPER', 'BTCUSD', 'ETHUSD', 'BNBUSD', 'SOLUSD', 'XRPUSD',
+  'ADAUSD', 'DOGEUSD', 'AVAXUSD', 'DOTUSD', 'LINKUSD', 'LTCUSD',
+  'BCHUSD', 'TRXUSD', 'TONUSD', 'SHIBUSD', 'UNIUSD', 'ATOMUSD',
+  'NEARUSD', 'ETCUSD', 'XLMUSD'
 ];
 const TF_TO_API = { '5':'5min', '15':'15min', '30':'30min', '60':'1h', '240':'4h', '1D':'1day' };
 const TF_TO_MS = { '5':300000, '15':900000, '30':1800000, '60':3600000, '240':14400000, '1D':86400000 };
@@ -73,7 +81,7 @@ const patwinProvider = {
     return SYMBOLS.map(ticker => ({
       ticker,
       description: ticker === 'XAUUSD' ? 'Gold Spot' : ticker === 'XAGUSD' ? 'Silver Spot' : ticker,
-      type: ticker.endsWith('USD') && ['BTCUSD','ETHUSD','BNBUSD','SOLUSD','XRPUSD','ADAUSD','DOGEUSD'].includes(ticker) ? 'crypto' : 'forex'
+      type: {"EURUSD":"forex","GBPUSD":"forex","USDJPY":"forex","USDCHF":"forex","USDCAD":"forex","AUDUSD":"forex","NZDUSD":"forex","EURGBP":"forex","EURJPY":"forex","EURCHF":"forex","EURAUD":"forex","EURNZD":"forex","EURCAD":"forex","GBPJPY":"forex","GBPCHF":"forex","GBPAUD":"forex","GBPCAD":"forex","GBPNZD":"forex","AUDJPY":"forex","AUDNZD":"forex","AUDCAD":"forex","AUDCHF":"forex","NZDJPY":"forex","NZDCAD":"forex","NZDCHF":"forex","CADJPY":"forex","CADCHF":"forex","CHFJPY":"forex","USDZAR":"forex","USDMXN":"forex","USDTRY":"forex","USDSEK":"forex","USDNOK":"forex","USDSGD":"forex","USDHKD":"forex","USDPLN":"forex","USDHUF":"forex","USDCNH":"forex","EURTRY":"forex","EURZAR":"forex","GBPZAR":"forex","XAUUSD":"commodity","XAGUSD":"commodity","XPTUSD":"commodity","XPDUSD":"commodity","WTI":"commodity","BRENT":"commodity","NATGAS":"commodity","COPPER":"commodity","BTCUSD":"crypto","ETHUSD":"crypto","BNBUSD":"crypto","SOLUSD":"crypto","XRPUSD":"crypto","ADAUSD":"crypto","DOGEUSD":"crypto","AVAXUSD":"crypto","DOTUSD":"crypto","LINKUSD":"crypto","LTCUSD":"crypto","BCHUSD":"crypto","TRXUSD":"crypto","TONUSD":"crypto","SHIBUSD":"crypto","UNIUSD":"crypto","ATOMUSD":"crypto","NEARUSD":"crypto","ETCUSD":"crypto","XLMUSD":"crypto"}[ticker] || 'forex'
     }));
   },
   async getBars(ticker, timeframe, range) {

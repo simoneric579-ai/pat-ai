@@ -1109,7 +1109,7 @@
   function setAnalysis(d){
     lastAnalysis=d;
     renderSetupSignals(d);
-    if (window.PatwinVelaChart) window.PatwinVelaChart.drawAnalysis(d); else window.PATWIN_PENDING_ANALYSIS=d;
+    if (window.PatwinVelaChart) { window.PatwinVelaChart.drawAnalysis(d); window.PatwinVelaChart.drawNewsEvents(d.news_context?.events||[]); } else { window.PATWIN_PENDING_ANALYSIS=d; window.PATWIN_PENDING_NEWS=d.news_context?.events||[]; }
     const side=d.signal||'WAIT';
     setText('scan-summary',(d.entry_status==='PENDING_ZONE_RETEST'?'VALID '+side+' SETUP — WAIT FOR ZONE RETEST: ':side==='WAIT'?'WAIT / NO TRADE: ':side+' '+symbol()+': ')+(d.summary||d.reason||(d.reasons||[]).join(' ')||'No verified setup.'));
     setText('scan-confidence',String(d.confidence??0)+'/100 evidence score — not win probability');

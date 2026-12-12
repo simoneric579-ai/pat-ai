@@ -1129,7 +1129,7 @@
       if(name===timeframe)return [name,rows.slice(-100)];
       const d=await request('/market-candles?symbol='+encodeURIComponent(selectedSymbol)+'&interval='+iv);
       const candles=(d.values||[]).map(c=>({datetime:c.datetime,open:+c.open,high:+c.high,low:+c.low,close:+c.close}));
-      if(candles.length<20)throw new Error(name+' context unavailable: at least 20 verified candles are required.');
+      if(candles.length<20)return [name,[]];
       return [name,candles.slice(-100)];
     }));
     const higherTimeframes=Object.fromEntries(entries);

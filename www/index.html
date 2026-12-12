@@ -629,7 +629,7 @@
       if (!container) return;
       const rawSymbol = currentPair.replaceAll('/', '').toUpperCase();
       const tvSym = rawSymbol === 'XAUUSD' ? 'OANDA:XAUUSD' : rawSymbol === 'XAGUSD' ? 'OANDA:XAGUSD' : /^[A-Z]{6}$/.test(rawSymbol) ? 'FX:' + rawSymbol : 'TVC:' + rawSymbol;
-      const tvInterval = currentTf === 'M15' ? '15' : currentTf === 'H1' ? '60' : currentTf === 'H4' ? '240' : 'D';
+      const tvInterval = currentTf === 'M5' ? '5' : currentTf === 'M15' ? '15' : currentTf === 'H1' ? '60' : currentTf === 'H4' ? '240' : 'D';
       container.innerHTML = '';
       if (typeof TradingView !== 'undefined') {
         new TradingView.widget({

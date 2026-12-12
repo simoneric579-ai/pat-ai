@@ -135,23 +135,36 @@ async function ericCouncil(req:Request,env:Env){
  if(!b||typeof b!=="object")return json({error:"A JSON market context is required."},400);
  const symbol=String(b.symbol||"XAUUSD").toUpperCase(),tf=String(b.timeframe||"H1").toUpperCase();
  if(!/^[A-Z0-9._-]{3,24}$/.test(symbol)||!["M5","M15","M30","H1","H4","D1"].includes(tf))return json({error:"Invalid symbol or timeframe."},400);
- const candles=Array.isArray(b.candles)?b.candles.slice(-80).filter((c:any)=>c&&["open","high","low","close"].every(k=>Number.isFinite(Number(c[k])))).map((c:any)=>({datetime:String(c.datetime||""),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)})):[];
+ const intervalMap:Record<string,string>={M5:"5min",M15:"15min",M30:"30min",H1:"1h",H4:"4h",D1:"1day"};
+ if(!env.TWELVE_DATA_API_KEY)return json({error:"Live Twelve Data is not configured. Council will not use browser-supplied candles."},503);
+ let candles:LiveCandle[]=[],verifiedPrice:number|null=null;
+ try{
+  const [rows,quoteResponse]=await Promise.all([
+   fetchLiveCandles(env,symbol,intervalMap[tf]!,80),
+   fetch("https://api.twelvedata.com/price?symbol="+encodeURIComponent(providerSymbol(symbol))+"&apikey="+encodeURIComponent(env.TWELVE_DATA_API_KEY))
+  ]);
+  const quote:any=await quoteResponse.json().catch(()=>({}));
+  if(!quoteResponse.ok||quote.status==="error"||!Number.isFinite(Number(quote.price))||Number(quote.price)<=0)throw new Error(quote.message||"Live quote unavailable.");
+  candles=rows.slice(-80);verifiedPrice=Number(quote.price);
+ }catch(e){return json({error:"Eric Council live market verification failed: "+(e instanceof Error?e.message:"feed unavailable")},503);}
  const timeframeNames=["H4","H1","M15","M5"];
  const multiTimeframes:any={};
  const timeframeErrors:string[]=[];
- if(b.timeframes&&typeof b.timeframes==="object"){
-  for(const name of timeframeNames){
-   const raw=Array.isArray(b.timeframes[name])?b.timeframes[name]:[];
-   const rows=raw.slice(-60).filter((c:any)=>c&&["open","high","low","close"].every(k=>Number.isFinite(Number(c[k]))&&Number(c[k])>0)&&Number(c.high)>=Math.max(Number(c.open),Number(c.close),Number(c.low))&&Number(c.low)<=Math.min(Number(c.open),Number(c.close),Number(c.high))).map((c:any)=>({datetime:String(c.datetime||""),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)}));
-   if(rows.length<20)timeframeErrors.push(name+" has fewer than 20 valid OHLC candles.");
-   for(let i=1;i<rows.length;i++){const prev=Date.parse(rows[i-1].datetime.replace(" ","T")+"Z"),cur=Date.parse(rows[i].datetime.replace(" ","T")+"Z");if(Number.isFinite(prev)&&Number.isFinite(cur)&&cur<=prev){timeframeErrors.push(name+" candle timestamps are not strictly chronological.");break;}}
-   const last=rows.at(-1),lastMs=last?Date.parse(last.datetime.replace(" ","T")+"Z"):NaN;
-   if(Number.isFinite(lastMs)&&lastMs>Date.now()+30*60*1000)timeframeErrors.push(name+" feed contains future-dated candles.");
-   multiTimeframes[name]=rows;
-  }
- }else timeframeErrors.push("Four-timeframe market evidence was not supplied.");
+ const tfIntervals:Record<string,string>={H4:"4h",H1:"1h",M15:"15min",M5:"5min"};
+ const pulled=await Promise.all(timeframeNames.map(async name=>{
+  if(name===tf)return [name,candles] as const;
+  try{return [name,(await fetchLiveCandles(env,symbol,tfIntervals[name]!,80)).slice(-60)] as const;}
+  catch(e){return [name,[]] as const;}
+ }));
+ for(const [name,raw] of pulled){
+  const rows=raw.slice(-60);
+  if(rows.length<20)timeframeErrors.push(name+" has fewer than 20 verified live OHLC candles.");
+  for(let i=1;i<rows.length;i++){const prev=Date.parse(rows[i-1]!.datetime.replace(" ","T")+"Z"),cur=Date.parse(rows[i]!.datetime.replace(" ","T")+"Z");if(Number.isFinite(prev)&&Number.isFinite(cur)&&cur<=prev){timeframeErrors.push(name+" candle timestamps are not strictly chronological.");break;}}
+  const last=rows.at(-1),lastMs=last?Date.parse(last.datetime.replace(" ","T")+"Z"):NaN;
+  if(Number.isFinite(lastMs)&&lastMs>Date.now()+30*60*1000)timeframeErrors.push(name+" feed contains future-dated candles.");
+  multiTimeframes[name]=rows;
+ }
  const multiTfReady=timeframeNames.every(n=>Array.isArray(multiTimeframes[n])&&multiTimeframes[n].length>=20)&&timeframeErrors.length===0;
- const price=Number(b.currentPrice),verifiedPrice=Number.isFinite(price)&&price>0?price:null;
  const requestedNews=typeof b.newsContext==="string"?b.newsContext.trim():"";
  const newsFeed=requestedNews?null:await fetchLiveEconomicEvents(env,["USD","EUR","GBP","JPY"]);
  const newsText=requestedNews?requestedNews:(newsFeed&&newsFeed.events.length?"Verified economic calendar ("+newsFeed.source+"): "+JSON.stringify(newsFeed.events).slice(0,2500):"No verified economic calendar events returned ("+(newsFeed?.source||"unavailable")+"). News risk remains unverified.");
@@ -493,7 +506,11 @@ async function institutionalSignal(req:Request,env:Env){
  if(!b||typeof b!=="object")return json({error:"JSON market context required."},400);
  const symbol=String(b.symbol||"XAUUSD").toUpperCase();
  if(!/^[A-Z0-9._-]{3,24}$/.test(symbol))return json({error:"Invalid symbol."},400);
- const names=["H4","H1","M15","M5"],data:any=b.timeframes||{};
+ const names=["H4","H1","M15","M5"],data:any={};
+ if(!env.TWELVE_DATA_API_KEY)return json({engine:"Patwin Institutional Signal Engine",symbol,decision:"WAIT",score:0,blocked:true,reason:"Live Twelve Data is not configured; no client-supplied candle data was accepted."},503);
+ const intervals:Record<string,string>={H4:"4h",H1:"1h",M15:"15min",M5:"5min"};
+ const liveSets=await Promise.all(names.map(async name=>{try{return [name,await fetchLiveCandles(env,symbol,intervals[name]!,80)] as const;}catch(e){return [name,[]] as const;}}));
+ for(const [name,rows] of liveSets)data[name]=rows;
  const sets:Record<string,SignalCandle[]>={};
  const problems:string[]=[];
  for(const name of names){

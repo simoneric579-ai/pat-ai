@@ -528,7 +528,9 @@ async function institutionalSignal(req:Request,env:Env){
  const side=bull?"BUY":bear?"SELL":"WAIT";
  const m15=stats.M15,m5=stats.M5,h4=stats.H4,h1=stats.H1;
  const sweep=side==="BUY"?m15.bullSweep:side==="SELL"?m15.bearSweep:false;
- const zoneNear=side==="BUY"?Math.abs(m15.close-m15.priorLow)<=Math.max(m15.atr*1.5,0.0000001):side==="SELL"?Math.abs(m15.priorHigh-m15.close)<=Math.max(m15.atr*1.5,0.0000001):false;
+ const m15Zone=detectHistoricalZone(sets.M15,sets.M15.length-1);
+ const zoneLow=m15Zone?Math.min(m15Zone.proximal,m15Zone.distal):0,zoneHigh=m15Zone?Math.max(m15Zone.proximal,m15Zone.distal):0;
+ const zoneNear=!!m15Zone&&((side==="BUY"&&m15Zone.type==="demand")||(side==="SELL"&&m15Zone.type==="supply"))&&m15.close>=zoneLow-m15.atr*1.5&&m15.close<=zoneHigh+m15.atr*1.5;
  const trigger=side!=="WAIT"&&m5.trigger===side;
  const components={structure:side==="WAIT"?0:25,timeframe_confluence:side==="WAIT"?0:20,liquidity_sweep:sweep?20:0,supply_demand_proximity:zoneNear?20:0,entry_momentum:trigger?15:0};
  let score=Object.values(components).reduce((a:any,v:any)=>a+v,0) as number;
@@ -558,7 +560,7 @@ async function institutionalSignal(req:Request,env:Env){
  if(newsBlocked)reasons.push("Blocked: high-impact event within 30 minutes ("+blockers.map(e=>e.currency+" "+e.title).join(", ")+").");
  if(!newsVerified)reasons.push("Economic calendar source is unverified; check News IQ before trading.");
  if(decision==="WAIT"&&!reasons.length)reasons.push("Score or safety gates did not meet the 75/100 threshold.");
- return json({engine:"Patwin Institutional Signal Engine",version:"1.0",symbol,generated_at_utc:new Date().toISOString(),decision,score,score_meaning:"Evidence score, not win probability.",components,timeframe_bias:{H4:h4.trend,H1:h1.trend,M15:m15.trend,M5:m5.trend},alignment:bull?"Bullish across all four timeframes":bear?"Bearish across all four timeframes":"Mixed / conflicting",liquidity_sweep:sweep?"Confirmed": "Not confirmed",zone_proximity:zoneNear?"Recent range-edge reaction candidate":"Not confirmed",entry_trigger:trigger?"M5 directional momentum confirmed":"Waiting for M5 confirmation",news:{source:calendar.source,verified:newsVerified,blocked:newsBlocked,blocking_events:blockers},plan:entry===null?null:{entry,stop_loss:stop,tp1:targets[0],tp2:targets[1],tp3:targets[2],risk_reward:["1:1.5","1:2","1:3"]},reasons,missing_evidence:[],execution:"ANALYSIS_ONLY — no order was placed."});
+ return json({engine:"Patwin Institutional Signal Engine",version:"1.0",symbol,generated_at_utc:new Date().toISOString(),decision,score,score_meaning:"Evidence score, not win probability.",components,timeframe_bias:{H4:h4.trend,H1:h1.trend,M15:m15.trend,M5:m5.trend},alignment:bull?"Bullish across all four timeframes":bear?"Bearish across all four timeframes":"Mixed / conflicting",liquidity_sweep:sweep?"Confirmed": "Not confirmed",zone_proximity:zoneNear?"Fresh OHLC-validated "+m15Zone!.type+" base and displacement zone near price":"No fresh direction-aligned M15 supply/demand zone near price",supply_demand_zone:m15Zone?{type:m15Zone.type,proximal_price:m15Zone.proximal,distal_price:m15Zone.distal,base_start_index:m15Zone.start,base_end_index:m15Zone.end,departure_end_index:m15Zone.departEnd,freshness:"Fresh (untested after departure)"}:null,entry_trigger:trigger?"M5 directional momentum confirmed":"Waiting for M5 confirmation",news:{source:calendar.source,verified:newsVerified,blocked:newsBlocked,blocking_events:blockers},plan:entry===null?null:{entry,stop_loss:stop,tp1:targets[0],tp2:targets[1],tp3:targets[2],risk_reward:["1:1.5","1:2","1:3"]},reasons,missing_evidence:[],execution:"ANALYSIS_ONLY — no order was placed."});
 }
 
 async function ericOutcomes(req:Request,env:Env){

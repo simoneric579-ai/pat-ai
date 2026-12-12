@@ -1115,30 +1115,42 @@
     setText('sd-sweep',/sweep|liquidity grab/.test(allReasons)?'Evidence noted':'Not confirmed');
     if(d.reasons?.length)appendChat('Eric',d.reasons.join(' '));
   }
-  async function runSupplyDemandImpl(){
+  async function runSupplyDemandImpl(selectedSymbol=symbol()){
     const mode=$('analysis-mode')?.value||'super';
     const timeframe=tf();
     if(mode==='scalping'&&!['M5','M15'].includes(timeframe)){
       throw new Error('Institutional Scalping requires M5 or M15 entry timeframe. Select M5 or M15 first.');
     }
     setText('scan-summary','Fetching verified live price, entry candles and institutional context…');
-    const [price,rows]=await Promise.all([livePrice(),liveCandles()]);
+    const [price,rows]=await Promise.all([livePrice(selectedSymbol),liveCandles(selectedSymbol,timeframe)]);
     let higherTimeframes={};
     if(mode==='scalping'){
       const specs={H1:'1h',H4:'4h'};
       const entries=await Promise.all(Object.entries(specs).map(async ([name,iv])=>{
-        const d=await request('/market-candles?symbol='+encodeURIComponent(symbol())+'&interval='+iv);
+        const d=await request('/market-candles?symbol='+encodeURIComponent(selectedSymbol)+'&interval='+iv);
         const candles=(d.values||[]).map(c=>({datetime:c.datetime,open:+c.open,high:+c.high,low:+c.low,close:+c.close}));
         if(candles.length<20)throw new Error(name+' context unavailable: at least 20 verified candles are required.');
         return [name,candles.slice(-100)];
       }));
       higherTimeframes=Object.fromEntries(entries);
     }
-    const d=await request('/api/supply-demand/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:symbol(),timeframe,currentPrice:price,candles:rows,analysisMode:mode,higherTimeframes})});
-    setAnalysis(d);return d;
+    const d=await request('/api/supply-demand/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:selectedSymbol,timeframe,currentPrice:price,candles:rows,analysisMode:mode,higherTimeframes})});
+    if(symbol()===selectedSymbol)setAnalysis(d);
+    return d;
   }
-  let supplyDemandBusy=false;
-  async function runSupplyDemand(){if(supplyDemandBusy)return null;supplyDemandBusy=true;try{return await runSupplyDemandImpl();}finally{supplyDemandBusy=false;}}
+  let supplyDemandBusy=false,supplyDemandPending=false;
+  async function runSupplyDemand(){
+    if(supplyDemandBusy){supplyDemandPending=true;return null;}
+    supplyDemandBusy=true;
+    try{return await runSupplyDemandImpl(symbol());}
+    finally{
+      supplyDemandBusy=false;
+      if(supplyDemandPending){
+        supplyDemandPending=false;
+        setTimeout(()=>runSupplyDemand().catch(e=>setText('scan-summary','Live analysis unavailable: '+e.message)),0);
+      }
+    }
+  }
   async function runNewsIQImpl(){
     setText('niq-tone','Loading live events…');
     const headline=$('newsiq-input')?.value?.trim()||'';
@@ -1392,7 +1404,18 @@
     const b=e.target.closest('.btn-exec-mt5');
     if(b){e.preventDefault();e.stopImmediatePropagation();notify('Execution requires a single verified entry, stop and target plus explicit confirmation.');}
   },true);
-  if($('pair-select'))$('pair-select').addEventListener('change',()=>{setText('selected-pair-label',symbol().replace(/([A-Z]{3})([A-Z]{3})/,'$1/$2'));setText('selected-live-price','Loading…');setText('scan-summary','Selected '+symbol()+'. Fetching live market data…');setText('setup-signal-subtitle','Selected '+symbol()+' • run analysis to refresh setup signals.');livePrice().catch(e=>{setText('selected-live-price','Unavailable');setText('scan-summary','Live price unavailable: '+e.message);});});
+  let pairAnalysisTimer=null;
+  if($('pair-select'))$('pair-select').addEventListener('change',()=>{
+    const selected=symbol();
+    setText('selected-pair-label',selected.replace(/([A-Z]{3})([A-Z]{3})/,'$1/$2'));
+    setText('selected-live-price','Loading…');
+    setText('scan-summary','Selected '+selected+'. Loading its live quote and chart…');
+    setText('setup-signal-subtitle',selected+' • refreshing analysis…');
+    setText('setup-signal-status','Loading selected pair');
+    livePrice(selected).catch(e=>{if(symbol()===selected){setText('selected-live-price','Unavailable');setText('scan-summary','Live price unavailable: '+e.message);}});
+    clearTimeout(pairAnalysisTimer);
+    pairAnalysisTimer=setTimeout(()=>runSupplyDemand().catch(e=>setText('scan-summary','Live analysis unavailable: '+e.message)),250);
+  });
   if($('pair-select'))$('pair-select').addEventListener('change',()=>{window.PatwinVelaChart?.setMarket($('pair-select').value,tf());});
   document.querySelectorAll('.tf-btn').forEach(b=>b.addEventListener('click',()=>{setTimeout(()=>{livePrice().catch(()=>{});window.PatwinVelaChart?.setMarket($('pair-select')?.value||'XAUUSD',tf());},0);}));
   async function refresh(){
@@ -1401,13 +1424,14 @@
   if($('signal-list'))setText('signal-list','No AI pulse scan has been run yet.');
   renderSetupSignals({signal:'WAIT',confidence:null,zones:[],reasons:[],summary:'Run Eric analysis to generate the first setup signal.'});
   if($('bot-list'))setText('bot-list','No verified MT5 bot sessions are connected.');
-  loadUniverse().finally(()=>{
-    refresh().catch(()=>{});
-    refreshStatus().catch(()=>{});
-    setTimeout(()=>runSupplyDemand().catch(e=>setText('scan-summary','Live analysis unavailable: '+e.message)),1800);
-    setTimeout(()=>runNewsIQ().catch(e=>{setText('niq-tone','Unavailable');setText('niq-thesis',e.message);setText('dashboard-news-events','Live calendar unavailable: '+e.message);}),5000);
-    setTimeout(()=>refreshHeatmap().catch(e=>setText('heatmap-grid','Live heatmap unavailable: '+e.message)),8000);
-  });
+  // Never make dashboard startup wait for the market-universe endpoint.
+  // Paint the selected instrument first; secondary services load in the background.
+  loadUniverse().catch(e=>console.info('Market universe deferred:',e.message));
+  refresh().catch(()=>{});
+  setTimeout(()=>refreshStatus().catch(()=>{}),1200);
+  setTimeout(()=>runSupplyDemand().catch(e=>setText('scan-summary','Live analysis unavailable: '+e.message)),700);
+  setTimeout(()=>runNewsIQ().catch(e=>{setText('niq-tone','Unavailable');setText('niq-thesis',e.message);setText('dashboard-news-events','Live calendar unavailable: '+e.message);}),12000);
+  setTimeout(()=>refreshHeatmap().catch(e=>setText('heatmap-grid','Live heatmap unavailable: '+e.message)),15000);
   setInterval(refresh,20000);
   setInterval(()=>refreshHeatmap().catch(()=>{}),120000);
   setInterval(()=>runNewsIQ().catch(()=>{}),300000);

@@ -153,7 +153,13 @@
                 <option value="GBP/USD">GBP/USD</option>
                 <option value="USD/JPY">USD/JPY</option>
               </select>
+              <select id="analysis-mode" aria-label="Analysis strategy" class="bg-slate-900/90 border border-violet-500/40 text-white text-xs font-semibold rounded-xl px-3 py-2 focus:outline-none focus:border-violet-400">
+                <option value="standard">Standard S&amp;D</option>
+                <option value="super" selected>Eric Super S&amp;D</option>
+                <option value="scalping">Institutional Scalping</option>
+              </select>
               <div class="flex bg-slate-900/80 rounded-xl p-1 border border-slate-800" id="tf-buttons">
+                <button data-tf="M5" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">M5</button>
                 <button data-tf="M15" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">M15</button>
                 <button data-tf="H1" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-cyan-500/20 text-cyan-300">H1</button>
                 <button data-tf="H4" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">H4</button>
@@ -623,7 +629,7 @@
       if (!container) return;
       const rawSymbol = currentPair.replaceAll('/', '').toUpperCase();
       const tvSym = rawSymbol === 'XAUUSD' ? 'OANDA:XAUUSD' : rawSymbol === 'XAGUSD' ? 'OANDA:XAGUSD' : /^[A-Z]{6}$/.test(rawSymbol) ? 'FX:' + rawSymbol : 'TVC:' + rawSymbol;
-      const tvInterval = currentTf === 'M15' ? '15' : currentTf === 'H1' ? '60' : currentTf === 'H4' ? '240' : 'D';
+      const tvInterval = currentTf === 'M5' ? '5' : currentTf === 'M15' ? '15' : currentTf === 'H1' ? '60' : currentTf === 'H4' ? '240' : 'D';
       container.innerHTML = '';
       if (typeof TradingView !== 'undefined') {
         new TradingView.widget({
@@ -1110,9 +1116,25 @@
     if(d.reasons?.length)appendChat('Eric',d.reasons.join(' '));
   }
   async function runSupplyDemand(){
-    setText('scan-summary','Fetching verified live price and candles…');
+    const mode=$('analysis-mode')?.value||'super';
+    const timeframe=tf();
+    if(mode==='scalping'&&!['M5','M15'].includes(timeframe)){
+      throw new Error('Institutional Scalping requires M5 or M15 entry timeframe. Select M5 or M15 first.');
+    }
+    setText('scan-summary','Fetching verified live price, entry candles and institutional context…');
     const [price,rows]=await Promise.all([livePrice(),liveCandles()]);
-    const d=await request('/api/supply-demand/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:symbol(),timeframe:tf(),currentPrice:price,candles:rows})});
+    let higherTimeframes={};
+    if(mode==='scalping'){
+      const specs={H1:'1h',H4:'4h'};
+      const entries=await Promise.all(Object.entries(specs).map(async ([name,iv])=>{
+        const d=await request('/market-candles?symbol='+encodeURIComponent(symbol())+'&interval='+iv);
+        const candles=(d.values||[]).map(c=>({datetime:c.datetime,open:+c.open,high:+c.high,low:+c.low,close:+c.close}));
+        if(candles.length<20)throw new Error(name+' context unavailable: at least 20 verified candles are required.');
+        return [name,candles.slice(-100)];
+      }));
+      higherTimeframes=Object.fromEntries(entries);
+    }
+    const d=await request('/api/supply-demand/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:symbol(),timeframe,currentPrice:price,candles:rows,analysisMode:mode,higherTimeframes})});
     setAnalysis(d);return d;
   }
   async function runNewsIQ(){

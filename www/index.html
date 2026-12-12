@@ -158,8 +158,8 @@
                 <option value="scalping">Institutional Scalping</option>
               </select>
               <div class="flex bg-slate-900/80 rounded-xl p-1 border border-slate-800" id="tf-buttons">
-                <button data-tf="M5" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">M5</button>
-                <button data-tf="M15" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">M15</button>
+                <button data-tf="M1" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">M1</button><button data-tf="M5" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">M5</button>
+                <button data-tf="M15" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">M15</button><button data-tf="M30" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">M30</button>
                 <button data-tf="H1" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-cyan-500/20 text-cyan-300">H1</button>
                 <button data-tf="H4" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">H4</button>
                 <button data-tf="D1" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">D1</button>
@@ -178,7 +178,22 @@
             <span id="zone-score-pill" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-semibold">Zone validation: waiting for live analysis</span>
           </div>
           <div id="eric-chart-wrap" class="hidden" aria-hidden="true"></div>
-          <div id="tv-chart-wrap" class="relative h-[460px] sm:h-[580px] xl:h-[680px] w-full rounded-xl overflow-hidden border border-slate-700/80 bg-slate-950 shadow-inner">
+          <div id="tradeview-toolbar" class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-700/80 bg-slate-950/90 p-2">
+ <span class="text-[10px] uppercase tracking-wider font-bold text-slate-400 px-1">Chart tools</span>
+ <button data-tv-tool="cursor" class="px-2.5 py-1.5 rounded-lg border border-cyan-400/50 bg-cyan-500/25 text-cyan-200 text-xs">↖ Cursor</button>
+ <button data-tv-tool="horizontal" class="px-2.5 py-1.5 rounded-lg border border-slate-700 text-slate-300 text-xs">— Horizontal</button>
+ <button data-tv-tool="trendline" class="px-2.5 py-1.5 rounded-lg border border-slate-700 text-slate-300 text-xs">／ Trendline</button>
+ <button data-tv-tool="rectangle" class="px-2.5 py-1.5 rounded-lg border border-slate-700 text-slate-300 text-xs">▱ Zone</button>
+ <span class="h-5 w-px bg-slate-700 mx-1"></span>
+ <button data-tv-type="candles" class="px-2.5 py-1.5 rounded-lg bg-cyan-500/25 text-cyan-200 text-xs">Candles</button>
+ <button data-tv-type="line" class="px-2.5 py-1.5 rounded-lg border border-slate-700 text-slate-300 text-xs">Line</button>
+ <button data-tv-action="volume" class="px-2.5 py-1.5 rounded-lg border border-slate-700 text-slate-300 text-xs">Volume</button>
+ <button data-tv-action="fit" class="px-2.5 py-1.5 rounded-lg border border-slate-700 text-slate-300 text-xs">Fit</button>
+ <button data-tv-action="refresh" class="px-2.5 py-1.5 rounded-lg border border-slate-700 text-slate-300 text-xs">↻ Refresh</button>
+ <button data-tv-action="clear" class="px-2.5 py-1.5 rounded-lg border border-slate-700 text-slate-300 text-xs">Clear drawings</button>
+ <button data-tv-action="live" class="px-2.5 py-1.5 rounded-lg border border-emerald-500/40 text-emerald-300 text-xs">● LIVE ON</button>
+</div>
+<div id="tv-chart-wrap" class="relative h-[460px] sm:h-[580px] xl:h-[680px] w-full rounded-xl overflow-hidden border border-slate-700/80 bg-slate-950 shadow-inner">
             <div id="vela-chart" class="w-full h-full min-h-[420px]"></div>
             <div id="vela-chart-status" class="absolute left-3 bottom-3 z-20 rounded-lg border border-slate-700 bg-slate-950/90 px-3 py-1.5 text-[10px] text-slate-300">Loading Vela chart engine…</div>
           </div>

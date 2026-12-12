@@ -71,7 +71,18 @@ async function fetchBars(ticker, timeframe, range = {}) {
   const symbol = String(ticker || activeSymbol).replaceAll('/', '').toUpperCase();
   const interval = TF_TO_API[String(timeframe)] || '1h';
   const key = symbol + ':' + interval;
-  const cached = candleCache.get(key);
+  let cached = candleCache.get(key);
+  // Restore a very recent candle snapshot after an app restart so returning
+  // to a pair does not always require a full history round-trip.
+  if (!cached) {
+    try {
+      const saved = JSON.parse(localStorage.getItem('patwin_vela_candles_v1_' + key) || 'null');
+      if (saved && Date.now() - saved.at < 30000 && Array.isArray(saved.bars)) {
+        cached = saved;
+        candleCache.set(key, saved);
+      }
+    } catch {}
+  }
   let sourceBars;
   if (cached && Date.now() - cached.at < 30000) {
     sourceBars = cached.bars;
@@ -82,7 +93,9 @@ async function fetchBars(ticker, timeframe, range = {}) {
         .then(data => {
           const rows = normaliseBars(data.values || data.candles || data.data || []);
           if (!rows.length) throw new Error(data.error || 'No candle history returned for ' + symbol);
-          candleCache.set(key, { at: Date.now(), bars: rows });
+          const snapshot = { at: Date.now(), bars: rows.slice(-180) };
+          candleCache.set(key, snapshot);
+          try { localStorage.setItem('patwin_vela_candles_v1_' + key, JSON.stringify(snapshot)); } catch {}
           return rows;
         }).finally(() => candleRequests.delete(key));
       candleRequests.set(key, request);
@@ -177,7 +190,7 @@ async function boot() {
     chart = new Vela(host, {
       symbol: 'patwin:' + activeSymbol,
       timeframe: activeTf,
-      bars: 160,
+      bars: 100,
       live: true,
       theme: 'dark',
       nativeBackend: 'auto',

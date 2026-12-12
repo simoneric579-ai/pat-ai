@@ -54,7 +54,8 @@ async function sd(req:Request,env:Env){
   return touches<=1;
  }).sort((a:any,b:any)=>Number(b.strength_score)-Number(a.strength_score)).slice(0,6);
  d.zones=validZones;
- const liquidityByTf:any={};for(const name of ["H4","H1","M15","M5"])if(higher[name]?.length)liquidityByTf[name]=liquidityEvidence(higher[name]);const entryLiquidity=liquidityEvidence(candles);\n const bias=String(d.bias||"");
+ const liquidityByTf:any={};for(const name of ["H4","H1","M15","M5"])if(higher[name]?.length)liquidityByTf[name]=liquidityEvidence(higher[name]);const entryLiquidity=liquidityEvidence(candles);
+ const bias=String(d.bias||"");
  const side=bias.startsWith("Long")?"BUY":bias.startsWith("Short")?"SELL":"WAIT";
  const entry=Number(d.entry_price),stop=Number(d.stop_loss),tp=Number(d.tp1);
  const alignedZone=validZones.find((z:any)=>side==="BUY"?z.type==="demand":side==="SELL"?z.type==="supply":false);

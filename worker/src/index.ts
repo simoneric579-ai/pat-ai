@@ -528,7 +528,7 @@ async function institutionalSignal(req:Request,env:Env){
  const side=bull?"BUY":bear?"SELL":"WAIT";
  const m15=stats.M15,m5=stats.M5,h4=stats.H4,h1=stats.H1;
  const sweep=side==="BUY"?m15.bullSweep:side==="SELL"?m15.bearSweep:false;
- const m15Zone=detectHistoricalZone(sets.M15,sets.M15.length-1);
+ const m15Zone=detectHistoricalZone(sets.M15.map(c=>({...c,datetime:c.datetime||""})),sets.M15.length-1);
  const zoneLow=m15Zone?Math.min(m15Zone.proximal,m15Zone.distal):0,zoneHigh=m15Zone?Math.max(m15Zone.proximal,m15Zone.distal):0;
  const zoneNear=!!m15Zone&&((side==="BUY"&&m15Zone.type==="demand")||(side==="SELL"&&m15Zone.type==="supply"))&&m15.close>=zoneLow-m15.atr*1.5&&m15.close<=zoneHigh+m15.atr*1.5;
  const trigger=side!=="WAIT"&&m5.trigger===side;

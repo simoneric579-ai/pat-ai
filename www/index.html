@@ -991,11 +991,33 @@
   const saveHistory=()=>{try{localStorage.setItem('patwin_eric_history',JSON.stringify(history.slice(-20)))}catch{}};
   let lastAnalysis=null,lastNews=null,lastPulse=null;
   const notify=m=>{if(typeof window.showToast==='function')window.showToast(m);else console.info(m)};
+  const workerGetCache=new Map(),workerGetInflight=new Map();
+  const workerGetTtl=path=>path.startsWith('/market-data')?5000:path.startsWith('/market-candles')?30000:path==='/market-universe'?3600000:path==='/health'?15000:path==='/api/market/heatmap'?90000:path==='/api/mt5/status'?10000:0;
   async function request(path,options={}){
-    const r=await fetch(base()+path,{...options,headers:{...(options.headers||{})}});
-    const d=await r.json().catch(()=>({}));
-    if(!r.ok)throw new Error(d.error||('Worker HTTP '+r.status));
-    return d;
+    const method=String(options.method||'GET').toUpperCase();
+    const url=base()+path;
+    const cacheKey=method+':'+url;
+    const ttl=method==='GET'?workerGetTtl(path):0;
+    const now=Date.now();
+    if(ttl){const hit=workerGetCache.get(cacheKey);if(hit&&now-hit.at<ttl)return hit.data;}
+    if(method==='GET'&&workerGetInflight.has(cacheKey))return workerGetInflight.get(cacheKey);
+    const work=(async()=>{
+      const controller=new AbortController();
+      const timeoutMs=method==='GET'?12000:45000;
+      const timer=setTimeout(()=>controller.abort(),timeoutMs);
+      try{
+        const r=await fetch(url,{...options,signal:controller.signal,headers:{...(options.headers||{})}});
+        const d=await r.json().catch(()=>({}));
+        if(!r.ok)throw new Error(d.error||('Worker HTTP '+r.status));
+        if(ttl)workerGetCache.set(cacheKey,{at:Date.now(),data:d});
+        return d;
+      }catch(error){
+        if(error.name==='AbortError')throw new Error('Worker request timed out after '+Math.round(timeoutMs/1000)+' seconds. Check connection or Worker response.');
+        throw error;
+      }finally{clearTimeout(timer);if(method==='GET')workerGetInflight.delete(cacheKey);}
+    })();
+    if(method==='GET')workerGetInflight.set(cacheKey,work);
+    return work;
   }
   function setText(id,value){const e=$(id);if(e)e.textContent=value==null?'—':String(value);}
   function appendChat(sender,message){
@@ -1093,7 +1115,7 @@
     setText('sd-sweep',/sweep|liquidity grab/.test(allReasons)?'Evidence noted':'Not confirmed');
     if(d.reasons?.length)appendChat('Eric',d.reasons.join(' '));
   }
-  async function runSupplyDemand(){
+  async function runSupplyDemandImpl(){
     const mode=$('analysis-mode')?.value||'super';
     const timeframe=tf();
     if(mode==='scalping'&&!['M5','M15'].includes(timeframe)){
@@ -1115,7 +1137,9 @@
     const d=await request('/api/supply-demand/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:symbol(),timeframe,currentPrice:price,candles:rows,analysisMode:mode,higherTimeframes})});
     setAnalysis(d);return d;
   }
-  async function runNewsIQ(){
+  let supplyDemandBusy=false;
+  async function runSupplyDemand(){if(supplyDemandBusy)return null;supplyDemandBusy=true;try{return await runSupplyDemandImpl();}finally{supplyDemandBusy=false;}}
+  async function runNewsIQImpl(){
     setText('niq-tone','Loading live events…');
     const headline=$('newsiq-input')?.value?.trim()||'';
     const d=await request('/api/news-iq',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:symbol(),currencies:['USD','EUR','GBP','JPY','CAD','AUD','NZD','CHF'],headline,activeSetup:lastAnalysis||null})});
@@ -1147,6 +1171,8 @@
       const reply=d.reply||'Eric returned no answer.';history.push({role:'user',text:message},{role:'assistant',text:reply});saveHistory();appendChat('Eric',reply);await speak(reply);
     }catch(e){appendChat('Eric','I cannot complete a verified live analysis right now: '+e.message+'. I will not invent prices or a setup.');}
   }
+  let newsBusy=false;
+  async function runNewsIQ(){if(newsBusy)return null;newsBusy=true;try{return await runNewsIQImpl();}finally{newsBusy=false;}}
   async function runFullMarketAnalysis(question='Run a complete automatic market analysis. Explain structure, supply and demand, liquidity, momentum, news risk and what would invalidate the setup.'){
     appendChat('You',question+' [Automatic full-market analysis]');
     setText('scan-summary','Eric is collecting live H4, H1, M15 and M5 evidence…');
@@ -1205,7 +1231,7 @@
     if(['BUY','SELL'].includes(side)){const actions=document.createElement('div');actions.className='flex gap-2';const explain=document.createElement('button');explain.className='px-3 py-1.5 rounded-lg bg-violet-500/15 text-violet-300 text-xs';explain.textContent='Explain this setup';explain.addEventListener('click',()=>speak(title.textContent+'. '+detail.textContent+'. '+levels.textContent));const execute=document.createElement('button');execute.className='px-3 py-1.5 rounded-lg bg-cyan-500/15 text-cyan-300 text-xs';execute.textContent='Review MT5 order';execute.addEventListener('click',()=>executeConfirmedSignal(d).catch(err=>notify(err.message)));actions.append(explain,execute);card.append(actions);}
     list.append(card);setText('scan-summary',side+' • '+(d.symbol||'')+': '+(d.reasons||[]).join(' '));setText('scan-confidence',String(d.confidence||0)+'/100 evidence score');
   }
-  async function refreshHeatmap(){
+  async function refreshHeatmapImpl(){
     const d=await request('/api/market/heatmap');const grid=$('heatmap-grid');if(!grid)return;grid.replaceChildren();
     const meta=document.createElement('div');meta.className='col-span-full text-[10px] text-slate-500';meta.textContent='Live 1-hour FX candle momentum • '+d.pairs_covered+'/'+d.pairs_requested+' pairs covered • '+new Date(d.generated_at_utc).toLocaleTimeString();grid.append(meta);
     (d.currencies||[]).forEach(c=>{
@@ -1216,6 +1242,8 @@
     });
     if(d.partial){const note=document.createElement('p');note.className='col-span-full text-[10px] text-amber-300';note.textContent='Some pairs were unavailable from the provider; scores use only covered pairs.';grid.append(note);}
   }
+  let heatmapBusy=false;
+  async function refreshHeatmap(){if(heatmapBusy)return null;heatmapBusy=true;try{return await refreshHeatmapImpl();}finally{heatmapBusy=false;}}
   async function runBacktest(){
     setText('bt-winrate','Loading…');setText('bt-pf','Loading…');setText('bt-dd','Loading…');
     const d=await request('/api/backtest',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:symbol(),timeframe:tf(),riskPct:Number($('bt-risk')?.value||1),rewardRisk:Number($('bt-rr')?.value||2),candles:Number($('bt-trades')?.value||400),initialBalance:10000})});
@@ -1234,7 +1262,7 @@
     const form=new FormData();form.append('file',file);form.append('pair',symbol());form.append('timeframe',tf());
     const d=await request('/api/analyze-chart',{method:'POST',body:form});setAnalysis(d);return d;
   }
-  async function refreshStatus(){
+  async function refreshStatusImpl(){
     // Keep Worker health independent from MetaApi/MT5 account status. A broker
     // outage must never be displayed as a Cloudflare Worker outage.
     try{
@@ -1265,6 +1293,8 @@
       setText('vps-status','Worker online • MT5 status unavailable');
     }
   }
+  let statusBusy=false;
+  async function refreshStatus(){if(statusBusy)return null;statusBusy=true;try{return await refreshStatusImpl();}finally{statusBusy=false;}}
   async function loadUniverse(){
     const select=$('pair-select');if(!select)return;
     try{
@@ -1371,10 +1401,13 @@
   if($('signal-list'))setText('signal-list','No AI pulse scan has been run yet.');
   renderSetupSignals({signal:'WAIT',confidence:null,zones:[],reasons:[],summary:'Run Eric analysis to generate the first setup signal.'});
   if($('bot-list'))setText('bot-list','No verified MT5 bot sessions are connected.');
-  loadUniverse().then(()=>{refresh();setTimeout(()=>runSupplyDemand().catch(e=>setText('scan-summary','Live analysis unavailable: '+e.message)),1200);}).catch(()=>refresh());
-  refreshHeatmap().catch(e=>setText('heatmap-grid','Live heatmap unavailable: '+e.message));
-  runNewsIQ().catch(e=>{setText('niq-tone','Unavailable');setText('niq-thesis',e.message);setText('dashboard-news-events','Live calendar unavailable: '+e.message);});
-  refreshStatus();
+  loadUniverse().finally(()=>{
+    refresh().catch(()=>{});
+    refreshStatus().catch(()=>{});
+    setTimeout(()=>runSupplyDemand().catch(e=>setText('scan-summary','Live analysis unavailable: '+e.message)),1800);
+    setTimeout(()=>runNewsIQ().catch(e=>{setText('niq-tone','Unavailable');setText('niq-thesis',e.message);setText('dashboard-news-events','Live calendar unavailable: '+e.message);}),5000);
+    setTimeout(()=>refreshHeatmap().catch(e=>setText('heatmap-grid','Live heatmap unavailable: '+e.message)),8000);
+  });
   setInterval(refresh,20000);
   setInterval(()=>refreshHeatmap().catch(()=>{}),120000);
   setInterval(()=>runNewsIQ().catch(()=>{}),300000);

@@ -213,7 +213,8 @@ async function boot() {
     setStatus('Chart ready • live quote updates');
     const pending = window.PATWIN_PENDING_ANALYSIS;
     if (pending) drawAnalysis(pending);
-    if (pendingNewsEvents.length) drawNewsEvents(pendingNewsEvents);
+    const queuedNews = Array.isArray(window.PATWIN_PENDING_NEWS) ? window.PATWIN_PENDING_NEWS : pendingNewsEvents;
+    if (queuedNews.length) drawNewsEvents(queuedNews);
     const pair = document.getElementById('pair-select')?.value || 'XAU/USD';
     const tf = document.querySelector('#tf-buttons .tf-btn.bg-cyan-500\\/20')?.dataset.tf || 'H1';
     if (symbolFor(pair) !== activeSymbol || timeframeFor(tf) !== activeTf) setMarket(pair, tf);

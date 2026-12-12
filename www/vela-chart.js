@@ -51,8 +51,15 @@
     root.style.cssText='width:100%;height:100%;min-height:420px;';
     const widget=document.createElement('div');
     widget.className='tradingview-widget-container__widget';
-    widget.style.cssText='width:100%;height:100%;';
+    widget.style.cssText='width:100%;height:calc(100% - 32px);';
     root.appendChild(widget);
+    const attribution=document.createElement('div');
+    attribution.className='tradingview-widget-copyright';
+    attribution.style.cssText='height:32px;display:flex;align-items:center;justify-content:center;font-size:11px;color:#94a3b8;';
+    const credit=document.createElement('a');
+    credit.href='https://www.tradingview.com/';credit.target='_blank';credit.rel='noopener nofollow';
+    credit.textContent='Chart by TradingView';credit.style.cssText='color:#94a3b8;text-decoration:underline;';
+    attribution.appendChild(credit);root.appendChild(attribution);
     const script=document.createElement('script');
     script.type='text/javascript';script.async=true;
     script.src='https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';
@@ -68,6 +75,7 @@
       calendar:false,
       hide_side_toolbar:false,
       hide_top_toolbar:false,
+      hide_volume:false,
       save_image:false,
       withdateranges:true,
       details:true,

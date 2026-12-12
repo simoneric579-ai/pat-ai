@@ -21,6 +21,8 @@ let lastBars = [];
 let activeSymbol = 'XAUUSD';
 let activeTf = '60';
 let aiDrawingIds = [];
+let newsDrawingIds = [];
+let pendingNewsEvents = [];
 let initialised = false;
 const candleCache = new Map();
 const candleRequests = new Map();
@@ -211,6 +213,7 @@ async function boot() {
     setStatus('Chart ready • live quote updates');
     const pending = window.PATWIN_PENDING_ANALYSIS;
     if (pending) drawAnalysis(pending);
+    if (pendingNewsEvents.length) drawNewsEvents(pendingNewsEvents);
     const pair = document.getElementById('pair-select')?.value || 'XAU/USD';
     const tf = document.querySelector('#tf-buttons .tf-btn.bg-cyan-500\\/20')?.dataset.tf || 'H1';
     if (symbolFor(pair) !== activeSymbol || timeframeFor(tf) !== activeTf) setMarket(pair, tf);
@@ -266,5 +269,19 @@ function drawAnalysis(analysis) {
     setStatus('Vela ready • AI drawings could not be placed', true);
   }
 }
-window.PatwinVelaChart = { setMarket, drawAnalysis, getChart: () => chart };
+function drawNewsEvents(events) {
+  pendingNewsEvents=Array.isArray(events)?events:[];
+  if(!chart?.drawings||!lastBars.length)return;
+  try {
+    newsDrawingIds.forEach(id=>chart.drawings.remove(id));newsDrawingIds=[];
+    const price=lastBars[lastBars.length-1].close;
+    (events||[]).filter(e=>e.time_utc&&Number.isFinite(Date.parse(e.time_utc))).slice(0,12).forEach(e=>{
+      const time=Date.parse(e.time_utc);
+      const drawing=chart.drawings.add('vline',{paneId:'price',anchors:[{time,price}]});
+      if(drawing?.id)newsDrawingIds.push(drawing.id);
+    });
+    setStatus('Vela • '+activeSymbol+' • '+Math.min((events||[]).length,12)+' calendar event markers');
+  } catch(error){console.info('Vela news markers unavailable:',error.message);}
+}
+window.PatwinVelaChart = { setMarket, drawAnalysis, drawNewsEvents, getChart: () => chart };
 boot();

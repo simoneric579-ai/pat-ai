@@ -95,6 +95,24 @@ jobs:
             http://127.0.0.1:8787/api/eric/scan)
           test "$code" = "400"
           grep -q 'up to 8 symbols' /tmp/patwin-scan-limit.json
+      - name: Test Eric V15 risk sizing guardrails
+        run: |
+          code=$(curl --silent --output /tmp/patwin-risk-invalid.json --write-out '%{http_code}' \
+            -H 'Content-Type: application/json' \
+            --data '{"equity":100,"risk_pct":4,"side":"BUY","entry":1.1,"stop_loss":1.099,"tick_size":0.00001,"tick_value_per_lot":1,"lot_step":0.01,"min_lot":0.01,"max_lot":50}' \
+            http://127.0.0.1:8787/api/eric/risk-check)
+          test "$code" = "400"
+          code=$(curl --silent --output /tmp/patwin-risk-valid.json --write-out '%{http_code}' \
+            -H 'Content-Type: application/json' \
+            --data '{"equity":1000,"risk_pct":0.5,"side":"BUY","entry":1.1,"stop_loss":1.099,"tick_size":0.00001,"tick_value_per_lot":1,"lot_step":0.01,"min_lot":0.01,"max_lot":50}' \
+            http://127.0.0.1:8787/api/eric/risk-check)
+          test "$code" = "200"
+          jq -e '.status == "sized" and .lot_size == 0.05 and .estimated_risk_pct <= 0.5' /tmp/patwin-risk-valid.json
+          code=$(curl --silent --output /tmp/patwin-risk-side.json --write-out '%{http_code}' \
+            -H 'Content-Type: application/json' \
+            --data '{"equity":1000,"risk_pct":0.5,"side":"BUY","entry":1.1,"stop_loss":1.101,"tick_size":0.00001,"tick_value_per_lot":1,"lot_step":0.01,"min_lot":0.01,"max_lot":50}' \
+            http://127.0.0.1:8787/api/eric/risk-check)
+          test "$code" = "400"
 
   android-apk:
     runs-on: ubuntu-latest

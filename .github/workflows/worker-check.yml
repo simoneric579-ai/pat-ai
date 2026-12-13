@@ -81,6 +81,20 @@ jobs:
           options=$(curl --silent --output /dev/null --write-out '%{http_code}' -X OPTIONS \
             http://127.0.0.1:8787/api/eric/council)
           test "$options" = "204"
+      - name: Test Eric multi-pair scan input guards
+        run: |
+          code=$(curl --silent --output /tmp/patwin-scan.json --write-out '%{http_code}' \
+            -H 'Content-Type: application/json' \
+            --data '{"symbols":["NOT_A_SUPPORTED_MARKET"]}' \
+            http://127.0.0.1:8787/api/eric/scan)
+          test "$code" = "400"
+          grep -q 'Unsupported symbols' /tmp/patwin-scan.json
+          code=$(curl --silent --output /tmp/patwin-scan-limit.json --write-out '%{http_code}' \
+            -H 'Content-Type: application/json' \
+            --data '{"symbols":["EURUSD","GBPUSD","USDJPY","USDCHF","USDCAD","AUDUSD","NZDUSD","XAUUSD","XAGUSD"]}' \
+            http://127.0.0.1:8787/api/eric/scan)
+          test "$code" = "400"
+          grep -q 'up to 8 symbols' /tmp/patwin-scan-limit.json
 
   android-apk:
     runs-on: ubuntu-latest
@@ -104,11 +118,26 @@ jobs:
           cp native/android/PatwinSTTPlugin.java android/app/src/main/java/com/patwin/ai/PatwinSTTPlugin.java
           cp native/android/MainActivity.java android/app/src/main/java/com/patwin/ai/MainActivity.java
           sed -i '/<manifest/a\    <uses-permission android:name="android.permission.RECORD_AUDIO" />' android/app/src/main/AndroidManifest.xml
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
       - name: Sync web app
         run: npx cap sync android
-      - name: Build debug APK
+      - name: Build debug APK with dependency retry
         working-directory: android
-        run: chmod +x gradlew && ./gradlew assembleDebug
+        shell: bash
+        run: |
+          chmod +x gradlew
+          for attempt in 1 2 3 4; do
+            echo "Gradle build attempt $attempt/4"
+            if ./gradlew --no-daemon --max-workers=2 assembleDebug; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 4 ]; then sleep $((attempt * 20)); fi
+          done
+          echo "::error::Android build failed after four attempts."
+          exit 1
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:

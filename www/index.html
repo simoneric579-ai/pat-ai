@@ -1145,7 +1145,7 @@
     setText('sd-htf',d.timeframes_checked?.length?d.timeframes_checked.join(' / '):'Not checked');
     const allReasons=(d.reasons||d.why_we_take_trade||[]).join(' ').toLowerCase();
     setText('sd-sweep',d.liquidity_evidence?.entry_timeframe?.sweeps?.length?'OHLC sweep candidate detected':'Not confirmed');
-    const liq=d.liquidity_evidence?.entry_timeframe;setText('setup-liquidity',liq?('Equal highs: '+liq.equal_highs.length+' • Equal lows: '+liq.equal_lows.length+' • Sweep candidates: '+liq.sweeps.length+' • FVG candidates: '+liq.fair_value_gaps.length):'Liquidity evidence unavailable');
+    const liq=d.liquidity_evidence?.entry_timeframe;const structure=d.market_structure_evidence?.entry_timeframe;const gate=d.market_structure_evidence||{};setText('setup-liquidity',liq?('Swing structure: '+(structure?.bias||'unknown')+' • BOS: '+(structure?.bos?.direction||'none')+' • Recent sweep: '+(gate.confirmed_recent_sweep?'CONFIRMED':'NO')+' • Post-sweep displacement: '+(gate.post_sweep_displacement?'CONFIRMED':'NO')+' • Equal highs: '+(liq.equal_highs||[]).length+' • Equal lows: '+(liq.equal_lows||[]).length+' • FVG candidates: '+(liq.fair_value_gaps||[]).length):'Liquidity evidence unavailable');
     if(d.reasons?.length)appendChat('Eric',d.reasons.join(' '));
   }
   async function runSupplyDemandImpl(selectedSymbol=symbol()){

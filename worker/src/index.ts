@@ -38,7 +38,7 @@ async function sd(req:Request,env:Env){
  const b:any=await req.json().catch(()=>null);if(!b)return json({error:"JSON body required."},400);
  const symbol=String(b.symbol||"XAUUSD").toUpperCase(),tf=String(b.timeframe||"H1").toUpperCase();
  if(!/^[A-Z0-9._-]{3,24}$/.test(symbol)||!["M5","M15","M30","H1","H4","D1"].includes(tf))return json({error:"Invalid symbol or timeframe."},400);
- const mode=["standard","super","scalping"].includes(String(b.analysisMode||"super"))?String(b.analysisMode||"super"):"super";
+ const mode="standard";
  const intervalMap:Record<string,string>={M5:"5min",M15:"15min",M30:"30min",H1:"1h",H4:"4h",D1:"1day"};
  if(!env.TWELVE_DATA_API_KEY&&!env.FINNHUB_API_KEY)return json({error:"No live market-data provider is configured. Eric will not analyze browser-supplied or simulated candles."},503);
  let candles:LiveCandleSet,price:number;

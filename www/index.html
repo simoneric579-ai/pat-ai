@@ -1609,7 +1609,8 @@
   intercept('btn-eric-setups-refresh',refreshEricSetups);
   intercept('btn-eric-save-setup',async()=>{const a=lastAnalysis||{};const entry=Number(a.entry??a.entry_price??a.entry_zone),stop=Number(a.stop_loss),target=Number(a.tp1??a.target);if(!['BUY','SELL'].includes(String(a.signal||a.decision||'').toUpperCase())||![entry,stop,target].every(Number.isFinite))throw new Error('Latest Eric analysis has no numeric BUY/SELL entry, stop and TP1. A WAIT plan cannot be saved as a trade.');const d=await request('/api/eric/setups',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({owner_id:await ericOwnerId(),symbol:symbol(),side:String(a.signal||a.decision).toUpperCase(),timeframe:tf(),entry,stop_loss:stop,target,setup_type:a.setup_type||a.setup_model||'Supply & Demand',setup_model:a.setup_model||a.setup_type||'Unclassified',analysis_mode:a.analysis_mode||'super',reason:a.summary||a.reasons?.join('; ')||'Verified OHLC analysis',source:'Eric OHLC analysis'})});setText('eric-setups-status','Saved '+d.record.symbol+' '+d.record.side+' setup.');await refreshEricSetups();});
   document.addEventListener('click',async e=>{const b=e.target.closest('[data-setup-id][data-setup-status]');if(!b)return;try{b.disabled=true;await request('/api/eric/setups',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({owner_id:await ericOwnerId(),id:b.dataset.setupId,status:b.dataset.setupStatus,reason:'Updated by user in Active Trade Plans'})});await refreshEricSetups();}catch(err){notify('Setup update failed: '+err.message);}finally{b.disabled=false;}});
-  setTimeout(()=>refreshEricSetups().catch(()=>{}),1800);\n  setInterval(()=>refreshEricSetups().catch(()=>{}),30000);
+  setTimeout(()=>refreshEricSetups().catch(()=>{}),1800);
+  setInterval(()=>refreshEricSetups().catch(()=>{}),30000);
 
   let pairAnalysisTimer=null;
   if($('pair-select'))$('pair-select').addEventListener('change',()=>{

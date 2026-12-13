@@ -3,7 +3,9 @@
   "name": "pat-ai",
   "main": "./worker/src/index.ts",
   "compatibility_date": "2026-12-09",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "assets": {
     "directory": "./www",
     "binding": "ASSETS",
@@ -15,5 +17,16 @@
     "ASSISTANT_NAME": "Eric",
     "NEWS_LOOKAHEAD_HOURS": "24",
     "GEMINI_MODEL": "gemini-3.5-flash-lite"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "EQUITY_STATE",
+      "id": "c64d9ed6eabf4e629fa54c6db65336b3"
+    }
+  ],
+  "triggers": {
+    "crons": [
+      "* * * * *"
+    ]
   }
 }

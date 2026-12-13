@@ -68,6 +68,7 @@ async function sd(req:Request,env:Env){
  if(env.EQUITY_STATE&&/^[a-zA-Z0-9_-]{12,80}$/.test(learningOwner)){try{const raw=await env.EQUITY_STATE.get("eric_learning_outcomes_v1_"+learningOwner);const records=raw?JSON.parse(raw):[];learningSegments=learningReview(Array.isArray(records)?records:[]).segments.filter((g:any)=>g.symbol===symbol&&g.analysis_mode===mode).slice(0,12);}catch{}}
  const learningContext={status:learningSegments.some(g=>g.samples>=30)?"historical_sample_available":"insufficient_historical_sample",segments:learningSegments.map(g=>({timeframe:g.timeframe,setup_model:g.setup_model,samples:g.samples,wins:g.wins,losses:g.losses,win_rate_pct:g.win_rate_pct,average_r:g.average_r,decision:g.decision})),policy:"Descriptive evidence only. Do not alter setup rules, thresholds or risk automatically."};
  const liquidityContext:any={entry:liquidityEvidence(candles),timeframes:{}};for(const name of ["H4","H1","M15","M5"])if(higher[name]?.length)liquidityContext.timeframes[name]=liquidityEvidence(higher[name]);
+ const entryStructure=marketStructureEvidence(candles);
  const parts:any[]=[];if(b.imageBase64){if(typeof b.imageBase64!=="string"||b.imageBase64.length>11200000)return json({error:"Image too large."},413);parts.push({inline_data:{mime_type:String(b.mimeType||"image/png"),data:b.imageBase64}});}
  const modeGuide=mode==="scalping"?"INSTITUTIONAL SCALPING MODE: use M5/M15 candles only for precise entry timing, and align direction with the supplied H1 and H4 structure and zones. Reject counter-trend scalps unless a confirmed structure shift is visible. Prioritize fresh, compact RBR/DBR demand or RBD/DBD supply, liquidity sweep followed by decisive displacement, return to proximal/mitigation area, and a confirmed M5/M15 engulfing or break-and-retest trigger. Require spread-aware room to target, minimum 1:1.5 reward/risk and a clear invalidation. If H1 and H4 conflict, the zone is mitigated, no trigger closes, or price has already departed, return WAIT. Multi-timeframe candles H4/H1 for structure and M15/M5 for entry/liquidity context: "+JSON.stringify(higher)+". ":"";
  const modeGuideStandard=mode==="standard"?"STANDARD S&D MODE: identify clear supply/demand bases and displacement with conservative confirmation; do not force the advanced named Academy entry models. ":"";
@@ -92,7 +93,7 @@ async function sd(req:Request,env:Env){
   return touches<=1;
  }).sort((a:any,b:any)=>Number(b.strength_score)-Number(a.strength_score)).slice(0,6);
  d.zones=validZones;
- const liquidityByTf:any={};for(const name of ["H4","H1","M15","M5"])if(higher[name]?.length)liquidityByTf[name]=liquidityEvidence(higher[name]);const entryLiquidity=liquidityEvidence(candles);const entryStructure=marketStructureEvidence(candles);
+ const liquidityByTf:any={};for(const name of ["H4","H1","M15","M5"])if(higher[name]?.length)liquidityByTf[name]=liquidityEvidence(higher[name]);const entryLiquidity=liquidityEvidence(candles);
  const bias=String(d.bias||"");
  const side=bias.startsWith("Long")?"BUY":bias.startsWith("Short")?"SELL":"WAIT";
  const entry=Number(d.entry_price),stop=Number(d.stop_loss),tp=Number(d.tp1);

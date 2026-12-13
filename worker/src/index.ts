@@ -235,7 +235,28 @@ async function ericCouncil(req:Request,env:Env){
    const raw=await ai(env,[{role:"user",parts:[{text:marketEvidence}]}],"You are "+role.name+" in an institutional multi-specialist trading research desk. "+role.task+" Be independent and critical. Cite the exact timeframe/evidence fields used. Never invent candles, prices, news, volume, order-book facts or trade outcomes. Confidence is evidence strength, not probability of profit. Return only the required structured JSON.",specialistSchema);
    const parsed=JSON.parse(raw);parsed.confidence_strength=Math.max(0,Math.min(100,Number(parsed.confidence_strength)||0));
    return {id:role.id,name:role.name,status:"complete",...parsed};
-  }catch(e){return {id:role.id,name:role.name,status:"unavailable",error:e instanceof Error?e.message:"Specialist unavailable."};}
+  }catch(e){
+   const dirs=[h4,h1,m15,m5].filter((v:string)=>v==="bullish"||v==="bearish");
+   const bull=dirs.filter((v:string)=>v==="bullish").length,bear=dirs.filter((v:string)=>v==="bearish").length;
+   const commonBias=bull>bear?"BULLISH":bear>bull?"BEARISH":"NEUTRAL";
+   const lq=liquidity.M5||{},sweeps=Array.isArray(lq.sweeps)?lq.sweeps:[],displacement=Array.isArray(lq.displacement)?lq.displacement:[];
+   const bullishSweep=sweeps.some((sw:any)=>sw.side==="sell_side_sweep_candidate"&&displacement.some((dp:any)=>dp.direction==="bullish"&&dp.index>sw.sweep_index));
+   const bearishSweep=sweeps.some((sw:any)=>sw.side==="buy_side_sweep_candidate"&&displacement.some((dp:any)=>dp.direction==="bearish"&&dp.index>sw.sweep_index));
+   let bias:any="NEUTRAL",thesis="Deterministic fallback: OHLC evidence is mixed or insufficient.";
+   if(role.id==="technical"){bias=commonBias;thesis="OHLC swing structure: H4 "+h4+", H1 "+h1+", M15 "+m15+", M5 "+m5+".";}
+   else if(role.id==="liquidity"){bias=bullishSweep&&!bearishSweep?"BULLISH":bearishSweep&&!bullishSweep?"BEARISH":"NEUTRAL";thesis="Recent M5 sweep/displacement sequence: bullish="+bullishSweep+", bearish="+bearishSweep+". OHLC proxies only.";}
+   else if(role.id==="bull"){bias=commonBias==="BULLISH"?"BULLISH":"NEUTRAL";thesis="Bull case remains conditional on aligned bullish structure and a confirmed fresh trigger.";}
+   else if(role.id==="bear"){bias=commonBias==="BEARISH"?"BEARISH":"NEUTRAL";thesis="Bear case remains conditional on aligned bearish structure and a confirmed fresh trigger.";}
+   else if(role.id==="macro"){bias="UNKNOWN";thesis="Macro AI unavailable; calendar source: "+(newsFeed?.source||"unavailable")+". Event risk is unknown, not low.";}
+   else if(role.id==="risk"){bias="NEUTRAL";thesis="Risk committee AI unavailable. Deterministic fallback cannot approve trades.";}
+   else {bias="NEUTRAL";thesis="Descriptive OHLC statistics only; no calibrated probability is available.";}
+   const ev:string[]=[];
+   if(role.id==="technical")ev.push("H4/H1/M15/M5 structure: "+[h4,h1,m15,m5].join(" / "));
+   if(role.id==="liquidity")ev.push("M5 sweep candidates: "+sweeps.length+"; displacement candidates: "+displacement.length+".");
+   if(role.id==="quant")ev.push("OHLC quantitative metrics: "+JSON.stringify(quantitative));
+   if(role.id==="macro")ev.push("Verified calendar source: "+(newsFeed?.source||"unavailable")+".");
+   return {id:role.id,name:role.name,status:"deterministic_fallback",bias,confidence_strength:Math.min(35,dirs.length*7),thesis,evidence:ev,counter_evidence:["Gemini specialist analysis did not complete."],missing_evidence:["AI report unavailable: "+(e instanceof Error?e.message:"provider failure"),"Fallback is not a substitute for full specialist review."],risk_flags:["No AI committee approval.","Live execution remains blocked."],proposed_trigger:"Wait for a completed candle-close confirmation and verified entry/stop/target.",invalidation:"Not established by deterministic fallback.",risk_status:role.id==="risk"?"REJECT":"NOT_APPLICABLE",fallback:true};
+  }
  }));
  const report=(id:string)=>reports.find((r:any)=>r.id===id);
  const allAgentsComplete=reports.every((r:any)=>r.status==="complete");
@@ -271,12 +292,12 @@ async function ericCouncil(req:Request,env:Env){
   // Preserve the independent specialist research if Gemini's final synthesis call
   // is rate-limited or returns malformed JSON. This is a transparent fallback,
   // not a fabricated approval: directional decisions remain blocked below.
-  const complete=reports.filter((r:any)=>r.status==="complete");
+  const complete=reports.filter((r:any)=>["complete","deterministic_fallback"].includes(r.status));
   const bullish=complete.filter((r:any)=>r.bias==="BULLISH").length;
   const bearish=complete.filter((r:any)=>r.bias==="BEARISH").length;
   const evidence=complete.flatMap((r:any)=>Array.isArray(r.evidence)?r.evidence.map((x:string)=>r.name+": "+x):[]).slice(0,12);
   const missing=complete.flatMap((r:any)=>Array.isArray(r.missing_evidence)?r.missing_evidence:[]);
-  const errors=reports.filter((r:any)=>r.status!=="complete").map((r:any)=>r.name+": "+String(r.error||"unavailable"));
+  const errors=reports.filter((r:any)=>r.status!=="complete").map((r:any)=>r.name+": "+String(r.error||"deterministic OHLC fallback used; Gemini unavailable."));
   final={
    decision:"WAIT",
    confidence_strength:complete.length?Math.round(complete.reduce((n:number,r:any)=>n+Number(r.confidence_strength||0),0)/complete.length):0,
@@ -297,7 +318,7 @@ async function ericCouncil(req:Request,env:Env){
  final.confidence_strength=Math.max(0,Math.min(100,Number(final.confidence_strength)||0));
  const vetoes:string[]=[];
  if(!multiTfReady)vetoes.push("Four-timeframe data validation failed: "+timeframeErrors.join(" "));
- if(!allAgentsComplete)vetoes.push("One or more independent specialist agents were unavailable.");
+ if(!allAgentsComplete)vetoes.push("One or more Gemini specialists were unavailable; deterministic OHLC fallback reports are informational only.");
  if(report("risk")?.risk_status!=="APPROVE")vetoes.push("Independent risk committee did not approve a research candidate.");
  if(!alignedDirectional)vetoes.push("H4, H1, M15 and M5 structure are not unanimously aligned.");
  const directional=String(final.decision||"WAIT").toUpperCase();
@@ -309,10 +330,12 @@ async function ericCouncil(req:Request,env:Env){
   if(!sweepSequence(directional))vetoes.push("No recent M5 sweep/reclaim followed by same-direction displacement was verified.");
   if(vetoes.length)final.decision="WAIT";
  }
- if(!multiTfReady||!allAgentsComplete||report("risk")?.risk_status==="REJECT"){final.decision="WAIT";final.confidence_strength=Math.min(final.confidence_strength,35);}
+ if(!multiTfReady||!allAgentsComplete||report("risk")?.risk_status!=="APPROVE"){final.decision="WAIT";final.confidence_strength=Math.min(final.confidence_strength,35);}
  final.missing_evidence=[...(Array.isArray(final.missing_evidence)?final.missing_evidence:[]),...vetoes];
  return json({
-  assistant:"Eric AI",architecture:"institutional-seven-specialist-research-desk-v20",
+  assistant:"Eric AI",architecture:"institutional-seven-specialist-research-desk-v24",
+  ai_status:allAgentsComplete?"all_specialists_completed":"partial_or_deterministic_fallback",
+  research_fallback_policy:"Gemini failures return explicitly labelled deterministic OHLC research notes. They cannot approve BUY/SELL or authorize execution.",
   research_mode:"analysis_only_no_order_authorization",
   symbol,timeframe:tf,verified_price:verifiedPrice,market_data_source:candles.feedSource||"configured live provider",
   generated_at_utc:new Date().toISOString(),
@@ -454,6 +477,20 @@ async function fetchFinnhubCandles(env:Env,symbol:string,interval:string,count:n
  const r=await fetch(url),d:any=await r.json().catch(()=>({}));if(!r.ok||d.s!=="ok"||!Array.isArray(d.t))throw Error(d.error||"Finnhub returned no candles.");
  return d.t.map((t:number,i:number)=>({datetime:new Date(t*1000).toISOString().replace("T"," ").slice(0,19),open:Number(d.o[i]),high:Number(d.h[i]),low:Number(d.l[i]),close:Number(d.c[i]),volume:d.v?.[i]==null?undefined:Number(d.v[i])})).filter((c:LiveCandle)=>[c.open,c.high,c.low,c.close].every(Number.isFinite)&&c.high>=Math.max(c.open,c.close,c.low)&&c.low<=Math.min(c.open,c.close)).slice(-count);
 }
+const CRYPTO_BINANCE:Record<string,string>={BTCUSD:"BTCUSDT",ETHUSD:"ETHUSDT",BNBUSD:"BNBUSDT",SOLUSD:"SOLUSDT",XRPUSD:"XRPUSDT",ADAUSD:"ADAUSDT",DOGEUSD:"DOGEUSDT",AVAXUSD:"AVAXUSDT",DOTUSD:"DOTUSDT",LINKUSD:"LINKUSDT",LTCUSD:"LTCUSDT",BCHUSD:"BCHUSDT",TRXUSD:"TRXUSDT",TONUSD:"TONUSDT",SHIBUSD:"SHIBUSDT",UNIUSD:"UNIUSDT",ATOMUSD:"ATOMUSDT",NEARUSD:"NEARUSDT",ETCUSD:"ETCUSDT",XLMUSD:"XLMUSDT"};
+async function fetchBinanceCandles(symbol:string,interval:string,count:number):Promise<LiveCandle[]>{
+ const pair=CRYPTO_BINANCE[symbol];if(!pair)throw Error("No Binance Spot mapping for "+symbol+".");
+ const iv:Record<string,string>={"1min":"1m","5min":"5m","15min":"15m","30min":"30m","45min":"1h","1h":"1h","2h":"2h","4h":"4h","1day":"1d"};
+ const r=await fetch("https://api.binance.com/api/v3/klines?symbol="+pair+"&interval="+(iv[interval]||"15m")+"&limit="+Math.min(500,Math.max(1,count)),{headers:{"Accept":"application/json"}});
+ const data:any=await r.json().catch(()=>null);if(!r.ok||!Array.isArray(data))throw Error("Binance Spot candles unavailable ("+r.status+").");
+ return data.map((k:any)=>({datetime:new Date(Number(k[0])).toISOString().replace("T"," ").slice(0,19),open:Number(k[1]),high:Number(k[2]),low:Number(k[3]),close:Number(k[4]),volume:Number(k[5])})).filter((c:LiveCandle)=>[c.open,c.high,c.low,c.close].every(Number.isFinite)&&c.high>=Math.max(c.open,c.close,c.low)&&c.low<=Math.min(c.open,c.close)).slice(-count);
+}
+async function fetchBinanceQuote(symbol:string):Promise<QuoteResult>{
+ const pair=CRYPTO_BINANCE[symbol];if(!pair)throw Error("No Binance Spot mapping for "+symbol+".");
+ const r=await fetch("https://api.binance.com/api/v3/ticker/price?symbol="+pair,{headers:{"Accept":"application/json"}}),d:any=await r.json().catch(()=>({})),price=Number(d.price);
+ if(!r.ok||!Number.isFinite(price)||price<=0)throw Error("Binance Spot quote unavailable ("+r.status+").");
+ return {price,source:"Binance Spot "+pair,timestamp:new Date().toISOString()};
+}
 async function fetchLiveCandles(env:Env,symbol:string,interval:string,outputsize=200):Promise<LiveCandleSet>{
  const bucket=Math.min(500,Math.max(100,Math.ceil(outputsize/100)*100));
  const payload=await providerCached(env,"ohlc_"+symbol+"_"+interval+"_"+bucket,cacheTtl(interval),async()=>{
@@ -462,6 +499,7 @@ async function fetchLiveCandles(env:Env,symbol:string,interval:string,outputsize
    if(r.ok&&d.status!=="error"&&Array.isArray(d.values)){const rows=d.values.slice().reverse().map((v:any)=>({datetime:String(v.datetime||""),open:Number(v.open),high:Number(v.high),low:Number(v.low),close:Number(v.close),volume:v.volume==null?undefined:Number(v.volume)})).filter((c:LiveCandle)=>[c.open,c.high,c.low,c.close].every(Number.isFinite)&&c.high>=Math.max(c.open,c.close,c.low)&&c.low<=Math.min(c.open,c.close,c.high));if(rows.length>=20)return {rows,source:"Twelve Data"};}
    primaryError=d.message||"Twelve Data returned insufficient valid candles.";
   }catch(e){primaryError=e instanceof Error?e.message:"Twelve Data request failed.";}}
+  if(CRYPTO_BINANCE[symbol]){try{return {rows:await fetchBinanceCandles(symbol,interval,bucket),source:"Binance Spot "+CRYPTO_BINANCE[symbol]};}catch(e){primaryError+=" Binance fallback: "+(e instanceof Error?e.message:"unavailable");}}
   try{return {rows:await fetchFinnhubCandles(env,symbol,interval,bucket),source:"Finnhub backup"};}catch(e){throw Error(primaryError+" Finnhub fallback: "+(e instanceof Error?e.message:"unavailable"));}
  });
  const rows=(payload.rows||[]).slice(-outputsize) as LiveCandleSet;rows.feedSource=payload.source||"unknown";rows.feedCached=!!payload.__cached;rows.feedStale=!!payload.__stale;rows.feedTimestamp=new Date(Number(payload.__storedAt)||Date.now()).toISOString();return rows;
@@ -473,6 +511,7 @@ async function fetchFinnhubQuote(env:Env,symbol:string):Promise<QuoteResult>{
 }
 async function fetchLiveQuote(env:Env,symbol:string):Promise<QuoteResult>{
  const p=await providerCached(env,"quote_"+symbol,10,async()=>{let primaryError="Twelve Data key is not configured.";if(env.TWELVE_DATA_API_KEY){try{const u="https://api.twelvedata.com/price?symbol="+encodeURIComponent(providerSymbol(symbol))+"&apikey="+encodeURIComponent(env.TWELVE_DATA_API_KEY),r=await fetch(u),d:any=await r.json().catch(()=>({})),price=Number(d.price);if(r.ok&&d.status!=="error"&&Number.isFinite(price)&&price>0)return {price,source:"Twelve Data",timestamp:new Date().toISOString()};primaryError=d.message||"Twelve Data quote unavailable.";}catch(e){primaryError=e instanceof Error?e.message:"Twelve Data quote failed.";}}
+  if(CRYPTO_BINANCE[symbol]){try{return await fetchBinanceQuote(symbol);}catch(e){primaryError+=" Binance fallback: "+(e instanceof Error?e.message:"unavailable");}}
   try{return await fetchFinnhubQuote(env,symbol);}catch(e){throw Error(primaryError+" Finnhub fallback: "+(e instanceof Error?e.message:"unavailable"));}
  });return {price:Number(p.price),source:p.source,timestamp:p.timestamp||new Date(Number(p.__storedAt)||Date.now()).toISOString(),stale:!!p.__stale};
 }

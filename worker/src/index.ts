@@ -238,13 +238,13 @@ function scoreEventVolatility(impact:EventImpact,mins:number,actual?:string|null
  else if(ev!==null&&pv!==null&&ev!==pv)score+=5;
  score=Math.max(0,Math.min(100,score));return {volatility_score:score,risk_tier:score>=80?"Extreme":score>=58?"High":score>=32?"Moderate":"Low"};
 }
-async function fetchLiveEconomicEvents(env:Env,currencies:string[]):Promise<{events:CalendarEvent[];source:"finnhub_live"|"fallback_feed"}>{
- if(!env.FINNHUB_API_KEY)return {events:[],source:"fallback_feed"};
+async function fetchLiveEconomicEvents(env:Env,currencies:string[]):Promise<{events:CalendarEvent[];source:"finnhub_live"|"unavailable"}>{
+ if(!env.FINNHUB_API_KEY)return {events:[],source:"unavailable"};
  const now=new Date(),lookahead=Math.max(1,Math.min(168,Number(env.NEWS_LOOKAHEAD_HOURS||"24")||24));
  const from=new Date(now.getTime()-2*60*60*1000).toISOString().slice(0,10),to=new Date(now.getTime()+lookahead*3600000).toISOString().slice(0,10);
  const url="https://finnhub.io/api/v1/calendar/economic?from="+from+"&to="+to+"&token="+encodeURIComponent(env.FINNHUB_API_KEY);
  try{
-  const resp=await fetch(url);if(!resp.ok)return {events:[],source:"fallback_feed"};
+  const resp=await fetch(url);if(!resp.ok)return {events:[],source:"unavailable"};
   const payload:any=await resp.json();const raw=Array.isArray(payload.economicCalendar)?payload.economicCalendar:[];
   const countryCurrency:Record<string,string>={US:"USD",GB:"GBP",UK:"GBP",EU:"EUR",DE:"EUR",FR:"EUR",IT:"EUR",ES:"EUR",JP:"JPY",CA:"CAD",AU:"AUD",NZ:"NZD",CH:"CHF"};
   const allowed=new Set(currencies.map(c=>c.toUpperCase()));
@@ -258,7 +258,7 @@ async function fetchLiveEconomicEvents(env:Env,currencies:string[]):Promise<{eve
   }).filter((e:any)=>e&&e.minutes_from_now>=-120&&e.minutes_from_now<=lookahead*60&&(!allowed.size||allowed.has(e.currency)))
    .sort((a:CalendarEvent,b:CalendarEvent)=>Math.abs(a.minutes_from_now)-Math.abs(b.minutes_from_now)).slice(0,20);
   return {events,source:"finnhub_live"};
- }catch{return {events:[],source:"fallback_feed"};}
+ }catch{return {events:[],source:"unavailable"};}
 }
 async function news(req:Request,env:Env){
  const b:any=await req.json().catch(()=>({}));const symbol=String(b?.symbol||"XAUUSD").toUpperCase();const map:Record<string,string[]>={XAUUSD:["USD"],XAGUSD:["USD"],EURUSD:["EUR","USD"],GBPUSD:["GBP","USD"],USDJPY:["USD","JPY"],USDCHF:["USD","CHF"],USDCAD:["USD","CAD"],AUDUSD:["AUD","USD"],NZDUSD:["NZD","USD"],GBPJPY:["GBP","JPY"],EURJPY:["EUR","JPY"],EURGBP:["EUR","GBP"],BTCUSD:["USD"],ETHUSD:["USD"]};const currencies=map[symbol]||(["USD"]);
@@ -277,7 +277,7 @@ async function news(req:Request,env:Env){
   "If a user-supplied headline is present, analyze its conditional implications but label it unverified; do not treat it as a confirmed release. Explain the actual/forecast/previous values only when the live calendar supplies them. Describe possible bullish and bearish surprise scenarios, market transmission to USD, EUR, GBP, JPY and gold, supply/demand liquidity-sweep risks, and what price confirmation is needed. Do not output a guaranteed direction, exact pip spike, or automatic trade instruction."
  ].filter(Boolean).join("\n");
  const briefing=await ai(env,[{role:"user",parts:[{text:prompt}]}],"You are Eric running News IQ inside Patwin AI. Translate verified economic calendar data into practical Supply & Demand risk rules. Never invent events, prices, outcomes or guarantees.");
- const report={source,generated_at_utc:new Date().toISOString(),overall_volatility_score:overallScore,overall_risk_tier:overallTier,trading_guidance:tradingGuidance,events,eric_briefing:briefing};
+ const report={source,calendar_status:source==="finnhub_live"?"verified_macro_calendar":"unavailable_no_verified_macro_calendar",data_scope:"Twelve Data supplies market OHLC and corporate earnings calendars; it is not used as a forex macroeconomic release calendar. Macro event times/actual/forecast/previous values are sourced from Finnhub only when a valid live response is received.",generated_at_utc:new Date().toISOString(),overall_volatility_score:overallScore,overall_risk_tier:overallTier,trading_guidance:tradingGuidance,events,eric_briefing:briefing};
  return json(report);
 }
 

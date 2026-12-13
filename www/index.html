@@ -56,27 +56,43 @@
     ::-webkit-scrollbar-track { background: #060913; }
     ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 9999px; }
 
-/* PATWIN COMMAND CENTER — mobile-first institutional workspace */
-:root{color-scheme:dark;--pw-bg:#070b13;--pw-panel:#101827;--pw-line:rgba(214,180,105,.20);--pw-gold:#d6b469;--pw-teal:#24c7a3}
-body{background:radial-gradient(ellipse at 12% -10%,rgba(214,180,105,.10),transparent 34%),radial-gradient(ellipse at 90% 35%,rgba(36,199,163,.07),transparent 34%),var(--pw-bg)!important;color:#e7edf5!important}
-.glass,.glass-strong{background:linear-gradient(145deg,rgba(17,27,43,.96),rgba(10,17,29,.96))!important;border:1px solid var(--pw-line)!important;border-radius:20px!important;box-shadow:0 14px 38px rgba(0,0,0,.24)!important;backdrop-filter:blur(18px)}
-header.sticky{background:rgba(7,11,19,.94)!important;border-bottom:1px solid rgba(214,180,105,.24)!important;backdrop-filter:blur(18px)}
-header .bg-gradient-to-br{background:linear-gradient(145deg,#d6b469,#75603b)!important;box-shadow:0 0 24px rgba(214,180,105,.17)!important}
-header .text-cyan-300,header .text-cyan-400,header .text-cyan-200,.text-cyan-300,.text-cyan-400{color:#e2c887!important}
-.nav-pill{border-radius:12px!important}.nav-pill.active{background:linear-gradient(135deg,rgba(214,180,105,.19),rgba(36,199,163,.10))!important;border-color:rgba(214,180,105,.38)!important;color:#f4dfae!important}
-button{transition:background .18s ease,border-color .18s ease,transform .18s ease}button:active{transform:translateY(1px)}
-button.bg-cyan-400{background:linear-gradient(135deg,#1fc49e,#0d9e82)!important;color:#031711!important}
-input,select,textarea,.field{background:#080f1b!important;border-color:rgba(148,163,184,.22)!important;color:#edf3fa!important;border-radius:13px!important}
-input:focus,select:focus,textarea:focus,.field:focus{border-color:rgba(214,180,105,.7)!important;box-shadow:0 0 0 3px rgba(214,180,105,.10)!important}
-#trish-chat-log{background:#080f1b!important;border-color:rgba(214,180,105,.18)!important;border-radius:16px!important}
-#trish-chat-log>div{padding:8px 10px;border-radius:12px;background:rgba(255,255,255,.025);line-height:1.65}
-#trish-chat-log .font-bold{color:#e2c887!important}
-#btn-trish-speak{background:rgba(36,199,163,.13)!important;border-color:rgba(36,199,163,.35)!important;color:#9ee8d6!important}
-#btn-trish-mic{background:rgba(214,180,105,.13)!important;border-color:rgba(214,180,105,.35)!important;color:#f0d89e!important}
-#btn-stop-eric{background:rgba(251,113,133,.10)!important}
-@media(max-width:767px){body{padding-bottom:env(safe-area-inset-bottom)}header.sticky{position:sticky;top:0;z-index:50}header .max-w-7xl{height:64px!important;padding-left:12px!important;padding-right:12px!important}main.max-w-7xl{padding:12px!important;gap:14px!important}.glass,.glass-strong{border-radius:17px!important}#tab-dashboard .grid{gap:10px!important}#trish-chat-log{max-height:220px!important}#trish-input{min-width:0;font-size:13px!important}#btn-trish-ask{padding:10px 13px!important}#btn-trish-speak,#btn-trish-mic,#btn-stop-eric{font-size:11px!important;padding:8px 10px!important}}
-
-  </style>
+/* PATWIN LIVE DESK — new information-first workspace */
+:root{color-scheme:dark;--pw-bg:#08090c;--pw-panel:#111318;--pw-panel2:#171a20;--pw-border:#292b31;--pw-gold:#d9b76b;--pw-muted:#9298a3;--pw-green:#28c58c;--pw-red:#ef6b70}
+body{font-family:Inter,system-ui,sans-serif!important;background:#08090c!important;color:#edf0f4!important}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;background:radial-gradient(ellipse at 80% -20%,rgba(217,183,107,.09),transparent 42%)}
+header.sticky{background:rgba(8,9,12,.97)!important;border-bottom:1px solid #303039!important;backdrop-filter:blur(18px)}
+header .max-w-7xl{max-width:1540px!important;height:70px!important}
+header .bg-gradient-to-br{background:linear-gradient(145deg,#e3c77f,#886b35)!important;color:#111!important;box-shadow:0 0 20px rgba(217,183,107,.12)!important}
+header .text-cyan-300,header .text-cyan-400,header .text-cyan-200,.text-cyan-300,.text-cyan-400{color:var(--pw-gold)!important}
+header .bg-cyan-500\/15{background:rgba(217,183,107,.12)!important;border-color:rgba(217,183,107,.3)!important}
+nav#desktop-nav{gap:3px!important}nav#desktop-nav button{font-size:11px!important;letter-spacing:.01em}
+.nav-pill{border-radius:9px!important}.nav-pill.active{background:rgba(217,183,107,.12)!important;border-color:rgba(217,183,107,.34)!important;color:#f5d994!important}
+main.max-w-7xl{max-width:1540px!important;padding-top:22px!important}
+.glass,.glass-strong{background:var(--pw-panel)!important;border:1px solid var(--pw-border)!important;border-radius:15px!important;box-shadow:0 8px 24px rgba(0,0,0,.22)!important;backdrop-filter:none!important}
+main .rounded-2xl,main .rounded-xl{border-radius:14px!important}
+main .bg-slate-950\/80,main .bg-slate-950\/90,main .bg-slate-900\/90{background:#0c0e12!important}
+main .border-cyan-500\/25,main .border-cyan-500\/20,main .border-violet-500\/30{border-color:rgba(217,183,107,.23)!important}
+main .text-violet-300,main .text-violet-200{color:#c9b17b!important}
+button{transition:all .16s ease}button:active{transform:translateY(1px)}
+button.bg-cyan-400,button.from-cyan-400{background:linear-gradient(135deg,#e2c477,#b28b43)!important;color:#14120c!important}
+button.bg-gradient-to-r.from-cyan-400{background:linear-gradient(135deg,#e2c477,#b28b43)!important;color:#14120c!important}
+input,select,textarea{background:#090b0f!important;border:1px solid #343741!important;color:#edf0f4!important;border-radius:9px!important}
+input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;box-shadow:0 0 0 2px rgba(217,183,107,.10)!important}
+#ai-setup-signals{background:linear-gradient(145deg,#15171d,#0d0f13)!important;border:1px solid rgba(217,183,107,.42)!important;box-shadow:0 12px 32px rgba(0,0,0,.3)!important}
+#ai-setup-signals h2{letter-spacing:-.025em}
+#setup-signal-status{background:rgba(217,183,107,.12)!important;color:#f1d99d!important;border:1px solid rgba(217,183,107,.24)}
+#setup-direction{font-size:30px!important;letter-spacing:-.04em}
+#setup-zones>div{background:#101319!important;border-color:#343741!important}
+#setup-reasons p{border-color:var(--pw-gold)!important;color:#c8cbd2}
+#ai-scan-banner{background:#101319!important;border-color:rgba(217,183,107,.28)!important}
+#scan-summary{color:#e4e6eb!important}
+#tradingview-chart-status{background:#111318!important;border-color:#343741!important}
+#trish-chat-log{background:#0b0d11!important;border-color:#343741!important}
+#btn-trish-speak{background:rgba(40,197,140,.12)!important;border-color:rgba(40,197,140,.32)!important;color:#9be6c8!important}
+#btn-trish-mic{background:rgba(217,183,107,.12)!important;border-color:rgba(217,183,107,.32)!important;color:#f0d99f!important}
+#btn-stop-eric{background:rgba(239,107,112,.12)!important}
+@media(max-width:767px){header .max-w-7xl{height:62px!important;padding:0 12px!important}main.max-w-7xl{padding:12px!important;gap:12px!important}#tv-chart-wrap{height:390px!important}#tradeview-toolbar{gap:5px!important}#tradeview-toolbar button{padding:6px 8px!important}#ai-setup-signals{padding:13px!important}#setup-direction{font-size:26px!important}#trish-chat-log{max-height:230px!important}}
+</style>
 </head>
 <body class="antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
   <!-- Top Header -->
@@ -87,19 +103,19 @@ input:focus,select:focus,textarea:focus,.field:focus{border-color:rgba(214,180,1
         <div>
           <div class="flex items-center gap-2">
             <span class="font-bold text-white tracking-tight text-base sm:text-lg">Patwin AI</span>
-            <span class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">Elite • Eric Institutional Desk</span>
+            <span class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">LIVE • ERIC MARKET DESK</span>
           </div>
-          <p class="text-[11px] text-slate-400 hidden sm:block">Forex &amp; Gold AI Market Brain • Unlimited Suite</p>
+          <p class="text-[11px] text-slate-400 hidden sm:block">Verified OHLC • Supply &amp; Demand • Voice Assistant</p>
         </div>
       </div>
 
       <!-- Desktop Nav -->
       <nav class="hidden lg:flex items-center gap-1.5" id="desktop-nav">
-        <button data-tab="dashboard" class="nav-pill active px-3.5 py-2 rounded-xl text-xs font-semibold border border-transparent text-slate-300 hover:text-white transition">Dashboard</button>
-        <button data-tab="lens" class="nav-pill px-3.5 py-2 rounded-xl text-xs font-semibold border border-transparent text-slate-300 hover:text-white transition">Trade Lens</button>
-        <button data-tab="newsiq" class="nav-pill px-3.5 py-2 rounded-xl text-xs font-semibold border border-transparent text-slate-300 hover:text-white transition">AI News IQ</button>
-        <button data-tab="strategy" class="nav-pill px-3.5 py-2 rounded-xl text-xs font-semibold border border-transparent text-slate-300 hover:text-white transition">Strategy &amp; Backtest</button>
-        <button data-tab="proppass" class="nav-pill px-3.5 py-2 rounded-xl text-xs font-semibold border border-transparent text-slate-300 hover:text-white transition">PropPass &amp; MT5</button>
+        <button data-tab="dashboard" class="nav-pill active px-3.5 py-2 rounded-xl text-xs font-semibold border border-transparent text-slate-300 hover:text-white transition">Overview</button>
+        <button data-tab="lens" class="nav-pill px-3.5 py-2 rounded-xl text-xs font-semibold border border-transparent text-slate-300 hover:text-white transition">Market Desk</button>
+        <button data-tab="newsiq" class="nav-pill px-3.5 py-2 rounded-xl text-xs font-semibold border border-transparent text-slate-300 hover:text-white transition">News IQ</button>
+        <button data-tab="strategy" class="nav-pill px-3.5 py-2 rounded-xl text-xs font-semibold border border-transparent text-slate-300 hover:text-white transition">Strategy Lab</button>
+        <button data-tab="proppass" class="nav-pill px-3.5 py-2 rounded-xl text-xs font-semibold border border-transparent text-slate-300 hover:text-white transition">Risk &amp; MT5</button>
         <button data-tab="settings" class="nav-pill px-3.5 py-2 rounded-xl text-xs font-semibold border border-transparent text-slate-300 hover:text-white transition">Cloudflare &amp; API</button>
       </nav>
 
@@ -229,7 +245,7 @@ input:focus,select:focus,textarea:focus,.field:focus{border-color:rgba(214,180,1
           </div>
           <section id="ai-setup-signals" class="rounded-2xl border border-cyan-500/25 bg-gradient-to-br from-slate-900/95 to-slate-950 p-4 sm:p-5 space-y-4 shadow-lg">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <div><p class="text-[10px] uppercase tracking-[.2em] text-cyan-300 font-bold">Validated Setup Signals • Supply & Demand</p><h2 class="text-base sm:text-lg font-extrabold text-white mt-1">AI-Generated Setup Signals</h2><p id="setup-signal-subtitle" class="text-xs text-slate-400 mt-1">Run an analysis to populate verified trade setups for the selected pair.</p></div>
+              <div><p class="text-[10px] uppercase tracking-[.2em] text-cyan-300 font-bold">LIVE SETUP MONITOR • SUPPLY &amp; DEMAND</p><h2 class="text-base sm:text-lg font-extrabold text-white mt-1">Live Supply &amp; Demand Signals</h2><p id="setup-signal-subtitle" class="text-xs text-slate-400 mt-1">Run an analysis to populate verified trade setups for the selected pair.</p></div>
               <span id="setup-signal-status" class="rounded-full px-3 py-1 text-[11px] font-bold bg-slate-800 text-slate-300">Awaiting analysis</span>
             </div>
             <section id="eric-institutional-research" class="rounded-xl border border-violet-500/30 bg-violet-950/15 p-3 space-y-3">
@@ -1185,14 +1201,14 @@ input:focus,select:focus,textarea:focus,.field:focus{border-color:rgba(214,180,1
     const researchPlan=d.research_plan&&typeof d.research_plan==='object'?d.research_plan:null;
     const side=String(d.setup_signal||d.signal||d.bias||'WAIT').toUpperCase();
     const zones=Array.isArray(d.zones)?d.zones:[];
-    const pending=d.entry_status==='PENDING_ZONE_RETEST';
+    const pending=d.entry_status==='PENDING_ZONE_RETEST'||d.setup_status==='PENDING_RETEST'||d.setup_status==='ZONE_TOUCHED_AWAITING_REJECTION';
     const reasons=Array.isArray(d.reasons)?d.reasons:(Array.isArray(d.why_we_take_trade)?d.why_we_take_trade:[]);
     setText('setup-signal-subtitle',symbol().replace(/([A-Z]{3})([A-Z]{3})/,'$1/$2')+' • '+tf()+' • '+new Date().toLocaleString());
-    setText('setup-signal-status',pending?'VALID SETUP • WAIT FOR RETEST':researchPlan&&side==='WAIT'?'CONDITIONAL PLAN • NOT VALIDATED':side==='WAIT'?'WAIT / NO TRADE':d.entry_status==='ENTRY_ZONE_ACTIVE'?'ENTRY ZONE ACTIVE':'New AI setup');
+    setText('setup-signal-status',pending?(d.setup_status==='ZONE_TOUCHED_AWAITING_REJECTION'?'ZONE TOUCHED • WATCH REJECTION':'LIVE SETUP • PENDING RETEST'):side==='WAIT'?'NO VALID SETUP':d.entry_status==='ENTRY_ZONE_ACTIVE'?'ENTRY ZONE ACTIVE':'LIVE SIGNAL');
     setText('setup-direction',side);setText('setup-type',d.setup_type||d.market_structure||'Not confirmed');
     setText('setup-entry',d.entry_zone||d.entry_price||researchPlan?.entry||'—');setText('setup-strength',String(d.confidence??'—')+(d.confidence==null?'':'/100'));
     setText('setup-stop',d.stop_loss||researchPlan?.stop_loss||'—');setText('setup-target1',d.tp1||researchPlan?.tp1||'—');setText('setup-target2',d.tp2||researchPlan?.tp2||'—');setText('setup-rr',d.risk_reward||researchPlan?.risk_reward||'—');
-    setText('setup-invalidation','Invalidation: '+(d.invalidation||d.invalidation_level||'Not supplied by analysis'));
+    setText('setup-invalidation','Invalidation: '+(d.invalidation_rule||d.invalidation||d.invalidation_level||'Not supplied by analysis'));
     const zoneBox=$('setup-zones');if(zoneBox){zoneBox.replaceChildren();if(!zones.length){zoneBox.textContent='No validated supply or demand zones returned.';}else zones.slice(0,5).forEach(z=>{const item=document.createElement('div');item.className='rounded-lg border border-slate-700/70 bg-slate-800/60 p-2';const title=document.createElement('p');title.className='font-bold text-white';title.textContent=String(z.type||z.side||'Zone')+' • '+String(z.freshness||'freshness unverified');const detail=document.createElement('p');detail.className='text-slate-400 mt-1';detail.textContent='Proximal: '+String(z.proximal_price??z.proximal??'—')+' • Distal: '+String(z.distal_price??z.distal??'—')+' • Strength: '+String(z.strength_score??'—');item.append(title,detail);zoneBox.append(item);});}
     const reasonBox=$('setup-reasons');if(reasonBox){reasonBox.replaceChildren();if(!reasons.length){reasonBox.textContent=d.summary||'No explicit setup reasons returned.';}else reasons.slice(0,6).forEach(reason=>{const p=document.createElement('p');p.className='border-l-2 border-cyan-400/60 pl-2';p.textContent=String(reason);reasonBox.append(p);});}
   }

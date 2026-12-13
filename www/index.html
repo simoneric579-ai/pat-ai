@@ -55,6 +55,27 @@
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: #060913; }
     ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 9999px; }
+
+/* PATWIN COMMAND CENTER — mobile-first institutional workspace */
+:root{color-scheme:dark;--pw-bg:#070b13;--pw-panel:#101827;--pw-line:rgba(214,180,105,.20);--pw-gold:#d6b469;--pw-teal:#24c7a3}
+body{background:radial-gradient(ellipse at 12% -10%,rgba(214,180,105,.10),transparent 34%),radial-gradient(ellipse at 90% 35%,rgba(36,199,163,.07),transparent 34%),var(--pw-bg)!important;color:#e7edf5!important}
+.glass,.glass-strong{background:linear-gradient(145deg,rgba(17,27,43,.96),rgba(10,17,29,.96))!important;border:1px solid var(--pw-line)!important;border-radius:20px!important;box-shadow:0 14px 38px rgba(0,0,0,.24)!important;backdrop-filter:blur(18px)}
+header.sticky{background:rgba(7,11,19,.94)!important;border-bottom:1px solid rgba(214,180,105,.24)!important;backdrop-filter:blur(18px)}
+header .bg-gradient-to-br{background:linear-gradient(145deg,#d6b469,#75603b)!important;box-shadow:0 0 24px rgba(214,180,105,.17)!important}
+header .text-cyan-300,header .text-cyan-400,header .text-cyan-200,.text-cyan-300,.text-cyan-400{color:#e2c887!important}
+.nav-pill{border-radius:12px!important}.nav-pill.active{background:linear-gradient(135deg,rgba(214,180,105,.19),rgba(36,199,163,.10))!important;border-color:rgba(214,180,105,.38)!important;color:#f4dfae!important}
+button{transition:background .18s ease,border-color .18s ease,transform .18s ease}button:active{transform:translateY(1px)}
+button.bg-cyan-400{background:linear-gradient(135deg,#1fc49e,#0d9e82)!important;color:#031711!important}
+input,select,textarea,.field{background:#080f1b!important;border-color:rgba(148,163,184,.22)!important;color:#edf3fa!important;border-radius:13px!important}
+input:focus,select:focus,textarea:focus,.field:focus{border-color:rgba(214,180,105,.7)!important;box-shadow:0 0 0 3px rgba(214,180,105,.10)!important}
+#trish-chat-log{background:#080f1b!important;border-color:rgba(214,180,105,.18)!important;border-radius:16px!important}
+#trish-chat-log>div{padding:8px 10px;border-radius:12px;background:rgba(255,255,255,.025);line-height:1.65}
+#trish-chat-log .font-bold{color:#e2c887!important}
+#btn-trish-speak{background:rgba(36,199,163,.13)!important;border-color:rgba(36,199,163,.35)!important;color:#9ee8d6!important}
+#btn-trish-mic{background:rgba(214,180,105,.13)!important;border-color:rgba(214,180,105,.35)!important;color:#f0d89e!important}
+#btn-stop-eric{background:rgba(251,113,133,.10)!important}
+@media(max-width:767px){body{padding-bottom:env(safe-area-inset-bottom)}header.sticky{position:sticky;top:0;z-index:50}header .max-w-7xl{height:64px!important;padding-left:12px!important;padding-right:12px!important}main.max-w-7xl{padding:12px!important;gap:14px!important}.glass,.glass-strong{border-radius:17px!important}#tab-dashboard .grid{gap:10px!important}#trish-chat-log{max-height:220px!important}#trish-input{min-width:0;font-size:13px!important}#btn-trish-ask{padding:10px 13px!important}#btn-trish-speak,#btn-trish-mic,#btn-stop-eric{font-size:11px!important;padding:8px 10px!important}}
+
   </style>
 </head>
 <body class="antialiased selection:bg-cyan-500/30 selection:text-cyan-200">

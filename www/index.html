@@ -173,7 +173,7 @@
           <div class="flex items-center justify-between text-[11px]">
             <div class="flex gap-1.5">
               <button id="btn-mode-eric" class="hidden" type="button" aria-hidden="true">Legacy chart disabled</button>
-              <button id="btn-mode-tv" class="px-2.5 py-1 rounded-lg bg-cyan-500/20 text-cyan-300 font-bold border border-cyan-500/35">Trade View • Live Candles</button>
+              <button id="btn-mode-tv" class="px-2.5 py-1 rounded-lg bg-cyan-500/20 text-cyan-300 font-bold border border-cyan-500/35">TradingView • Live Chart</button>
             </div>
             <span id="zone-score-pill" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-semibold">Zone validation: waiting for live analysis</span>
           </div>
@@ -194,16 +194,16 @@
  <button data-tv-action="live" class="px-2.5 py-1.5 rounded-lg border border-emerald-500/40 text-emerald-300 text-xs">● LIVE ON</button>
 </div>
 <div id="tv-chart-wrap" class="relative h-[460px] sm:h-[580px] xl:h-[680px] w-full rounded-xl overflow-hidden border border-slate-700/80 bg-slate-950 shadow-inner">
-            <div id="vela-chart" class="w-full h-full min-h-[420px]"></div>
-            <div id="vela-chart-status" class="absolute left-3 bottom-3 z-20 rounded-lg border border-slate-700 bg-slate-950/90 px-3 py-1.5 text-[10px] text-slate-300">Loading Vela chart engine…</div>
+            <div id="tradingview-chart" class="w-full h-full min-h-[420px]"></div>
+            <div id="tradingview-chart-status" class="absolute left-3 bottom-3 z-20 rounded-lg border border-slate-700 bg-slate-950/90 px-3 py-1.5 text-[10px] text-slate-300">Loading official TradingView Advanced Chart…</div>
           </div>
           <div class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-            <span class="text-xs text-slate-300 flex-1">Chart vision: upload a Vela or MT5 screenshot for Eric to inspect visible candles, zones, indicators and levels.</span>
+            <span class="text-xs text-slate-300 flex-1">Chart vision: upload a TradingView or MT5 screenshot for Eric to inspect visible candles, zones, indicators and levels.</span>
             <input id="dashboard-chart-upload" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
             <button id="btn-pick-tv-chart" type="button" class="px-3 py-2 rounded-lg bg-slate-800 text-slate-100 text-xs font-semibold border border-slate-700">Upload chart screenshot</button>
             <button id="btn-analyze-tv-chart" type="button" class="px-3 py-2 rounded-lg bg-cyan-500/20 text-cyan-200 text-xs font-semibold border border-cyan-500/35">Analyze screenshot</button>
           </div>
-          <p class="text-[10px] text-slate-500">Trade View uses a lightweight candlestick renderer for faster pair and timeframe switching. Eric analyses verified Worker OHLC candles independently of the chart, then overlays validated supply and demand levels here.</p>
+          <p class="text-[10px] text-slate-500">TradingView provides the interactive live chart and native drawing tools. Eric independently analyzes verified Twelve Data / Worker OHLC candles; validated zones, entry levels and invalidation are shown in the Eric setup panel. The embedded TradingView widget does not expose its internal chart objects to the app.</p>
           <div id="ai-scan-banner" class="p-3.5 rounded-xl bg-slate-900/75 border border-cyan-500/25 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div>
               <span class="font-bold text-cyan-300">Eric V15.0 Market Read:</span>
@@ -694,8 +694,8 @@
     function drawEricZoneChart() { return; }
 
     function loadTradingViewWidget() {
-      // Vela owns the chart surface; its provider is connected to the PAT-AI Worker.
-      if (window.PatwinVelaChart) window.PatwinVelaChart.setMarket(currentPair, currentTf);
+      // TradingView owns the interactive chart; Eric's verified OHLC analysis runs separately through the PAT-AI Worker.
+      if (window.PatwinTradingViewChart) window.PatwinTradingViewChart.setMarket(currentPair, currentTf);
     }
 
     function renderMarketChart() { if (chartMode === 'tv') loadTradingViewWidget(); }
@@ -1161,7 +1161,7 @@
   function setAnalysis(d){
     lastAnalysis=d;
     renderSetupSignals(d);
-    if (window.PatwinVelaChart) window.PatwinVelaChart.drawAnalysis(d); else window.PATWIN_PENDING_ANALYSIS=d;
+    if (window.PatwinTradingViewChart) window.PatwinTradingViewChart.drawAnalysis(d); else window.PATWIN_PENDING_ANALYSIS=d;
     const side=d.signal||'WAIT';
     setText('scan-summary',(d.entry_status==='PENDING_ZONE_RETEST'?'VALID '+side+' SETUP — WAIT FOR ZONE RETEST: ':side==='WAIT'?'WAIT / NO TRADE: ':side+' '+symbol()+': ')+(d.summary||d.reason||(d.reasons||[]).join(' ')||'No verified setup.'));
     setText('scan-confidence',String(d.confidence??0)+'/100 evidence score — not win probability');
@@ -1308,7 +1308,7 @@
     setText('niq-thesis',d.eric_briefing||'No AI briefing returned.');
     const lines=(d.events||[]).map(e=>[e.time_utc?new Date(e.time_utc).toLocaleString():'Time unavailable',e.currency||'',e.title||'Economic event',e.impact||'Unknown impact','Actual: '+(e.actual??'—'),'Forecast: '+(e.estimate??'—'),'Previous: '+(e.previous??'—')].join(' • '));
     const msg=lines.length?lines.join('\n'):(d.source==='finnhub_live'?'No relevant events returned for the selected currencies and time window.':'No verified live calendar feed. Check Finnhub API configuration.');
-    setText('news-calendar-list',msg);setText('dashboard-news-events',msg);window.PatwinVelaChart?.drawNewsEvents(d.events||[]);
+    setText('news-calendar-list',msg);setText('dashboard-news-events',msg);window.PatwinTradingViewChart?.drawNewsEvents(d.events||[]);
     return d;
   }
   async function askEric(){
@@ -1577,8 +1577,8 @@
     clearTimeout(pairAnalysisTimer);
     pairAnalysisTimer=setTimeout(()=>runSupplyDemand().catch(e=>setText('scan-summary','Live analysis unavailable: '+e.message)),250);
   });
-  if($('pair-select'))$('pair-select').addEventListener('change',()=>{window.PatwinVelaChart?.setMarket($('pair-select').value,tf());});
-  document.querySelectorAll('.tf-btn').forEach(b=>b.addEventListener('click',()=>{setTimeout(()=>{const selected=symbol(),selectedTf=tf();livePrice(selected).catch(()=>{});window.PatwinVelaChart?.setMarket($('pair-select')?.value||'XAUUSD',selectedTf);setText('scan-summary','Timeframe changed to '+selectedTf+'. Fetching fresh candles for Eric analysis…');setText('setup-signal-subtitle',selected+' '+selectedTf+' • refreshing analysis…');clearTimeout(pairAnalysisTimer);pairAnalysisTimer=setTimeout(()=>runSupplyDemand().catch(e=>setText('scan-summary','Live analysis unavailable: '+e.message)),250);},0);}));
+  if($('pair-select'))$('pair-select').addEventListener('change',()=>{window.PatwinTradingViewChart?.setMarket($('pair-select').value,tf());});
+  document.querySelectorAll('.tf-btn').forEach(b=>b.addEventListener('click',()=>{setTimeout(()=>{const selected=symbol(),selectedTf=tf();livePrice(selected).catch(()=>{});window.PatwinTradingViewChart?.setMarket($('pair-select')?.value||'XAUUSD',selectedTf);setText('scan-summary','Timeframe changed to '+selectedTf+'. Fetching fresh candles for Eric analysis…');setText('setup-signal-subtitle',selected+' '+selectedTf+' • refreshing analysis…');clearTimeout(pairAnalysisTimer);pairAnalysisTimer=setTimeout(()=>runSupplyDemand().catch(e=>setText('scan-summary','Live analysis unavailable: '+e.message)),250);},0);}));
   async function refresh(){
     try{await livePrice();}catch(e){setText('live-price','Unavailable');}
   }
@@ -1599,6 +1599,6 @@
   setInterval(()=>runSupplyDemand().catch(()=>{}),300000);
 })();
 </script>
-<script type="module" src="./vela-chart.js"></script>
+<script type="module" src="./tradingview-chart.js"></script>
 
 </body></html>

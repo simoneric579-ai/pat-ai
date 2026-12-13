@@ -152,11 +152,6 @@
                 <option value="GBP/USD">GBP/USD</option>
                 <option value="USD/JPY">USD/JPY</option>
               </select>
-              <select id="analysis-mode" aria-label="Analysis strategy" class="bg-slate-900/90 border border-violet-500/40 text-white text-xs font-semibold rounded-xl px-3 py-2 focus:outline-none focus:border-violet-400">
-                <option value="standard">Standard S&amp;D</option>
-                <option value="super" selected>Eric Super S&amp;D</option>
-                <option value="scalping">Institutional Scalping</option>
-              </select>
               <div class="flex bg-slate-900/80 rounded-xl p-1 border border-slate-800" id="tf-buttons">
                 <button data-tf="M1" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">M1</button><button data-tf="M5" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">M5</button>
                 <button data-tf="M15" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">M15</button><button data-tf="M30" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">M30</button>
@@ -1250,7 +1245,7 @@
     }catch(error){if(out)out.textContent='BLOCKED • '+error.message;notify('Risk calculation unavailable: '+error.message);return null;}
   }
   async function runSupplyDemandImpl(selectedSymbol=symbol()){
-    const mode=$('analysis-mode')?.value||'super';
+    const mode='standard';
     const timeframe=tf();
     if(mode==='scalping'&&!['M5','M15'].includes(timeframe)){
       throw new Error('Institutional Scalping requires M5 or M15 entry timeframe. Select M5 or M15 first.');

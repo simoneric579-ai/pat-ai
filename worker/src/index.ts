@@ -4,7 +4,7 @@ const CORS={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Methods":"GE
 const json=(d:unknown,s=200)=>new Response(JSON.stringify(d),{status:s,headers:{"Content-Type":"application/json; charset=utf-8",...CORS}});
 function timingSafeEqualStr(a:string,b:string):boolean{const x=new TextEncoder().encode(a),y=new TextEncoder().encode(b);if(x.length!==y.length)return false;let diff=0;for(let i=0;i<x.length;i++)diff|=x[i]^y[i];return diff===0;}
 const enc=(b:Uint8Array)=>{let s="";for(let i=0;i<b.length;i+=32768)s+=String.fromCharCode(...b.subarray(i,i+32768));return btoa(s)};
-async function ai(env:Env,contents:unknown[],system:string,schema?:any){if(!env.GEMINI_API_KEY)throw Error("GEMINI_API_KEY is not configured.");const cfg:any={temperature:.25};if(schema){cfg.responseMimeType="application/json";cfg.responseSchema=schema;}const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(env.GEMINI_MODEL||"gemini-2.5-flash")+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents,generationConfig:cfg})});const d:any=await r.json().catch(()=>({}));if(!r.ok)throw Error("Gemini "+r.status+": "+(d.error?.message||"request failed"));const t=d.candidates?.[0]?.content?.parts?.map((p:any)=>p.text||"").join("").trim();if(!t)throw Error("Gemini returned an empty response.");return t;}
+async function ai(env:Env,contents:unknown[],system:string,schema?:any){if(!env.GEMINI_API_KEY)throw Error("GEMINI_API_KEY is not configured.");const cfg:any={temperature:.25};if(schema){cfg.responseMimeType="application/json";cfg.responseSchema=schema;}const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(env.GEMINI_MODEL||"gemini-2.5-flash")+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents,generationConfig:cfg})});const d:any=await r.json().catch(()=>({}));if(!r.ok){const detail=String(d.error?.message||"request failed");if(r.status===429||/quota|rate.?limit|resource exhausted/i.test(detail))throw Error("GEMINI_QUOTA_EXCEEDED: Gemini rate or token quota is exhausted. Retry after the provider reset or use a billing-enabled API key.");throw Error("Gemini request failed ("+r.status+"): "+detail.slice(0,300));}const t=d.candidates?.[0]?.content?.parts?.map((p:any)=>p.text||"").join("").trim();if(!t)throw Error("Gemini returned an empty response.");return t;}
 function liquidityEvidence(rows:any[]){
  const bars=Array.isArray(rows)?rows.slice(-100):[];if(bars.length<20)return {status:"insufficient_data",equal_highs:[],equal_lows:[],sweeps:[],displacement:[],fair_value_gaps:[],note:"OHLC-derived proxies only; not actual resting orders or order-book liquidity."};
  const tr=bars.map((c:any,i:number)=>{const prev=bars[Math.max(0,i-1)];return Math.max(c.high-c.low,Math.abs(c.high-prev.close),Math.abs(c.low-prev.close));});
@@ -166,7 +166,7 @@ async function ericCouncil(req:Request,env:Env){
  const pulled=await Promise.all(names.map(async name=>{
   if(name===tf)return [name,candles] as const;
   try{const rows=await fetchLiveCandles(env,symbol,tfIntervals[name]!,80);if(rows.feedStale)return [name,[]] as const;return [name,rows.slice(-60)] as const;}
-  catch{return [name,[]] as const;}
+  catch(e){timeframeErrors.push(name+" fetch failed: "+(e instanceof Error?e.message:"provider unavailable"));return [name,[]] as const;}
  }));
  for(const [name,raw] of pulled){
   const rows=raw.slice(-60);
@@ -194,15 +194,10 @@ async function ericCouncil(req:Request,env:Env){
  const newsFeed=await fetchLiveEconomicEvents(env,["USD","EUR","GBP","JPY"]);
  const newsText=newsFeed&&newsFeed.events?.length?"Verified server-side economic calendar ("+newsFeed.source+"): "+JSON.stringify(newsFeed.events.slice(0,25)).slice(0,6000):"No verified economic calendar events returned by the server feed ("+(newsFeed?.source||"unavailable")+"). Event risk is unverified; do not infer that the calendar is clear.";
  const journal=Array.isArray(b.tradeHistory)?b.tradeHistory.slice(-20):[];
- const evidencePacket={
-  symbol,timeframe:tf,verified_current_price:verifiedPrice,market_data_source:candles.feedSource||"configured live provider",
-  candle_source_policy:"Only server-fetched live OHLC and quote are authoritative. Client-submitted candles, timeframes and news context are ignored.",
-  timeframes:names.map(n=>({timeframe:n,candles:multiTimeframes[n]||[],structure:structures[n],liquidity_proxies:liquidity[n],quantitative:quantitative[n]})),
-  news_context:newsText,journal_records:journal,
-  liquidity_limit:"OHLC-derived swing highs/lows, equal-level clusters, sweep/reclaim candidates, displacement and fair-value-gap candidates are proxies. They do not reveal actual resting orders, dealer positioning, queue depth, aggressor delta or institutional fills."
- };
- const timeframeText=multiTfReady?names.map(n=>n+" verified OHLC evidence: "+JSON.stringify({structure:structures[n],liquidity:liquidity[n],quantitative:quantitative[n],candles:multiTimeframes[n]})).join("\n"):"MULTI-TIMEFRAME VALIDATION FAILED: "+timeframeErrors.join(" ");
- const marketEvidence="INSTITUTIONAL RESEARCH PACKET\n"+JSON.stringify(evidencePacket).slice(0,28000)+"\n\n"+timeframeText+"\n\nUser question: "+String(b.question||"Assess the market and decide whether a trade is justified.").slice(0,1200);
+ const evidencePacket={symbol,timeframe:tf,verified_current_price:verifiedPrice,market_data_source:candles.feedSource||"configured live provider",news_context:newsText,liquidity_limit:"OHLC proxies do not reveal actual resting orders, dealer positioning, queue depth, aggressor delta or institutional fills."};
+ const timeframeDiagnostics=names.map(n=>({timeframe:n,candles_received:(multiTimeframes[n]||[]).length,status:(multiTimeframes[n]||[]).length>=20?"sufficient":"insufficient",structure_bias:structures[n]?.bias||"unknown",last_candle_utc:(multiTimeframes[n]||[]).at(-1)?.datetime||null}));
+ const timeframeText=names.map(n=>{const rows=multiTimeframes[n]||[];return n+" diagnostics: "+JSON.stringify({candles_received:rows.length,structure:structures[n],liquidity:liquidity[n],quantitative:quantitative[n],recent_ohlc:rows.slice(-12)});}).join("\n");
+ const marketEvidence="INSTITUTIONAL RESEARCH PACKET (compact; server-verified data only)\n"+JSON.stringify(evidencePacket)+"\n"+timeframeText+"\n\nUser question: "+String(b.question||"Assess the market and decide whether a trade is justified.").slice(0,600);
  const specialistSchema:any={type:"OBJECT",properties:{
   bias:{type:"STRING",enum:["BULLISH","BEARISH","NEUTRAL","UNKNOWN"]},
   confidence_strength:{type:"INTEGER"},
@@ -278,13 +273,17 @@ async function ericCouncil(req:Request,env:Env){
   if(vetoes.length)final.decision="WAIT";
  }
  if(!multiTfReady||!allAgentsComplete||report("risk")?.risk_status==="REJECT"){final.decision="WAIT";final.confidence_strength=Math.min(final.confidence_strength,35);}
- final.missing_evidence=[...(Array.isArray(final.missing_evidence)?final.missing_evidence:[]),...vetoes];
+ const deterministicMissing=[...vetoes];if(!newsFeed?.events?.length)deterministicMissing.push("No verified macroeconomic calendar events were returned; event risk remains unknown.");deterministicMissing.push("No live order-book depth, aggressor volume delta or dealer-positioning feed is connected; OHLC liquidity signals remain proxies.");
+ final.missing_evidence=[...new Set(deterministicMissing)];
+ final.key_evidence=names.flatMap(n=>{const st=structures[n],q=quantitative[n];return (multiTimeframes[n]||[]).length>=20?[n+" structure: "+(st?.bias||"unknown")+", "+(q?.sample_candles||0)+" recent OHLC samples."]:[];});
+ if(!multiTfReady)final.confidence_strength=Math.min(final.confidence_strength,20);
  return json({
   assistant:"Eric AI",architecture:"institutional-seven-specialist-research-desk-v20",
   research_mode:"analysis_only_no_order_authorization",
   symbol,timeframe:tf,verified_price:verifiedPrice,market_data_source:candles.feedSource||"configured live provider",
   generated_at_utc:new Date().toISOString(),
   timeframe_validation:multiTfReady?"passed":timeframeErrors,
+  timeframe_diagnostics:timeframeDiagnostics,
   deterministic_structure:structures,ohlc_liquidity_proxies:liquidity,quantitative_metrics:quantitative,
   macro_calendar:{status:newsFeed?.events?.length?"verified_events_returned":"unavailable_or_empty",source:newsFeed?.source||"unavailable",events_count:newsFeed?.events?.length||0},
   risk_gate:{status:vetoes.length?"VETO_OR_WAIT":"NO_VETO_RECORDED",vetoes},

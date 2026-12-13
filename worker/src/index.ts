@@ -53,7 +53,7 @@ async function sd(req:Request,env:Env){
  }catch(e){return json({error:"Live market verification failed for "+symbol+" "+tf+": "+(e instanceof Error?e.message:"feed unavailable")+". No browser-supplied candles were used."},503);}
  if(candles.feedStale)return json({symbol,timeframe:tf,signal:"WAIT",bias:"Wait for Pullback",confidence:0,entry_price:0,stop_loss:0,tp1:0,tp2:0,risk_reward:"—",zones:[],reasons:["Cached candles are available for display only. Stale data cannot generate a trade signal."],summary:"WAIT — stale market data.",execution:"ANALYSIS_ONLY",market_data_source:candles.feedSource,feed_status:"stale"},200);
  if(candles.length<30)return json({symbol,timeframe:tf,signal:"WAIT",bias:"Wait for Pullback",confidence:0,entry_price:0,stop_loss:0,tp1:0,tp2:0,risk_reward:"—",zones:[],reasons:["Twelve Data returned fewer than 30 valid live candles. No setup was generated."],summary:"WAIT — insufficient verified live OHLC data.",execution:"ANALYSIS_ONLY",market_data_source:"Twelve Data"},200);
- const higher:any={};
+ const higher:any={},timeframeFetchStatus:any={};
  if(mode!=="standard"){
   const tfRequests:[string,string][]=[["H4","4h"],["H1","1h"],["M15","15min"],["M5","5min"]];
   const results=await Promise.all(tfRequests.map(async([name,interval])=>{
@@ -61,7 +61,6 @@ async function sd(req:Request,env:Env){
    try{const rows=await fetchLiveCandles(env,symbol,interval,100);return [name,rows.slice(-100),rows.feedStale?"cached_stale":null] as const;}
    catch(e){return [name,[],e instanceof Error?e.message:"provider_request_failed"] as const;}
   }));
-  const timeframeFetchStatus:any={};
   for(const [name,rows,error] of results){if(rows.length)higher[name]=rows;timeframeFetchStatus[name]={status:error?"unavailable":rows.length>=20?"verified":"insufficient_history",candles:rows.length,error};}
   
  }
@@ -72,7 +71,7 @@ async function sd(req:Request,env:Env){
  const learningContext={status:learningSegments.some(g=>g.samples>=30)?"historical_sample_available":"insufficient_historical_sample",segments:learningSegments.map(g=>({timeframe:g.timeframe,setup_model:g.setup_model,samples:g.samples,wins:g.wins,losses:g.losses,win_rate_pct:g.win_rate_pct,average_r:g.average_r,decision:g.decision})),policy:"Descriptive evidence only. Do not alter setup rules, thresholds or risk automatically."};
  const liquidityContext:any={entry:liquidityEvidence(candles),timeframes:{}};for(const name of ["H4","H1","M15","M5"])if(higher[name]?.length)liquidityContext.timeframes[name]=liquidityEvidence(higher[name]);
  const entryStructure=marketStructureEvidence(candles);
- const timeframeFetchStatusSnapshot=typeof timeframeFetchStatus==="object"?timeframeFetchStatus:{};
+ const timeframeFetchStatusSnapshot=timeframeFetchStatus;
 
  const parts:any[]=[];if(b.imageBase64){if(typeof b.imageBase64!=="string"||b.imageBase64.length>11200000)return json({error:"Image too large."},413);parts.push({inline_data:{mime_type:String(b.mimeType||"image/png"),data:b.imageBase64}});}
  const modeGuide=mode==="scalping"?"INSTITUTIONAL SCALPING MODE: use M5/M15 candles only for precise entry timing, and align direction with the supplied H1 and H4 structure and zones. Reject counter-trend scalps unless a confirmed structure shift is visible. Prioritize fresh, compact RBR/DBR demand or RBD/DBD supply, liquidity sweep followed by decisive displacement, return to proximal/mitigation area, and a confirmed M5/M15 engulfing or break-and-retest trigger. Require spread-aware room to target, minimum 1:1.5 reward/risk and a clear invalidation. If H1 and H4 conflict, the zone is mitigated, no trigger closes, or price has already departed, return WAIT. Multi-timeframe candles H4/H1 for structure and M15/M5 for entry/liquidity context: "+JSON.stringify(higher)+". ":"";

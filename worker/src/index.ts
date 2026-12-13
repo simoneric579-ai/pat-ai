@@ -151,57 +151,97 @@ async function ericCouncil(req:Request,env:Env){
  if(!b||typeof b!=="object")return json({error:"A JSON market context is required."},400);
  const symbol=String(b.symbol||"XAUUSD").toUpperCase(),tf=String(b.timeframe||"H1").toUpperCase();
  if(!/^[A-Z0-9._-]{3,24}$/.test(symbol)||!["M5","M15","M30","H1","H4","D1"].includes(tf))return json({error:"Invalid symbol or timeframe."},400);
- const intervalMap:Record<string,string>={M5:"5min",M15:"15min",M30:"30min",H1:"1h",H4:"4h",D1:"1day"};
  if(!env.TWELVE_DATA_API_KEY&&!env.FINNHUB_API_KEY)return json({error:"No live market-data provider is configured. Council will not use browser-supplied candles."},503);
+ const tfIntervals:Record<string,string>={H4:"4h",H1:"1h",M15:"15min",M5:"5min"};
  let candles:LiveCandleSet=[],verifiedPrice:number|null=null;
  try{
-  const [rows,quoteResponse]=await Promise.all([
-   fetchLiveCandles(env,symbol,intervalMap[tf]!,80),
-   fetchLiveQuote(env,symbol)
-  ]);
+  const [rows,quoteResponse]=await Promise.all([fetchLiveCandles(env,symbol,tfIntervals[tf]||({M30:"30min",D1:"1day"} as any)[tf],80),fetchLiveQuote(env,symbol)]);
   const quote:any=quoteResponse;
   if(!Number.isFinite(Number(quote.price))||Number(quote.price)<=0||quote.stale||rows.feedStale)throw new Error("Fresh verified live candles and quote are required.");
   candles=rows.slice(-80);verifiedPrice=Number(quote.price);
- }catch(e){return json({error:"Eric Council live market verification failed: "+(e instanceof Error?e.message:"feed unavailable")},503);}
- if(candles.feedStale||!verifiedPrice)return json({error:"Eric Council blocked: stale or unverified market data.",decision:"WAIT",feed_status:"stale",source:candles.feedSource},503);
- const timeframeNames=["H4","H1","M15","M5"];
- const multiTimeframes:any={};
- const timeframeErrors:string[]=[];
- const tfIntervals:Record<string,string>={H4:"4h",H1:"1h",M15:"15min",M5:"5min"};
- const pulled=await Promise.all(timeframeNames.map(async name=>{
+ }catch(e){return json({error:"Eric Research Desk live market verification failed: "+(e instanceof Error?e.message:"feed unavailable")},503);}
+ if(candles.length<20||!verifiedPrice)return json({error:"Research Desk blocked: fewer than 20 fresh verified candles or no live quote.",decision:"WAIT",feed_status:"insufficient_or_stale",source:candles.feedSource},503);
+ const names=["H4","H1","M15","M5"];
+ const multiTimeframes:any={},timeframeErrors:string[]=[];
+ const pulled=await Promise.all(names.map(async name=>{
   if(name===tf)return [name,candles] as const;
-  try{return [name,(await fetchLiveCandles(env,symbol,tfIntervals[name]!,80)).slice(-60)] as const;}
-  catch(e){return [name,[]] as const;}
+  try{const rows=await fetchLiveCandles(env,symbol,tfIntervals[name]!,80);if(rows.feedStale)return [name,[]] as const;return [name,rows.slice(-60)] as const;}
+  catch{return [name,[]] as const;}
  }));
  for(const [name,raw] of pulled){
   const rows=raw.slice(-60);
-  if(rows.length<20)timeframeErrors.push(name+" has fewer than 20 verified live OHLC candles.");
+  if(rows.length<20)timeframeErrors.push(name+" has fewer than 20 fresh verified OHLC candles.");
   for(let i=1;i<rows.length;i++){const prev=Date.parse(rows[i-1]!.datetime.replace(" ","T")+"Z"),cur=Date.parse(rows[i]!.datetime.replace(" ","T")+"Z");if(Number.isFinite(prev)&&Number.isFinite(cur)&&cur<=prev){timeframeErrors.push(name+" candle timestamps are not strictly chronological.");break;}}
   const last=rows.at(-1),lastMs=last?Date.parse(last.datetime.replace(" ","T")+"Z"):NaN;
   if(Number.isFinite(lastMs)&&lastMs>Date.now()+30*60*1000)timeframeErrors.push(name+" feed contains future-dated candles.");
   multiTimeframes[name]=rows;
  }
- const multiTfReady=timeframeNames.every(n=>Array.isArray(multiTimeframes[n])&&multiTimeframes[n].length>=20)&&timeframeErrors.length===0;
- const requestedNews=typeof b.newsContext==="string"?b.newsContext.trim():"";
- const newsFeed=requestedNews?null:await fetchLiveEconomicEvents(env,["USD","EUR","GBP","JPY"]);
- const newsText=requestedNews?requestedNews:(newsFeed&&newsFeed.events.length?"Verified economic calendar ("+newsFeed.source+"): "+JSON.stringify(newsFeed.events).slice(0,2500):"No verified economic calendar events returned ("+(newsFeed?.source||"unavailable")+"). News risk remains unverified.");
- const trades=Array.isArray(b.tradeHistory)?b.tradeHistory.slice(-20):[];
- const timeframeEvidence=multiTfReady?timeframeNames.map(n=>n+" verified OHLC (oldest to newest): "+JSON.stringify(multiTimeframes[n])).join("\n"):"MULTI-TIMEFRAME VALIDATION FAILED: "+timeframeErrors.join(" ");
- const marketEvidence="Symbol: "+symbol+"\nPrimary timeframe: "+tf+"\nVerified current price: "+(verifiedPrice??"NOT PROVIDED")+"\nH4 = institutional directional bias; H1 = swing structure/BOS/CHoCH; M15 = fresh supply/demand and liquidity; M5 = entry trigger and candle confirmation.\n"+timeframeEvidence+"\nSelected-timeframe candles: "+JSON.stringify(candles)+"\nNews context: "+newsText+"\nRecent journal records: "+JSON.stringify(trades).slice(0,5000)+"\nUser question: "+String(b.question||"Assess H4/H1/M15/M5 confluence and whether a trade is justified.").slice(0,1500);
+ const multiTfReady=names.every(n=>Array.isArray(multiTimeframes[n])&&multiTimeframes[n].length>=20)&&timeframeErrors.length===0;
+ const structures:any={},liquidity:any={},quantitative:any={};
+ for(const name of names){
+  const rows=multiTimeframes[name]||[];
+  structures[name]=marketStructureEvidence(rows);
+  liquidity[name]=liquidityEvidence(rows);
+  if(rows.length>=20){
+   const tail=rows.slice(-30),ranges=tail.map((c:any)=>Math.max(0,Number(c.high)-Number(c.low)));
+   const bodies=tail.map((c:any)=>Number(c.close)-Number(c.open));
+   const avgRange=ranges.reduce((a:number,v:number)=>a+v,0)/Math.max(1,ranges.length);
+   const positive=bodies.filter((v:number)=>v>0).length,negative=bodies.filter((v:number)=>v<0).length;
+   const first=Number(tail[0]!.close),last=Number(tail[tail.length-1]!.close);
+   quantitative[name]={sample_candles:tail.length,average_true_range_proxy:liquidity[name].atr??null,average_range:Number(avgRange.toPrecision(8)),net_change_pct:first?Number(((last-first)/first*100).toFixed(4)):null,up_candle_pct:Number((positive/tail.length*100).toFixed(1)),down_candle_pct:Number((negative/tail.length*100).toFixed(1)),note:"Descriptive OHLC statistics; not order-flow, volume delta or a forecast."};
+  }else quantitative[name]={status:"insufficient_data"};
+ }
+ const newsFeed=await fetchLiveEconomicEvents(env,["USD","EUR","GBP","JPY"]);
+ const newsText=newsFeed&&newsFeed.events?.length?"Verified server-side economic calendar ("+newsFeed.source+"): "+JSON.stringify(newsFeed.events.slice(0,25)).slice(0,6000):"No verified economic calendar events returned by the server feed ("+(newsFeed?.source||"unavailable")+"). Event risk is unverified; do not infer that the calendar is clear.";
+ const journal=Array.isArray(b.tradeHistory)?b.tradeHistory.slice(-20):[];
+ const evidencePacket={
+  symbol,timeframe:tf,verified_current_price:verifiedPrice,market_data_source:candles.feedSource||"configured live provider",
+  candle_source_policy:"Only server-fetched live OHLC and quote are authoritative. Client-submitted candles, timeframes and news context are ignored.",
+  timeframes:names.map(n=>({timeframe:n,candles:multiTimeframes[n]||[],structure:structures[n],liquidity_proxies:liquidity[n],quantitative:quantitative[n]})),
+  news_context:newsText,journal_records:journal,
+  liquidity_limit:"OHLC-derived swing highs/lows, equal-level clusters, sweep/reclaim candidates, displacement and fair-value-gap candidates are proxies. They do not reveal actual resting orders, dealer positioning, queue depth, aggressor delta or institutional fills."
+ };
+ const timeframeText=multiTfReady?names.map(n=>n+" verified OHLC evidence: "+JSON.stringify({structure:structures[n],liquidity:liquidity[n],quantitative:quantitative[n],candles:multiTimeframes[n]})).join("\n"):"MULTI-TIMEFRAME VALIDATION FAILED: "+timeframeErrors.join(" ");
+ const marketEvidence="INSTITUTIONAL RESEARCH PACKET\n"+JSON.stringify(evidencePacket).slice(0,28000)+"\n\n"+timeframeText+"\n\nUser question: "+String(b.question||"Assess the market and decide whether a trade is justified.").slice(0,1200);
+ const specialistSchema:any={type:"OBJECT",properties:{
+  bias:{type:"STRING",enum:["BULLISH","BEARISH","NEUTRAL","UNKNOWN"]},
+  confidence_strength:{type:"INTEGER"},
+  thesis:{type:"STRING"},
+  evidence:{type:"ARRAY",items:{type:"STRING"}},
+  counter_evidence:{type:"ARRAY",items:{type:"STRING"}},
+  missing_evidence:{type:"ARRAY",items:{type:"STRING"}},
+  risk_flags:{type:"ARRAY",items:{type:"STRING"}},
+  proposed_trigger:{type:"STRING"},
+  invalidation:{type:"STRING"},
+  risk_status:{type:"STRING",enum:["APPROVE","CONDITIONAL","REJECT","NOT_APPLICABLE"]}
+ },required:["bias","confidence_strength","thesis","evidence","counter_evidence","missing_evidence","risk_flags","proposed_trigger","invalidation","risk_status"]};
  const roles=[
-  {id:"market_analyst",name:"Market Analyst",task:"Lead with H4 institutional direction, then H1 swing structure and BOS/CHoCH. Compare H4/H1/M15/M5 evidence and explicitly identify alignment or conflict. Cite only supplied candles."},
-  {id:"signal_strategist",name:"Signal Strategist",task:"Grade BUY, SELL, WAIT or NO TRADE using H4 bias + H1 structure + M15 fresh zone/liquidity + M5 trigger. Require all four timeframes to align and a clear trigger; do not invent levels."},
-  {id:"risk_officer",name:"Risk Officer",task:"Reject setups with conflicting timeframes, poor invalidation or unclear event exposure. Require a valid stop and conservative risk; never invent contract specifications."},
-  {id:"news_intelligence",name:"News Intelligence",task:"Interpret only the supplied verified news/calendar context. If none is supplied, explicitly report that news risk is unverified and do not invent events or release times."},
-  {id:"trade_auditor",name:"Trade Auditor",task:"Audit the supplied journal only. Also challenge whether H4/H1/M15/M5 confluence is real or overstated."}
+  {id:"technical",name:"Technical Structure Analyst",task:"Assess multi-timeframe trend, confirmed swing structure, BOS/CHoCH candidates, premium/discount context where derivable, and whether H4/H1 context agrees with M15/M5. Distinguish confirmed candle-close evidence from tentative structure."},
+  {id:"liquidity",name:"Liquidity & Supply/Demand Analyst",task:"Assess only the supplied OHLC-derived equal highs/lows, sweep/reclaim candidates, displacement, fair-value-gap candidates and structure. Label all as proxies, never claim actual order-book or institutional flow. Reject stale, old or unconfirmed events."},
+  {id:"quant",name:"Quantitative Research Analyst",task:"Assess the supplied ATR/range proxies, recent directional candle balance, net change, volatility regime and sample limitations. Do not turn descriptive statistics into unsupported win probabilities."},
+  {id:"macro",name:"Macro & Event Intelligence Analyst",task:"Use only the server-verified calendar in the packet. Identify currencies, high-impact event proximity and uncertainty. If no verified calendar is available, say event risk is unknown, not low."},
+  {id:"bull",name:"Bull Case Researcher",task:"Construct the strongest evidence-based bullish case, identify what would confirm it, and explicitly state weaknesses. Do not force a bullish conclusion."},
+  {id:"bear",name:"Bear Case Researcher",task:"Construct the strongest evidence-based bearish case, identify what would confirm it, and explicitly state weaknesses. Do not force a bearish conclusion."},
+  {id:"risk",name:"Independent Risk Committee",task:"Act as a veto-capable risk committee. Reject directional trades if data is incomplete/stale, timeframes conflict, event risk is unverified or extreme, invalidation is unclear, reward/risk cannot be assessed, or evidence relies on OHLC being mistaken for actual order flow. APPROVE only a research candidate, never authorize live execution."}
  ];
- const results=await Promise.all(roles.map(async role=>{
+ const reports=await Promise.all(roles.map(async role=>{
   try{
-   const report=await ai(env,[{role:"user",parts:[{text:marketEvidence}]}],"You are the "+role.name+" specialist inside Eric AI's Patwin AI trading council. "+role.task+" Be concise, evidence-led and conservative. Never promise profits, claim an order was placed, or present analysis strength as probability of profit.");
-   return {id:role.id,name:role.name,status:"complete",assessment:report};
-  }catch(e){return {id:role.id,name:role.name,status:"unavailable",assessment:e instanceof Error?e.message:"Specialist unavailable."};}
+   const raw=await ai(env,[{role:"user",parts:[{text:marketEvidence}]}],"You are "+role.name+" in an institutional multi-specialist trading research desk. "+role.task+" Be independent and critical. Cite the exact timeframe/evidence fields used. Never invent candles, prices, news, volume, order-book facts or trade outcomes. Confidence is evidence strength, not probability of profit. Return only the required structured JSON.",specialistSchema);
+   const parsed=JSON.parse(raw);parsed.confidence_strength=Math.max(0,Math.min(100,Number(parsed.confidence_strength)||0));
+   return {id:role.id,name:role.name,status:"complete",...parsed};
+  }catch(e){return {id:role.id,name:role.name,status:"unavailable",error:e instanceof Error?e.message:"Specialist unavailable."};}
  }));
- const schema:any={type:"OBJECT",properties:{
+ const report=(id:string)=>reports.find((r:any)=>r.id===id);
+ const allAgentsComplete=reports.every((r:any)=>r.status==="complete");
+ const h4=structures.H4?.bias,h1=structures.H1?.bias,m15=structures.M15?.bias,m5=structures.M5?.bias;
+ const alignedDirectional=["bullish","bearish"].includes(h4)&&h4===h1&&h1===m15&&m15===m5;
+ const sweepSequence=(direction:string)=>{
+  const entry=liquidity.M5||{};
+  const sweepSide=direction==="BULLISH"?"sell_side_sweep_candidate":"buy_side_sweep_candidate";
+  const displacementSide=direction==="BULLISH"?"bullish":"bearish";
+  return (entry.sweeps||[]).some((sw:any)=>(sw.side===sweepSide)&&(entry.displacement||[]).some((dp:any)=>dp.direction===displacementSide&&dp.index>sw.sweep_index));
+ };
+ const finalSchema:any={type:"OBJECT",properties:{
   decision:{type:"STRING",enum:["BUY","SELL","WAIT","NO TRADE"]},
   confidence_strength:{type:"INTEGER"},
   market_bias:{type:"STRING"},
@@ -212,19 +252,45 @@ async function ericCouncil(req:Request,env:Env){
   invalidation:{type:"STRING"},
   risk_verdict:{type:"STRING"},
   news_verdict:{type:"STRING"},
+  bull_bear_debate:{type:"STRING"},
   journal_verdict:{type:"STRING"},
   next_steps:{type:"ARRAY",items:{type:"STRING"}},
   missing_evidence:{type:"ARRAY",items:{type:"STRING"}}
- },required:["decision","confidence_strength","market_bias","timeframe_alignment","consensus","key_evidence","entry_trigger","invalidation","risk_verdict","news_verdict","journal_verdict","next_steps","missing_evidence"]};
- const councilInput="Market evidence:\n"+marketEvidence+"\n\nSpecialist assessments:\n"+JSON.stringify(results);
- const raw=await ai(env,[{role:"user",parts:[{text:councilInput}]}],"You are Eric AI, the chief intelligence commander of Patwin AI. Reconcile the five specialist reports into one honest decision. A specialist marked unavailable must not be treated as agreement. If verified candles are absent/insufficient, if risk cannot be evaluated, or if evidence conflicts, choose WAIT or NO TRADE. Choose BUY or SELL only when supplied evidence supports a clear setup and invalidation. Never invent exact prices, news, journal history, or risk figures. confidence_strength is evidence strength from 0 to 100, not win probability. Return the required JSON.",schema);
- let final:any;try{final=JSON.parse(raw)}catch{return json({error:"Eric AI council returned an invalid structured decision.",agents:results},502);}
+ },required:["decision","confidence_strength","market_bias","timeframe_alignment","consensus","key_evidence","entry_trigger","invalidation","risk_verdict","news_verdict","bull_bear_debate","journal_verdict","next_steps","missing_evidence"]};
+ let final:any;
+ try{
+  const raw=await ai(env,[{role:"user",parts:[{text:"Evidence packet:\n"+marketEvidence+"\n\nIndependent specialist reports:\n"+JSON.stringify(reports)}]}],"You are Eric, chief investment strategist of Patwin AI's institutional research desk. Reconcile the independent technical, liquidity, quantitative, macro, bull, bear and risk reports. Explicitly identify disagreements and missing evidence. A risk committee rejection must veto BUY/SELL. An unavailable analyst is not agreement. Choose WAIT when evidence is incomplete or conflicting. This is a research opinion, not an execution instruction. Do not invent numerical entry/stop/target levels. Evidence strength is not probability of profit. Return the required structured JSON.",finalSchema);
+  final=JSON.parse(raw);
+ }catch(e){return json({error:"Eric Research Desk could not produce a valid structured committee decision.",agents:reports},502);}
  final.confidence_strength=Math.max(0,Math.min(100,Number(final.confidence_strength)||0));
- if((candles.length<20||!multiTfReady||results.some(r=>r.status!=="complete"))&&["BUY","SELL"].includes(final.decision)){final.decision="WAIT";final.missing_evidence=[...(final.missing_evidence||[]),...(candles.length<20?["At least 20 verified OHLC candles are required on the selected timeframe."]:[]),...(!multiTfReady?["Four-timeframe validation failed: "+timeframeErrors.join(" ")]:[]),...(results.some(r=>r.status!=="complete")?["One or more specialist agents were unavailable; full council consensus is required before a directional decision."]:[])];}
- if(!multiTfReady){final.decision="WAIT";final.confidence_strength=Math.min(final.confidence_strength,35);final.timeframe_alignment="Unverified — "+timeframeErrors.join(" ");}
- return json({assistant:"Eric AI",architecture:"hybrid-five-agent-council-mtf",timeframes_analyzed:multiTfReady?timeframeNames:[],timeframe_validation:multiTfReady?"passed":timeframeErrors,symbol,timeframe:tf,generated_at_utc:new Date().toISOString(),...final,agents:results});
+ const vetoes:string[]=[];
+ if(!multiTfReady)vetoes.push("Four-timeframe data validation failed: "+timeframeErrors.join(" "));
+ if(!allAgentsComplete)vetoes.push("One or more independent specialist agents were unavailable.");
+ if(report("risk")?.risk_status!=="APPROVE")vetoes.push("Independent risk committee did not approve a research candidate.");
+ if(!alignedDirectional)vetoes.push("H4, H1, M15 and M5 structure are not unanimously aligned.");
+ const directional=String(final.decision||"WAIT").toUpperCase();
+ if(["BUY","SELL"].includes(directional)){
+  const expected=directional==="BUY"?"bullish":"bearish";
+  if(h4!==expected||h1!==expected||m15!==expected||m5!==expected)vetoes.push("Deterministic structure evidence does not align with "+directional+".");
+  if(report("technical")?.bias!==(directional==="BUY"?"BULLISH":"BEARISH"))vetoes.push("Technical analyst did not independently confirm the proposed direction.");
+  if(report("liquidity")?.bias!==(directional==="BUY"?"BULLISH":"BEARISH"))vetoes.push("Liquidity analyst did not independently confirm the proposed direction.");
+  if(!sweepSequence(directional))vetoes.push("No recent M5 sweep/reclaim followed by same-direction displacement was verified.");
+  if(vetoes.length)final.decision="WAIT";
+ }
+ if(!multiTfReady||!allAgentsComplete||report("risk")?.risk_status==="REJECT"){final.decision="WAIT";final.confidence_strength=Math.min(final.confidence_strength,35);}
+ final.missing_evidence=[...(Array.isArray(final.missing_evidence)?final.missing_evidence:[]),...vetoes];
+ return json({
+  assistant:"Eric AI",architecture:"institutional-seven-specialist-research-desk-v20",
+  research_mode:"analysis_only_no_order_authorization",
+  symbol,timeframe:tf,verified_price:verifiedPrice,market_data_source:candles.feedSource||"configured live provider",
+  generated_at_utc:new Date().toISOString(),
+  timeframe_validation:multiTfReady?"passed":timeframeErrors,
+  deterministic_structure:structures,ohlc_liquidity_proxies:liquidity,quantitative_metrics:quantitative,
+  macro_calendar:{status:newsFeed?.events?.length?"verified_events_returned":"unavailable_or_empty",source:newsFeed?.source||"unavailable",events_count:newsFeed?.events?.length||0},
+  risk_gate:{status:vetoes.length?"VETO_OR_WAIT":"NO_VETO_RECORDED",vetoes},
+  ...final,agents:reports
+ });
 }
-
 type EventImpact = "High" | "Medium" | "Low";
 type RiskTier = "Low" | "Moderate" | "High" | "Extreme";
 interface CalendarEvent { id:string; currency:string; title:string; impact:EventImpact; time_utc:string; minutes_from_now:number; actual:string|null; estimate:string|null; previous:string|null; volatility_score:number; risk_tier:RiskTier; }

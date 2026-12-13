@@ -306,7 +306,7 @@
             </div>
             <div class="flex gap-2">
               <input id="trish-input" type="text" placeholder="Ask Eric why we're taking this trade, market bias, or risk..." class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400" />
-              <button id="btn-trish-ask" class="px-4 py-2 rounded-xl bg-cyan-400 text-slate-950 font-bold text-xs hover:bg-cyan-300 transition">Ask Eric</button><button id="btn-eric-council" type="button" class="px-3 py-2 rounded-xl bg-violet-500/20 border border-violet-500/40 text-violet-200 font-bold text-xs">5-Agent Council</button>
+              <button id="btn-trish-ask" class="px-4 py-2 rounded-xl bg-cyan-400 text-slate-950 font-bold text-xs hover:bg-cyan-300 transition">Ask Eric</button><button id="btn-eric-council" type="button" class="px-3 py-2 rounded-xl bg-violet-500/20 border border-violet-500/40 text-violet-200 font-bold text-xs">7-Specialist Research Desk</button>
             </div>
           </div>
         </div>
@@ -1385,7 +1385,7 @@
   async function runEricCouncil(){
     const input=$('trish-input'),message=(input?.value||'').trim()||'Run a complete institutional review of the selected market. Identify the strongest valid supply or demand setup, or explain why we should wait.';
     if(input)input.value='';
-    appendChat('You',message+' [5-Agent Council]');
+    appendChat('You',message+' [7-Specialist Research Desk]');
     try{
       const sym=symbol(),timeframe=tf();
       const [price,selected]=await Promise.all([livePrice(sym),liveCandles(sym,timeframe)]);
@@ -1397,11 +1397,11 @@
       const timeframes=Object.fromEntries(entries);
       const newsContext=lastNews?.events?.length?JSON.stringify(lastNews.events.slice(0,10)):'No verified live news context loaded.';
       const d=await request('/api/eric/council',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:sym,timeframe,currentPrice:price,candles:selected,timeframes,newsContext,question:message})});
-      const agents=(d.agents||[]).map(a=>a.name+': '+a.assessment).join('\n\n');
-      const summary='Eric AI 5-Agent Council — '+(d.decision||'WAIT')+' | Evidence strength '+(d.confidence_strength??0)+'/100 (not win probability). Market bias: '+(d.market_bias||'Unverified')+'. Timeframe alignment: '+(d.timeframe_alignment||'Unverified')+'. Consensus: '+(d.consensus||'No consensus')+'. Key evidence: '+(d.key_evidence||[]).join('; ')+'. Entry trigger: '+(d.entry_trigger||'Not confirmed')+'. Invalidation: '+(d.invalidation||'Not supplied')+'. Risk verdict: '+(d.risk_verdict||'Unverified')+'. News verdict: '+(d.news_verdict||'Unverified')+'. Missing evidence: '+(d.missing_evidence||[]).join('; ')+'.';
+      const agents=(d.agents||[]).map(a=>a.name+' ['+a.status+'] '+(a.bias||'')+' • evidence strength '+(a.confidence_strength??0)+'/100\n'+(a.thesis||a.error||'')+'\nEvidence: '+(a.evidence||[]).join('; ')+'\nCounter-evidence: '+(a.counter_evidence||[]).join('; ')+'\nMissing: '+(a.missing_evidence||[]).join('; ')+'\nRisk: '+(a.risk_flags||[]).join('; ')).join('\n\n');
+      const summary='Eric AI 7-Specialist Research Desk — '+(d.decision||'WAIT')+' | Evidence strength '+(d.confidence_strength??0)+'/100 (not win probability). Market bias: '+(d.market_bias||'Unverified')+'. Timeframe alignment: '+(d.timeframe_alignment||'Unverified')+'. Consensus: '+(d.consensus||'No consensus')+'. Key evidence: '+(d.key_evidence||[]).join('; ')+'. Entry trigger: '+(d.entry_trigger||'Not confirmed')+'. Invalidation: '+(d.invalidation||'Not supplied')+'. Risk verdict: '+(d.risk_verdict||'Unverified')+'. News verdict: '+(d.news_verdict||'Unverified')+'. Missing evidence: '+(d.missing_evidence||[]).join('; ')+'.';
       history.push({role:'user',text:message},{role:'assistant',text:summary});saveHistory();
       appendChat('Eric Council',summary);
-      if(agents)appendChat('Specialist Review',agents.slice(0,9000));
+      if(agents)appendChat('Independent Specialist Reports',agents.slice(0,12000));
       await speak(summary);
     }catch(e){appendChat('Eric Council','Council analysis unavailable: '+e.message+'. No trade decision has been approved.');}
   }

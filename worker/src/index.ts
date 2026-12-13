@@ -427,11 +427,16 @@ async function runHistoricalBacktest(req:Request,env:Env){
  const symbol=String(b.symbol||"XAUUSD").toUpperCase(),tf=String(b.timeframe||"H1").toUpperCase();
  const intervalMap:Record<string,string>={M5:"5min",M15:"15min",M30:"30min",H1:"1h",H4:"4h",D1:"1day"};
  if(!/^[A-Z0-9._-]{3,24}$/.test(symbol)||!intervalMap[tf])return json({error:"Select a supported symbol and timeframe."},400);
- const riskPct=Math.min(5,Math.max(.1,Number(b.riskPct)||1)),rr=Math.min(6,Math.max(1,Number(b.rewardRisk)||2));
+ const riskPct=Math.min(2,Math.max(.1,Number(b.riskPct)||1)),rr=Math.min(6,Math.max(1,Number(b.rewardRisk)||2));
  const initial=Math.max(100,Number(b.initialBalance)||10000);
+ const spreadCostR=Math.min(1,Math.max(0,Number(b.spreadCostR)||0));
+ const slippageCostR=Math.min(1,Math.max(0,Number(b.slippageCostR)||0));
+ const commissionCostR=Math.min(1,Math.max(0,Number(b.commissionCostR)||0));
+ const totalCostR=spreadCostR+slippageCostR+commissionCostR;
+ if(totalCostR>=1.5)return json({error:"Combined execution costs must be below 1.5R."},400);
  let rows:LiveCandle[];try{rows=await fetchLiveCandles(env,symbol,intervalMap[tf]!,Math.min(500,Math.max(100,Number(b.candles)||400)));}catch(e){return json({error:e instanceof Error?e.message:"Historical live-feed request failed."},503);}
  if(rows.length<80)return json({error:"At least 80 verified historical candles are required. Returned: "+rows.length},503);
- const trades:any[]=[];let equity=initial,peak=initial,maxDd=0,win=0,loss=0,grossWin=0,grossLoss=0;
+ const trades:any[]=[];let equity=initial,peak=initial,maxDd=0,win=0,loss=0,grossWin=0,grossLoss=0,ambiguousBars=0;
  for(let i=40;i<rows.length-2;i++){
   const zone=detectHistoricalZone(rows,i);if(!zone)continue;
   const c=rows[i]!,lo=Math.min(zone.proximal,zone.distal),hi=Math.max(zone.proximal,zone.distal);
@@ -442,17 +447,20 @@ async function runHistoricalBacktest(req:Request,env:Env){
   if(!(risk>0))continue;
   const target=side==="BUY"?entry+risk*rr:entry-risk*rr;let outcome:"WIN"|"LOSS"|"OPEN"="OPEN",exit=rows[rows.length-1]!.close,exitIndex=rows.length-1;
   for(let j=i+1;j<rows.length;j++){const bar=rows[j]!;const hitStop=side==="BUY"?bar.low<=stop:bar.high>=stop,hitTarget=side==="BUY"?bar.high>=target:bar.low<=target;
+   if(hitStop&&hitTarget)ambiguousBars++;
+   // Conservative OHLC assumption: if SL and TP both occur inside one candle, count SL first.
    if(hitStop){outcome="LOSS";exit=stop;exitIndex=j;break;}
    if(hitTarget){outcome="WIN";exit=target;exitIndex=j;break;}
   }
-  const rMultiple=outcome==="WIN"?rr:outcome==="LOSS"?-1:((side==="BUY"?exit-entry:entry-exit)/risk);
-  const pnl=equity*riskPct/100*rMultiple;equity+=pnl;if(outcome==="WIN"){win++;grossWin+=pnl;}else if(outcome==="LOSS"){loss++;grossLoss+=Math.abs(pnl);}
+  const grossR=outcome==="WIN"?rr:outcome==="LOSS"?-1:((side==="BUY"?exit-entry:entry-exit)/risk);
+  const netR=grossR-totalCostR;
+  const pnl=equity*riskPct/100*netR;equity+=pnl;if(netR>0){win++;grossWin+=pnl;}else if(netR<0){loss++;grossLoss+=Math.abs(pnl);}
   peak=Math.max(peak,equity);maxDd=Math.max(maxDd,(peak-equity)/peak*100);
-  trades.push({time:rows[i]!.datetime,symbol,side,entry,stop_loss:stop,take_profit:target,outcome,r_multiple:Number(rMultiple.toFixed(2)),pnl:Number(pnl.toFixed(2))});
+  trades.push({time:rows[i]!.datetime,symbol,side,entry,stop_loss:stop,take_profit:target,outcome,gross_r_multiple:Number(grossR.toFixed(2)),net_r_multiple:Number(netR.toFixed(2)),r_multiple:Number(netR.toFixed(2)),execution_cost_r:totalCostR,pnl:Number(pnl.toFixed(2)),ambiguous_intrabar:exitIndex>i+1&&false});
   i=Math.max(i,exitIndex-1);
  }
  const closed=win+loss,profitFactor=grossLoss?grossWin/grossLoss:grossWin?null:0;
- return json({symbol,timeframe:tf,source:"Twelve Data historical OHLC",generated_at_utc:new Date().toISOString(),candles_tested:rows.length,first_candle:rows[0]!.datetime,last_candle:rows[rows.length-1]!.datetime,initial_balance:initial,final_equity:Number(equity.toFixed(2)),net_profit:Number((equity-initial).toFixed(2)),return_pct:Number(((equity/initial-1)*100).toFixed(2)),risk_per_trade_pct:riskPct,target_risk_reward:rr,total_trades:trades.length,closed_trades:closed,open_at_end:trades.filter(t=>t.outcome==="OPEN").length,wins:win,losses:loss,win_rate_pct:closed?Number((win/closed*100).toFixed(1)):0,profit_factor:profitFactor===null?"Not meaningful (no losses)":Number(profitFactor.toFixed(2)),max_drawdown_pct:Number(maxDd.toFixed(2)),spread_commission_slippage:"Not included: broker-specific costs were not supplied.",trades,equity_curve:[{label:"Start",equity:initial},...trades.map((t,i)=>({label:t.time,equity:Number((trades.slice(0,i+1).reduce((a,x)=>a+x.pnl,initial)).toFixed(2))}))]});
+ return json({symbol,timeframe:tf,source:"Twelve Data/Finnhub historical OHLC",generated_at_utc:new Date().toISOString(),candles_tested:rows.length,first_candle:rows[0]!.datetime,last_candle:rows[rows.length-1]!.datetime,initial_balance:initial,final_equity:Number(equity.toFixed(2)),net_profit:Number((equity-initial).toFixed(2)),return_pct:Number(((equity/initial-1)*100).toFixed(2)),risk_per_trade_pct:riskPct,target_risk_reward:rr,total_trades:trades.length,closed_trades:closed,open_at_end:trades.filter(t=>t.outcome==="OPEN").length,wins:win,losses:loss,win_rate_pct:closed?Number((win/closed*100).toFixed(1)):0,profit_factor:profitFactor===null?"Not meaningful (no losses)":Number(profitFactor.toFixed(2)),max_drawdown_pct:Number(maxDd.toFixed(2)),execution_costs_r:{spread:spreadCostR,slippage:slippageCostR,commission:commissionCostR,total:totalCostR},ambiguous_intrabar_cases:ambiguousBars,limitations:"OHLC proxy backtest; max 500 available candles; no tick replay, broker-specific fills or walk-forward guarantee. If SL and TP both touch in one candle, SL is assumed first.",trades,equity_curve:[{label:"Start",equity:initial},...trades.map((t,i)=>({label:t.time,equity:Number((trades.slice(0,i+1).reduce((a,x)=>a+x.pnl,initial)).toFixed(2))}))]});
 }
 
 const DAILY_CANDIDATES=["XAUUSD","EURUSD","GBPUSD","USDJPY","AUDUSD"];

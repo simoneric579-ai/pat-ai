@@ -1,4 +1,4 @@
-/* Official TradingView Advanced Chart embed for PATWIN AI.
+/* Official TradingView Advanced Chart integration for PATWIN AI.
  * This deliberately does not render a homemade candlestick chart.
  * The embedded TradingView widget owns its chart UI and native drawing tools.
  */
@@ -29,16 +29,14 @@
   }
   function intervalFor(tf){return TF[String(tf||'H1').toUpperCase()]||'60';}
   function status(message,error){
-    const el=$('vela-chart-status');if(!el)return;
+    const el=$('tradingview-chart-status');if(!el)return;
     el.textContent=message;
     el.className='absolute left-3 bottom-3 z-20 rounded-lg border px-3 py-1.5 text-[10px] '+(error?'border-amber-500/40 bg-slate-950/95 text-amber-200':'border-slate-700 bg-slate-950/90 text-slate-300');
   }
   function prepareOfficialSurface(){
     const toolbar=$('tradeview-toolbar');if(toolbar)toolbar.style.display='none';
-    const host=$('vela-chart');if(!host)return null;
+    const host=$('tradingview-chart');if(!host)return null;
     host.style.width='100%';host.style.height='100%';host.style.minHeight='420px';
-    const note=host.parentElement?.parentElement?.querySelector('p');
-    if(note&&/lightweight candlestick renderer/i.test(note.textContent||''))note.style.display='none';
     return host;
   }
   function render(){
@@ -71,7 +69,7 @@
       theme:'dark',
       style:'1',
       locale:'en',
-      allow_symbol_change:true,
+      allow_symbol_change:false,
       calendar:false,
       hide_side_toolbar:false,
       hide_top_toolbar:false,
@@ -88,8 +86,8 @@
     script.textContent=JSON.stringify(config);
     script.onerror=()=>{if(seq===generation)status('TradingView could not load. Check internet access or retry.',true);};
     host.appendChild(root);root.appendChild(script);
-    status('Official TradingView Advanced Chart • '+tvSymbol+' • '+activeTf+' • loading…');
-    script.onload=()=>{if(seq===generation)status('TradingView widget script loaded • '+tvSymbol+' • '+activeTf);};
+    status('TradingView Advanced Chart • '+tvSymbol+' • '+activeTf+' • loading live chart…');
+    script.onload=()=>{if(seq===generation)status('TradingView chart script loaded • '+tvSymbol+' • '+activeTf+' • native chart tools available');};
   }
   function setMarket(pair,tf){
     const nextPair=cleanPair(pair||activePair),nextTf=String(tf||activeTf).toUpperCase();
@@ -113,7 +111,7 @@
     activePair=cleanPair(pair);activeTf=TF[selected]?selected:'H1';
     render();
   }
-  window.PatwinVelaChart={
+  window.PatwinTradingViewChart={
     setMarket,drawAnalysis,drawNewsEvents,
     getChart:()=>null,
     getBars:()=>[],

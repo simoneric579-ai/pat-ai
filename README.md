@@ -2,6 +2,7 @@
 
 ## Project layout
 - `www/index.html`: Capacitor web application.
+- `www/tradingview-chart.js`: official TradingView Advanced Chart embed and native chart controls. TradingView chart data is displayed independently from Eric's verified Worker/Twelve Data OHLC analysis; the embedded widget does not expose its internal chart objects to app code.
 - `worker/src/index.ts`: Cloudflare Worker APIs for market data, Eric AI, Supply & Demand, News IQ and guarded MT5 bridge requests.
 - `worker/wrangler.toml`: Worker configuration and static asset binding.
 - `backend/`: separate FastAPI / MetaApi bridge and PostgreSQL connectivity service. Existing backend deployment files are retained.

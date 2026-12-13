@@ -34,7 +34,8 @@ jobs:
           const fs = require('fs');
           const cp = require('child_process');
           const html = fs.readFileSync('www/index.html', 'utf8');
-          const appLogic = html.replace('Math.random().toString(36).slice(2)', 'owner-id-fallback'); // Permit randomness only in the non-market owner-ID fallback.\n          if (appLogic.includes('Math.random')) throw new Error('Randomized demo logic remains in the app.');
+          const appLogic = html.replace('Math.random().toString(36).slice(2)', 'owner-id-fallback'); // Permit randomness only in the non-market owner-ID fallback.
+          if (appLogic.includes('Math.random')) throw new Error('Randomized demo logic remains in the app.');
           if (html.includes('Eric S&amp;D Drawn Chart')) throw new Error('Legacy Eric S&D chart remains in the dashboard.');
           const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
             .map(m => m[1]).filter(s => s.trim().length);

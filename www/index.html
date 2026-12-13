@@ -1230,7 +1230,7 @@
     if(symbol()===selectedSymbol)setAnalysis(d);
     try{
       let ownerId=localStorage.getItem('patwin_eric_learning_id');
-      if(!ownerId){ownerId=crypto.randomUUID?crypto.randomUUID():('local-'+Date.now()+'-'+Math.random().toString(16).slice(2));localStorage.setItem('patwin_eric_learning_id',ownerId);}
+      if(!ownerId){ownerId=crypto.randomUUID?crypto.randomUUID():('local-'+Date.now()+'-'+Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>x.toString(16).padStart(2,'0')).join(''));localStorage.setItem('patwin_eric_learning_id',ownerId);}
       await request('/api/eric/journal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({owner_id:ownerId,type:'SIGNAL',symbol:selectedSymbol,decision:d.signal||'WAIT',signal_id:String(d.setup_record_id||('eric-'+selectedSymbol+'-'+Date.now())),strategy_version:'15.0',timeframe,score:d.confidence??0,market_timestamp:d.institutional_evidence?.generated_at_utc||new Date().toISOString(),evidence:d.institutional_evidence||{summary:d.summary,reasons:d.reasons}})});
     }catch(error){console.info('Eric V15 journal unavailable:',error.message);}
     return d;

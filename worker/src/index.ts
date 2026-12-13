@@ -53,6 +53,8 @@ async function sd(req:Request,env:Env){
  }catch(e){return json({error:"Live market verification failed for "+symbol+" "+tf+": "+(e instanceof Error?e.message:"feed unavailable")+". No browser-supplied candles were used."},503);}
  if(candles.feedStale)return json({symbol,timeframe:tf,signal:"WAIT",bias:"Wait for Pullback",confidence:0,entry_price:0,stop_loss:0,tp1:0,tp2:0,risk_reward:"—",zones:[],reasons:["Cached candles are available for display only. Stale data cannot generate a trade signal."],summary:"WAIT — stale market data.",execution:"ANALYSIS_ONLY",market_data_source:candles.feedSource,feed_status:"stale"},200);
  if(candles.length<30)return json({symbol,timeframe:tf,signal:"WAIT",bias:"Wait for Pullback",confidence:0,entry_price:0,stop_loss:0,tp1:0,tp2:0,risk_reward:"—",zones:[],reasons:["Twelve Data returned fewer than 30 valid live candles. No setup was generated."],summary:"WAIT — insufficient verified live OHLC data.",execution:"ANALYSIS_ONLY",market_data_source:"Twelve Data"},200);
+ const liveSd=scanLiveSupplyDemand(candles,price,symbol,tf);
+ return json({...liveSd,latest_candle_time:candles.at(-1)?.datetime||null,market_data_timestamp_utc:new Date().toISOString(),feed_status:"live",feed_stale:false,market_data_source:candles.feedSource||"Twelve Data",analysis_mode:"standard",timeframe:tf,liquidity_evidence:liquidityEvidence(candles),market_structure_evidence:marketStructureEvidence(candles)});
  const higher:any={},timeframeFetchStatus:any={};
  if(mode!=="standard"){
   const tfRequests:[string,string][]=[["H4","4h"],["H1","1h"],["M15","15min"],["M5","5min"]];
@@ -559,6 +561,58 @@ function detectHistoricalZone(rows:LiveCandle[],signalIndex:number){
  }
  return best;
 }
+
+function scanLiveSupplyDemand(rows:LiveCandle[],price:number,symbol:string,tf:string){
+ const bars=rows.slice(-80),lastIndex=bars.length-1,last=bars[lastIndex]!;
+ const atr=atrAt(bars,lastIndex,14),structure=marketStructureEvidence(bars);
+ if(bars.length<35||!(atr>0))return {signal:"WAIT",setup_signal:"NONE",setup_status:"INSUFFICIENT_DATA",reason:"Not enough fresh OHLC history to assess a supply/demand setup.",zones:[],market_structure:structure.bias};
+ const candidates:any[]=[];
+ const first=Math.max(3,bars.length-45);
+ for(let start=first;start<=bars.length-5;start++){
+  for(let len=1;len<=3;len++){
+   const end=start+len-1,departEnd=Math.min(bars.length-2,end+4);
+   if(end+2>=bars.length)continue;
+   const base=bars.slice(start,end+1),baseHigh=Math.max(...base.map(x=>x.high)),baseLow=Math.min(...base.map(x=>x.low));
+   const baseAtr=atrAt(bars,end,14);if(!(baseAtr>0)||baseHigh-baseLow>baseAtr*1.35)continue;
+   const bodyHigh=Math.max(...base.map(x=>Math.max(x.open,x.close))),bodyLow=Math.min(...base.map(x=>Math.min(x.open,x.close)));
+   const departure=bars.slice(end+1,departEnd+1);if(departure.length<2)continue;
+   const up=Math.max(...departure.map(x=>x.close))-baseHigh,down=baseLow-Math.min(...departure.map(x=>x.close));
+   const upBodies=departure.filter(x=>x.close>x.open).length,downBodies=departure.filter(x=>x.close<x.open).length;
+   let z:any=null;
+   if(up>=baseAtr*1.15&&upBodies>=2)z={type:"demand",pattern:base.every(x=>x.close>=x.open)?"RBR":"DBR",proximal:bodyHigh,distal:baseLow};
+   if(down>=baseAtr*1.15&&downBodies>=2&&(!z||down>up))z={type:"supply",pattern:base.every(x=>x.close<=x.open)?"DBD":"RBD",proximal:bodyLow,distal:baseHigh};
+   if(!z)continue;
+   const lo=Math.min(z.proximal,z.distal),hi=Math.max(z.proximal,z.distal);
+   const later=bars.slice(departEnd+1),touches=later.filter(x=>x.high>=lo&&x.low<=hi).length;
+   if(touches>1)continue;
+   const currentTouch=last.high>=lo&&last.low<=hi;
+   const distance=price<lo?lo-price:price>hi?price-hi:0;
+   const proximity=distance/atr;
+   if(proximity>2.25)continue;
+   const departureAtr=(z.type==="demand"?up:down)/baseAtr;
+   const widthAtr=(hi-lo)/baseAtr;
+   const score=Math.min(95,Math.round(48+Math.min(22,departureAtr*9)+Math.max(0,12-widthAtr*10)+(touches===0?10:5)));
+   candidates.push({...z,lo,hi,start,end,departEnd,touches,currentTouch,proximity,departureAtr,widthAtr,score,atr:baseAtr});
+  }
+ }
+ candidates.sort((a,b)=>(a.currentTouch?1:0)-(b.currentTouch?1:0)||a.proximity-b.proximity||b.score-a.score);
+ const z=candidates[0];
+ if(!z)return {signal:"WAIT",setup_signal:"NONE",setup_status:"NO_VALID_ZONE",reason:"No fresh, compact supply or demand base with decisive displacement is currently within the monitoring range.",zones:[],market_structure:structure.bias};
+ const bullish=last.close>last.open,bearish=last.close<last.open;
+ const confirmed=z.type==="demand"?z.currentTouch&&bullish&&last.close>z.proximal:z.currentTouch&&bearish&&last.close<z.proximal;
+ const side=z.type==="demand"?"BUY":"SELL";
+ const entry=price,buffer=atr*.15;
+ const stop=z.type==="demand"?z.distal-buffer:z.distal+buffer;
+ const risk=Math.abs(entry-stop),target=z.type==="demand"?entry+risk*2:entry-risk*2;
+ const rr=risk>0?Math.abs(target-entry)/risk:0;
+ const structureAligned=z.type==="demand"?structure.bias!=="bearish":structure.bias!=="bullish";
+ const validRisk=risk>0&&rr>=1.5&&target>0&&stop>0;
+ const actionable=confirmed&&structureAligned&&validRisk;
+ const status=actionable?"CONFIRMED":z.currentTouch?"ZONE_TOUCHED_AWAITING_REJECTION":"PENDING_RETEST";
+ const reason=z.type==="demand"?"Fresh demand formed by "+z.pattern+" base with "+z.departureAtr.toFixed(1)+" ATR bullish displacement.":"Fresh supply formed by "+z.pattern+" base with "+z.departureAtr.toFixed(1)+" ATR bearish displacement.";
+ return {signal:actionable?side:"WAIT",setup_signal:side,setup_status:status,symbol,timeframe:tf,current_price:price,market_structure:structure.bias,bias:actionable?(side==="BUY"?"Long (Demand)":"Short (Supply)"):"Wait for Pullback",confidence:z.score,evidence_score:z.score,entry_price:actionable?entry:0,stop_loss:actionable?stop:0,tp1:actionable?target:0,tp2:actionable?(z.type==="demand"?entry+risk*3:entry-risk*3):0,risk_reward:actionable?"1:2.00":"—",zones:[{id:"LIVE-"+z.start+"-"+z.end,type:z.type,pattern:z.pattern,freshness:z.touches===0?"Fresh (Untested)":"Tested Once",strength_score:z.score,proximal_price:z.proximal,distal_price:z.distal,start_bar_ratio:z.start/(bars.length-1),end_bar_ratio:z.end/(bars.length-1),reason,departure_atr:Number(z.departureAtr.toFixed(2)),retest_count:z.touches}],reasons:[reason,z.currentTouch?"Current live candle is interacting with the zone.": "Price is approaching the validated zone; monitor for a retest.",structureAligned?"Structure does not oppose the zone direction.":"Structure currently conflicts with this setup.",actionable?"A rejection candle has closed and the 2R plan is risk-valid.":"No confirmed rejection close yet; this is a monitored setup, not an entry."],summary:actionable?side+" confirmed from live OHLC at a validated "+z.type+" zone.":"A "+side+" "+status.toLowerCase().replaceAll("_"," ")+" setup is being monitored; no entry is authorised until confirmation.",invalidation_rule:z.type==="demand"?"A decisive candle close below "+z.distal.toFixed(5)+" invalidates demand.":"A decisive candle close above "+z.distal.toFixed(5)+" invalidates supply.",market_data_source:"Verified server-side live OHLC",execution:"ANALYSIS_ONLY — no order was placed.",signal_generated_at:new Date().toISOString(),strategy:"Classic Supply & Demand — RBR / DBR / RBD / DBD",signal_is_live:true};
+}
+
 async function runHistoricalBacktest(req:Request,env:Env){
  const b:any=await req.json().catch(()=>null);if(!b||typeof b!=="object")return json({error:"JSON backtest settings required."},400);
  const symbol=String(b.symbol||"XAUUSD").toUpperCase(),tf=String(b.timeframe||"H1").toUpperCase();

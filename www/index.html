@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Patwin AI — Elite Trading Suite &amp; Eric V8.0 Engine</title>
+  <title>Patwin AI — Elite Trading Suite &amp; Eric V15.0 Engine</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -66,7 +66,7 @@
         <div>
           <div class="flex items-center gap-2">
             <span class="font-bold text-white tracking-tight text-base sm:text-lg">Patwin AI</span>
-            <span class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">Elite • Eric V8.0</span>
+            <span class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">Elite • Eric V15.0</span>
           </div>
           <p class="text-[11px] text-slate-400 hidden sm:block">Forex &amp; Gold AI Market Brain • Unlimited Suite</p>
         </div>
@@ -117,7 +117,7 @@
       <!-- Top KPI Strip -->
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div class="glass rounded-2xl p-4">
-          <p class="text-xs text-slate-400 font-medium">Eric V8.0 Engine</p>
+          <p class="text-xs text-slate-400 font-medium">Eric V15.0 Engine</p>
           <p class="text-xl font-bold text-white mt-1">Awaiting live data</p>
           <p class="text-[11px] text-slate-400 mt-1">AI analysis requires verified market evidence</p>
         </div>
@@ -206,14 +206,14 @@
           <p class="text-[10px] text-slate-500">Trade View uses a lightweight candlestick renderer for faster pair and timeframe switching. Eric analyses verified Worker OHLC candles independently of the chart, then overlays validated supply and demand levels here.</p>
           <div id="ai-scan-banner" class="p-3.5 rounded-xl bg-slate-900/75 border border-cyan-500/25 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div>
-              <span class="font-bold text-cyan-300">Eric V8.0 Market Read:</span>
+              <span class="font-bold text-cyan-300">Eric V15.0 Market Read:</span>
               <span id="scan-summary" class="text-slate-200 ml-1">Awaiting verified live price and candle analysis.</span>
             </div>
             <span id="scan-confidence" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-bold">Not scored</span>
           </div>
           <section id="ai-setup-signals" class="rounded-2xl border border-cyan-500/25 bg-gradient-to-br from-slate-900/95 to-slate-950 p-4 sm:p-5 space-y-4 shadow-lg">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <div><p class="text-[10px] uppercase tracking-[.2em] text-cyan-300 font-bold">Eric V8.0 • Trade Intelligence</p><h2 class="text-base sm:text-lg font-extrabold text-white mt-1">AI-Generated Setup Signals</h2><p id="setup-signal-subtitle" class="text-xs text-slate-400 mt-1">Run an analysis to populate verified trade setups for the selected pair.</p></div>
+              <div><p class="text-[10px] uppercase tracking-[.2em] text-cyan-300 font-bold">Eric V15.0 • Trade Intelligence</p><h2 class="text-base sm:text-lg font-extrabold text-white mt-1">AI-Generated Setup Signals</h2><p id="setup-signal-subtitle" class="text-xs text-slate-400 mt-1">Run an analysis to populate verified trade setups for the selected pair.</p></div>
               <span id="setup-signal-status" class="rounded-full px-3 py-1 text-[11px] font-bold bg-slate-800 text-slate-300">Awaiting analysis</span>
             </div>
             <div id="eric-multipair-scanner" class="rounded-xl bg-slate-950/80 border border-cyan-500/20 p-3 space-y-3">
@@ -257,14 +257,30 @@
               <div class="flex items-center gap-2"><label for="eric-outcome-r" class="text-[10px] text-slate-400">R multiple (optional)</label><input id="eric-outcome-r" type="number" step="0.1" min="-20" max="20" placeholder="e.g. 1.5" class="w-24 rounded-lg bg-slate-950 border border-slate-700 p-2 text-xs text-white"><span id="eric-learning-status" class="text-[10px] text-slate-400">No outcomes recorded yet.</span></div>
               <p class="text-[10px] text-slate-500">Eric stores outcomes and reports statistics. It never silently changes setup rules or risk settings.</p>
             </div>
+            <div class="rounded-xl bg-slate-950/80 border border-emerald-500/20 p-3 space-y-3">
+              <div><p class="text-[10px] uppercase tracking-wider text-emerald-300 font-bold">Eric V15 • Broker-aware position sizing</p><p class="text-[10px] text-slate-400 mt-1">Enter the exact broker tick specification. If the minimum lot breaches your risk budget, Eric blocks sizing instead of forcing a trade.</p></div>
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <label class="text-[10px] text-slate-400">Account equity<input id="eric-risk-equity" type="number" min="1" step="0.01" value="100" class="mt-1 w-full rounded-lg bg-slate-900 border border-slate-700 p-2 text-xs text-white"></label>
+                <label class="text-[10px] text-slate-400">Risk % (max 2)<input id="eric-risk-pct" type="number" min="0.1" max="2" step="0.1" value="0.5" class="mt-1 w-full rounded-lg bg-slate-900 border border-slate-700 p-2 text-xs text-white"></label>
+                <label class="text-[10px] text-slate-400">Side<select id="eric-risk-side" class="mt-1 w-full rounded-lg bg-slate-900 border border-slate-700 p-2 text-xs text-white"><option>BUY</option><option>SELL</option></select></label>
+                <label class="text-[10px] text-slate-400">Entry price<input id="eric-risk-entry" type="number" min="0" step="any" placeholder="Entry" class="mt-1 w-full rounded-lg bg-slate-900 border border-slate-700 p-2 text-xs text-white"></label>
+                <label class="text-[10px] text-slate-400">Stop loss<input id="eric-risk-stop" type="number" min="0" step="any" placeholder="Stop" class="mt-1 w-full rounded-lg bg-slate-900 border border-slate-700 p-2 text-xs text-white"></label>
+                <label class="text-[10px] text-slate-400">Tick size<input id="eric-risk-tick-size" type="number" min="0" step="any" placeholder="Broker tick size" class="mt-1 w-full rounded-lg bg-slate-900 border border-slate-700 p-2 text-xs text-white"></label>
+                <label class="text-[10px] text-slate-400">Tick value / lot<input id="eric-risk-tick-value" type="number" min="0" step="any" placeholder="In account currency" class="mt-1 w-full rounded-lg bg-slate-900 border border-slate-700 p-2 text-xs text-white"></label>
+                <label class="text-[10px] text-slate-400">Lot step<input id="eric-risk-lot-step" type="number" min="0" step="any" placeholder="e.g. 0.01" value="0.01" class="mt-1 w-full rounded-lg bg-slate-900 border border-slate-700 p-2 text-xs text-white"></label>
+                <label class="text-[10px] text-slate-400">Minimum lot<input id="eric-risk-min-lot" type="number" min="0" step="any" placeholder="e.g. 0.01" value="0.01" class="mt-1 w-full rounded-lg bg-slate-900 border border-slate-700 p-2 text-xs text-white"></label>
+                <label class="text-[10px] text-slate-400">Maximum lot<input id="eric-risk-max-lot" type="number" min="0" step="any" placeholder="Broker max" value="50" class="mt-1 w-full rounded-lg bg-slate-900 border border-slate-700 p-2 text-xs text-white"></label>
+              </div>
+              <div class="flex flex-wrap items-center gap-3"><button id="btn-eric-risk-calc" type="button" class="px-3 py-2 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-200 text-xs font-bold">Calculate safe lot size</button><p id="eric-risk-result" class="text-xs text-slate-300">No position size calculated.</p></div>
+            </div>
             <p id="setup-invalidation" class="text-xs text-amber-200 rounded-lg bg-amber-500/10 border border-amber-500/20 p-3">Invalidation: awaiting analysis.</p>
           </section>
-          <!-- Eric V8.0 Interactive Voice & Reasoning Console -->
+          <!-- Eric V15.0 Interactive Voice & Reasoning Console -->
           <div class="p-4 rounded-xl bg-slate-950/70 border border-violet-500/30 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-2">
                 <span class="w-2.5 h-2.5 rounded-full bg-violet-400 animate-pulse"></span>
-                <span class="text-xs font-bold text-white">Eric V8.0 Voice &amp; Trade Mentor</span>
+                <span class="text-xs font-bold text-white">Eric V15.0 Voice &amp; Trade Mentor</span>
               </div>
               <div class="flex items-center gap-2">
                 <button id="btn-trish-speak" class="px-3 py-1.5 rounded-lg bg-violet-500/20 text-violet-200 border border-violet-500/35 text-xs font-semibold hover:bg-violet-500/30 transition">
@@ -323,7 +339,7 @@
         <div class="lg:col-span-2 glass rounded-2xl p-5 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 class="text-base font-bold text-white">Eric V8.0 — AI News IQ &amp; Macro Predictor</h2>
+              <h2 class="text-base font-bold text-white">Eric V15.0 — AI News IQ &amp; Macro Predictor</h2>
               <p class="text-xs text-slate-400">Analyzes verified calendar data and clearly labeled headline scenarios. It cannot know an unreleased result or guarantee a market reaction.</p>
             </div>
             <span class="px-2.5 py-1 rounded-lg bg-violet-500/20 text-violet-300 border border-violet-500/35 text-xs font-bold">News IQ Engine Active</span>
@@ -379,7 +395,7 @@
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div class="glass rounded-2xl p-6 space-y-4">
           <h2 class="text-lg font-bold text-white">Patwin Trade Lens — AI Chart Analyzer</h2>
-          <p class="text-xs text-slate-400">Upload any TradingView or MT5 chart screenshot. Eric V8.0 detects Order Blocks, Fair Value Gaps (FVG), Liquidity Sweeps, and builds a full trade plan.</p>
+          <p class="text-xs text-slate-400">Upload any TradingView or MT5 chart screenshot. Eric V15.0 detects Order Blocks, Fair Value Gaps (FVG), Liquidity Sweeps, and builds a full trade plan.</p>
           <label for="chart-upload" class="flex flex-col items-center justify-center border-2 border-dashed border-slate-700 hover:border-cyan-400/70 rounded-2xl p-8 cursor-pointer bg-slate-900/40 transition text-center">
             <svg class="w-10 h-10 text-cyan-400 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
             <span class="text-sm font-semibold text-white">Drop chart screenshot here or click to upload</span>
@@ -391,7 +407,7 @@
           </div>
           <div class="flex flex-wrap gap-3">
             <button id="btn-analyze-chart" class="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950 font-bold text-sm hover:opacity-90 transition">
-              Analyze Chart with Eric V8.0
+              Analyze Chart with Eric V15.0
             </button>
             <button id="btn-sample-chart" class="hidden" type="button" disabled>Sample setups disabled</button>
           </div>
@@ -518,7 +534,7 @@
           <div class="flex items-center justify-between p-3 rounded-xl bg-slate-900/90 border border-cyan-500/25">
             <div>
               <p class="text-xs font-bold text-white">MT5 Auto-Trading Execution</p>
-              <p class="text-[11px] text-slate-400">Auto-send Eric V8.0 signals to Patwin_Eric_Bridge.mq5</p>
+              <p class="text-[11px] text-slate-400">Auto-send Eric V15.0 signals to Patwin_Eric_Bridge.mq5</p>
             </div>
             <button id="btn-auto-trade" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700">Auto-Trade: OFF</button>
           </div>
@@ -757,7 +773,7 @@
           const sig = signals[parseInt(btn.dataset.explainIdx, 10)];
           if (!sig) return;
           const msg = `Taking ${sig.side} on ${sig.pair} at ${sig.entry}. Reason: ${sig.reason} Stop loss is placed at ${sig.sl} with target at ${sig.tp}.`;
-          appendTrishChat('Eric V8.0', msg);
+          appendTrishChat('Eric V15.0', msg);
           speakText(msg);
         });
       });
@@ -786,7 +802,7 @@
       document.getElementById('lens-notes').textContent = 'Upload a real chart screenshot or use the live pair analyzer. No sample trade is generated.';
     }
 
-    document.getElementById('btn-analyze-chart').addEventListener('click', () => runLensAnalysis('Eric V8.0 Analyzed'));
+    document.getElementById('btn-analyze-chart').addEventListener('click', () => runLensAnalysis('Eric V15.0 Analyzed'));
     document.getElementById('btn-sample-chart').addEventListener('click', () => runLensAnalysis('Sample Setup Loaded'));
 
     // Backtesting Studio
@@ -887,7 +903,7 @@
       }
     });
 
-    // Eric V8.0 Voice & Interactive Explanation Engine
+    // Eric V15.0 Voice & Interactive Explanation Engine
     async function speakText(text) {
       try {
         if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PatwinTTS) {
@@ -931,8 +947,8 @@
 
     document.getElementById('btn-trish-speak').addEventListener('click', () => {
       const summary = document.getElementById('scan-summary').textContent;
-      speakText(`Eric V8.0 market read for ${currentPair} on ${currentTf}: ${summary}`);
-      showToast('Eric V8.0 speaking analysis...', 'bg-violet-400');
+      speakText(`Eric V15.0 market read for ${currentPair} on ${currentTf}: ${summary}`);
+      showToast('Eric V15.0 speaking analysis...', 'bg-violet-400');
     });
 
     document.getElementById('btn-trish-ask').addEventListener('click', () => {
@@ -1156,6 +1172,16 @@
     const liq=d.liquidity_evidence?.entry_timeframe;const structure=d.market_structure_evidence?.entry_timeframe;const gate=d.market_structure_evidence||{};setText('setup-liquidity',liq?('Swing structure: '+(structure?.bias||'unknown')+' • BOS: '+(structure?.bos?.direction||'none')+' • Recent sweep: '+(gate.confirmed_recent_sweep?'CONFIRMED':'NO')+' • Post-sweep displacement: '+(gate.post_sweep_displacement?'CONFIRMED':'NO')+' • Equal highs: '+(liq.equal_highs||[]).length+' • Equal lows: '+(liq.equal_lows||[]).length+' • FVG candidates: '+(liq.fair_value_gaps||[]).length):'Liquidity evidence unavailable');
     if(d.reasons?.length)appendChat('Eric',d.reasons.join(' '));
   }
+  async function calculateEricRisk(){
+    const read=id=>Number($(id)?.value);
+    const payload={equity:read('eric-risk-equity'),risk_pct:read('eric-risk-pct'),side:$('eric-risk-side')?.value,entry:read('eric-risk-entry'),stop_loss:read('eric-risk-stop'),tick_size:read('eric-risk-tick-size'),tick_value_per_lot:read('eric-risk-tick-value'),lot_step:read('eric-risk-lot-step'),min_lot:read('eric-risk-min-lot'),max_lot:read('eric-risk-max-lot')};
+    const out=$('eric-risk-result');if(out)out.textContent='Checking broker-aware risk…';
+    try{const d=await request('/api/eric/risk-check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      if(out)out.textContent=d.status==='sized'?'ALLOW '+d.side+' • '+d.lot_size+' lots • estimated risk '+d.estimated_cash_risk+' ('+d.estimated_risk_pct+'%)': 'BLOCKED • '+d.reason;
+      if(d.status!=='sized')notify('Eric risk guard blocked this lot size.');
+      return d;
+    }catch(error){if(out)out.textContent='BLOCKED • '+error.message;notify('Risk calculation unavailable: '+error.message);return null;}
+  }
   async function runSupplyDemandImpl(selectedSymbol=symbol()){
     const mode=$('analysis-mode')?.value||'super';
     const timeframe=tf();
@@ -1175,6 +1201,20 @@
     const missing=Object.entries(higherTimeframes).filter(([k,a])=>a.length<20).map(([k])=>k);
     if(mode==='scalping'&&missing.some(k=>['H1','H4'].includes(k)))throw new Error('Institutional Scalping is WAIT: verified H1 and H4 context is missing.');
     const d=await request('/api/supply-demand/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:selectedSymbol,timeframe,currentPrice:price,candles:rows,analysisMode:mode,higherTimeframes,learningProfileId:(()=>{let id=localStorage.getItem("patwin_eric_learning_id");if(!id){id=crypto.randomUUID?crypto.randomUUID():("local-"+Date.now()+"-"+Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>x.toString(16).padStart(2,"0")).join(""));localStorage.setItem("patwin_eric_learning_id",id);}return id;})()})});
+    // V15 deterministic live evidence gate is authoritative over any language-model suggestion.
+    try{
+      const institutional=await request('/api/institutional-signal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:selectedSymbol})});
+      d.institutional_evidence=institutional;
+      d.signal=institutional.decision||'WAIT';
+      d.confidence=Number(institutional.score)||0;
+      d.reasons=[...(Array.isArray(d.reasons)?d.reasons:[]),...(Array.isArray(institutional.reasons)?institutional.reasons:[])];
+      if(institutional.plan){d.entry_price=institutional.plan.entry;d.stop_loss=institutional.plan.stop_loss;d.target1=institutional.plan.tp1;d.target2=institutional.plan.tp2;}
+      d.summary='Eric V15 '+d.signal+' • '+(institutional.alignment||'Institutional evidence review')+'. '+(institutional.reasons||[]).slice(0,3).join(' ');
+    }catch(error){
+      d.signal='WAIT';d.confidence=0;d.institutional_evidence={decision:'WAIT',blocked:true,reason:error.message};
+      d.reasons=[...(Array.isArray(d.reasons)?d.reasons:[]),'V15 live institutional verification failed: '+error.message];
+      d.summary='WAIT — institutional verification unavailable. No AI-only BUY/SELL signal is published.';
+    }
     if(symbol()===selectedSymbol)setAnalysis(d);
     return d;
   }
@@ -1238,7 +1278,7 @@
     setText('niq-tone',d.overall_risk_tier||'Unverified');
     setText('niq-usd',d.trading_guidance||'No verified guidance');
     setText('niq-xau',d.overall_volatility_score==null?'Unscored':String(d.overall_volatility_score)+'/100 event risk');
-    setText('niq-spike',d.source==='finnhub_live'?'Finnhub live calendar':'Calendar source unverified');
+    setText('niq-spike',d.source==='finnhub_live'?'Verified Finnhub macro calendar':'Macro calendar unavailable — new signals blocked');
     setText('niq-thesis',d.eric_briefing||'No AI briefing returned.');
     const lines=(d.events||[]).map(e=>[e.time_utc?new Date(e.time_utc).toLocaleString():'Time unavailable',e.currency||'',e.title||'Economic event',e.impact||'Unknown impact','Actual: '+(e.actual??'—'),'Forecast: '+(e.estimate??'—'),'Previous: '+(e.previous??'—')].join(' • '));
     const msg=lines.length?lines.join('\n'):(d.source==='finnhub_live'?'No relevant events returned for the selected currencies and time window.':'No verified live calendar feed. Check Finnhub API configuration.');
@@ -1341,7 +1381,7 @@
     setText('bt-winrate',d.win_rate_pct+'% ('+d.closed_trades+' closed)');
     setText('bt-pf',d.profit_factor);
     setText('bt-dd',d.max_drawdown_pct+'%');
-    setText('bt-result-summary','Net '+d.net_profit+' • Return '+d.return_pct+'% • '+d.total_trades+' trades • '+d.source+' • Costs excluded');
+    setText('bt-result-summary','Net '+d.net_profit+' • Return '+d.return_pct+'% • '+d.total_trades+' trades • '+d.source+' • Costs modeled: '+(d.execution_costs_r?.total??0)+'R');
     const canvas=$('backtestChart');if(canvas&&window.Chart){
       if(window.patwinBacktestChart)window.patwinBacktestChart.destroy();
       window.patwinBacktestChart=new Chart(canvas.getContext('2d'),{type:'line',data:{labels:(d.equity_curve||[]).map(x=>x.label),datasets:[{label:'Equity',data:(d.equity_curve||[]).map(x=>x.equity),borderColor:'#10b981',backgroundColor:'rgba(16,185,129,.12)',fill:true,pointRadius:0,tension:.15}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#94a3b8',maxTicksLimit:8},grid:{color:'rgba(148,163,184,.08)'}},y:{ticks:{color:'#94a3b8'},grid:{color:'rgba(148,163,184,.08)'}}}}});
@@ -1464,6 +1504,7 @@
   intercept('btn-eric-council',runEricCouncil);
   intercept('btn-new-signal',runPulse);
   intercept('btn-run-backtest',runBacktest);
+  intercept('btn-eric-risk-calc',calculateEricRisk);
   intercept('btn-connect-mt5',connectStatus);
   intercept('btn-exec-news-mt5',()=>notify('News-only execution is disabled. Wait for a verified setup and confirm its entry, stop and target first.'));
   intercept('btn-auto-trade',()=>notify('Auto-trading remains OFF. Each live order requires explicit confirmation and server-side risk checks.'));

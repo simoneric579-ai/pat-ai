@@ -743,7 +743,7 @@ async function ericSetups(req:Request,env:Env){
   const symbol=String(body.symbol||"").toUpperCase(),side=String(body.side||"").toUpperCase();
   const entry=Number(body.entry),stop=Number(body.stop_loss),target=Number(body.target);
   if(!/^[A-Z0-9._-]{3,24}$/.test(symbol)||!["BUY","SELL"].includes(side)||![entry,stop,target].every(Number.isFinite)||entry<=0||stop<=0||target<=0||(side==="BUY"?(stop>=entry||target<=entry):(stop<=entry||target>=entry)))return json({error:"Valid symbol, direction and correctly ordered entry, stop and target prices are required."},400);
-  const record={id:String(body.id||crypto.randomUUID()),symbol,side,timeframe:String(body.timeframe||"H1").slice(0,8),setup_type:String(body.setup_type||"SMC").slice(0,80),entry,stop_loss:stop,target,status:"ACTIVE",created_at:new Date().toISOString(),updated_at:new Date().toISOString(),source:String(body.source||"Eric OHLC analysis").slice(0,80),reason:String(body.reason||"").slice(0,1000),last_price:null,closed_at:null,close_reason:null};
+  const record={id:String(body.id||crypto.randomUUID()),symbol,side,timeframe:String(body.timeframe||"H1").slice(0,8),setup_type:String(body.setup_type||"SMC").slice(0,80),setup_model:String(body.setup_model||body.setup_type||"Unclassified").slice(0,80),analysis_mode:String(body.analysis_mode||"super").slice(0,20),entry,stop_loss:stop,target,status:"ACTIVE",created_at:new Date().toISOString(),updated_at:new Date().toISOString(),source:String(body.source||"Eric OHLC analysis").slice(0,80),reason:String(body.reason||"").slice(0,1000),last_price:null,closed_at:null,close_reason:null};
   if(rows.some(x=>x.id===record.id))return json({ok:true,duplicate:true,record:rows.find(x=>x.id===record.id)});
   rows.push(record);rows=rows.slice(-200);await env.EQUITY_STATE.put(key,JSON.stringify(rows),{expirationTtl:31536000});return json({ok:true,record,count:rows.length});
  }
@@ -751,7 +751,7 @@ async function ericSetups(req:Request,env:Env){
  const status=String(body.status||"").toUpperCase();
  if(!["TRIGGERED","INVALIDATED","CLOSED","CANCELLED"].includes(status))return json({error:"Status must be TRIGGERED, INVALIDATED, CLOSED or CANCELLED."},400);
  if(!["ACTIVE","TRIGGERED"].includes(rows[idx].status))return json({error:"This setup is already terminal and cannot be changed."},409);
- rows[idx]={...rows[idx],status,updated_at:new Date().toISOString(),closed_at:["INVALIDATED","CLOSED","CANCELLED"].includes(status)?new Date().toISOString():null,close_reason:String(body.reason||"").slice(0,300),last_price:Number.isFinite(Number(body.last_price))?Number(body.last_price):rows[idx].last_price};
+ rows[idx]={...rows[idx],status,triggered_at:status==="TRIGGERED"?(rows[idx].triggered_at||new Date().toISOString()):rows[idx].triggered_at,updated_at:new Date().toISOString(),closed_at:["INVALIDATED","CLOSED","CANCELLED"].includes(status)?new Date().toISOString():null,close_reason:String(body.reason||"").slice(0,300),last_price:Number.isFinite(Number(body.last_price))?Number(body.last_price):rows[idx].last_price};
  await env.EQUITY_STATE.put(key,JSON.stringify(rows),{expirationTtl:31536000});return json({ok:true,record:rows[idx]});
 }
 

@@ -445,18 +445,18 @@ async function runHistoricalBacktest(req:Request,env:Env){
   if(!touched||!rejected)continue;
   const side=zone.type==="demand"?"BUY":"SELL",entry=rows[i+1]!.open,stop=side==="BUY"?zone.distal-zone.atr*.15:zone.distal+zone.atr*.15,risk=Math.abs(entry-stop);
   if(!(risk>0))continue;
-  const target=side==="BUY"?entry+risk*rr:entry-risk*rr;let outcome:"WIN"|"LOSS"|"OPEN"="OPEN",exit=rows[rows.length-1]!.close,exitIndex=rows.length-1;
+  const target=side==="BUY"?entry+risk*rr:entry-risk*rr;let outcome:"WIN"|"LOSS"|"OPEN"="OPEN",exit=rows[rows.length-1]!.close,exitIndex=rows.length-1,ambiguousIntrabar=false;
   for(let j=i+1;j<rows.length;j++){const bar=rows[j]!;const hitStop=side==="BUY"?bar.low<=stop:bar.high>=stop,hitTarget=side==="BUY"?bar.high>=target:bar.low<=target;
-   if(hitStop&&hitTarget)ambiguousBars++;
+   if(hitStop&&hitTarget){ambiguousBars++;ambiguousIntrabar=true;}
    // Conservative OHLC assumption: if SL and TP both occur inside one candle, count SL first.
    if(hitStop){outcome="LOSS";exit=stop;exitIndex=j;break;}
    if(hitTarget){outcome="WIN";exit=target;exitIndex=j;break;}
   }
   const grossR=outcome==="WIN"?rr:outcome==="LOSS"?-1:((side==="BUY"?exit-entry:entry-exit)/risk);
   const netR=grossR-totalCostR;
-  const pnl=equity*riskPct/100*netR;equity+=pnl;if(netR>0){win++;grossWin+=pnl;}else if(netR<0){loss++;grossLoss+=Math.abs(pnl);}
+  const pnl=equity*riskPct/100*netR;equity+=pnl;if(outcome!=="OPEN"){if(netR>0){win++;grossWin+=pnl;}else{loss++;grossLoss+=Math.abs(pnl);}}
   peak=Math.max(peak,equity);maxDd=Math.max(maxDd,(peak-equity)/peak*100);
-  trades.push({time:rows[i]!.datetime,symbol,side,entry,stop_loss:stop,take_profit:target,outcome,gross_r_multiple:Number(grossR.toFixed(2)),net_r_multiple:Number(netR.toFixed(2)),r_multiple:Number(netR.toFixed(2)),execution_cost_r:totalCostR,pnl:Number(pnl.toFixed(2)),ambiguous_intrabar:exitIndex>i+1&&false});
+  trades.push({time:rows[i]!.datetime,symbol,side,entry,stop_loss:stop,take_profit:target,outcome,gross_r_multiple:Number(grossR.toFixed(2)),net_r_multiple:Number(netR.toFixed(2)),r_multiple:Number(netR.toFixed(2)),execution_cost_r:totalCostR,pnl:Number(pnl.toFixed(2)),ambiguous_intrabar:ambiguousIntrabar});
   i=Math.max(i,exitIndex-1);
  }
  const closed=win+loss,profitFactor=grossLoss?grossWin/grossLoss:grossWin?null:0;

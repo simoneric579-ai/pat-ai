@@ -123,7 +123,7 @@ async function sd(req:Request,env:Env){
  if(!directionValid)reasons.push("AI entry, stop and target failed directional price validation.");
  if(directionValid&&rr<1.5)reasons.push("Risk-to-reward is below the 1:1.5 minimum.");
  d.research_bias=side;
- d.research_plan=directionValid&&rr>=1.5?{entry,stop_loss:stop,tp1:tp,tp2:Number(d.tp2)||null,risk_reward:"1:"+rr.toFixed(2),zone:alignedZone?{type:alignedZone.type,proximal_price:alignedZone.proximal_price,distal_price:alignedZone.distal_price,freshness:alignedZone.freshness}:null,status:setupQualified?(nearZone?"ACTIVE":"PENDING_RETEST"):"CONDITIONAL_NOT_VALIDATED"}:null;
+ d.research_plan=directionValid&&rr>=1.5&&entry>=lo&&entry<=hi&&!!alignedZone?{entry,stop_loss:stop,tp1:tp,tp2:Number(d.tp2)||null,risk_reward:"1:"+rr.toFixed(2),zone:{type:alignedZone.type,proximal_price:alignedZone.proximal_price,distal_price:alignedZone.distal_price,freshness:alignedZone.freshness},status:setupQualified?(nearZone?"ACTIVE":"PENDING_RETEST"):"CONDITIONAL_NOT_VALIDATED"}:null;
  d.setup_signal=setupQualified?side:"WAIT";
  d.entry_status=setupQualified?(nearZone?"ENTRY_ZONE_ACTIVE":"PENDING_ZONE_RETEST"):"NOT_VALIDATED";
  if(!setupQualified){d.signal="WAIT";d.bias="Wait for Pullback";d.entry_price=0;d.stop_loss=0;d.tp1=0;d.tp2=0;d.risk_reward="—";d.summary="WAIT for an execution-ready setup. Eric's directional research and any geometrically valid conditional plan remain available separately; no trade is approved.";d.reasons=reasons.length?reasons:["No complete, risk-validated setup is currently present."]; }

@@ -1166,15 +1166,16 @@
     return rows;
   }
   function renderSetupSignals(d){
+    const researchPlan=d.research_plan&&typeof d.research_plan==='object'?d.research_plan:null;
     const side=String(d.setup_signal||d.signal||d.bias||'WAIT').toUpperCase();
     const zones=Array.isArray(d.zones)?d.zones:[];
     const pending=d.entry_status==='PENDING_ZONE_RETEST';
     const reasons=Array.isArray(d.reasons)?d.reasons:(Array.isArray(d.why_we_take_trade)?d.why_we_take_trade:[]);
     setText('setup-signal-subtitle',symbol().replace(/([A-Z]{3})([A-Z]{3})/,'$1/$2')+' • '+tf()+' • '+new Date().toLocaleString());
-    setText('setup-signal-status',pending?'VALID SETUP • WAIT FOR RETEST':side==='WAIT'?'WAIT / NO TRADE':d.entry_status==='ENTRY_ZONE_ACTIVE'?'ENTRY ZONE ACTIVE':'New AI setup');
+    setText('setup-signal-status',pending?'VALID SETUP • WAIT FOR RETEST':researchPlan&&side==='WAIT'?'CONDITIONAL PLAN • NOT VALIDATED':side==='WAIT'?'WAIT / NO TRADE':d.entry_status==='ENTRY_ZONE_ACTIVE'?'ENTRY ZONE ACTIVE':'New AI setup');
     setText('setup-direction',side);setText('setup-type',d.setup_type||d.market_structure||'Not confirmed');
-    setText('setup-entry',d.entry_zone||d.entry_price||'—');setText('setup-strength',String(d.confidence??'—')+(d.confidence==null?'':'/100'));
-    setText('setup-stop',d.stop_loss||'—');setText('setup-target1',d.tp1||'—');setText('setup-target2',d.tp2||'—');setText('setup-rr',d.risk_reward||'—');
+    setText('setup-entry',d.entry_zone||d.entry_price||researchPlan?.entry||'—');setText('setup-strength',String(d.confidence??'—')+(d.confidence==null?'':'/100'));
+    setText('setup-stop',d.stop_loss||researchPlan?.stop_loss||'—');setText('setup-target1',d.tp1||researchPlan?.tp1||'—');setText('setup-target2',d.tp2||researchPlan?.tp2||'—');setText('setup-rr',d.risk_reward||researchPlan?.risk_reward||'—');
     setText('setup-invalidation','Invalidation: '+(d.invalidation||d.invalidation_level||'Not supplied by analysis'));
     const zoneBox=$('setup-zones');if(zoneBox){zoneBox.replaceChildren();if(!zones.length){zoneBox.textContent='No validated supply or demand zones returned.';}else zones.slice(0,5).forEach(z=>{const item=document.createElement('div');item.className='rounded-lg border border-slate-700/70 bg-slate-800/60 p-2';const title=document.createElement('p');title.className='font-bold text-white';title.textContent=String(z.type||z.side||'Zone')+' • '+String(z.freshness||'freshness unverified');const detail=document.createElement('p');detail.className='text-slate-400 mt-1';detail.textContent='Proximal: '+String(z.proximal_price??z.proximal??'—')+' • Distal: '+String(z.distal_price??z.distal??'—')+' • Strength: '+String(z.strength_score??'—');item.append(title,detail);zoneBox.append(item);});}
     const reasonBox=$('setup-reasons');if(reasonBox){reasonBox.replaceChildren();if(!reasons.length){reasonBox.textContent=d.summary||'No explicit setup reasons returned.';}else reasons.slice(0,6).forEach(reason=>{const p=document.createElement('p');p.className='border-l-2 border-cyan-400/60 pl-2';p.textContent=String(reason);reasonBox.append(p);});}
@@ -1256,30 +1257,20 @@
     }
     setText('scan-summary','Fetching verified live price, entry candles and institutional context…');
     const [price,rows]=await Promise.all([livePrice(selectedSymbol),liveCandles(selectedSymbol,timeframe)]);
-    const specs={H4:'4h',H1:'1h',M15:'15min',M5:'5min'};
-    const entries=await Promise.all(Object.entries(specs).map(async ([name,iv])=>{
-      try{const d=await request('/market-candles?symbol='+encodeURIComponent(selectedSymbol)+'&interval='+iv);
-        const candles=(d.values||[]).map(c=>({datetime:c.datetime,open:+c.open,high:+c.high,low:+c.low,close:+c.close}));
-        return [name,candles.slice(-100)];
-      }catch(error){return [name,[]];}
-    }));
-    const higherTimeframes=Object.fromEntries(entries);
-    const missing=Object.entries(higherTimeframes).filter(([k,a])=>a.length<20).map(([k])=>k);
-    if(mode==='scalping'&&missing.some(k=>['H1','H4'].includes(k)))throw new Error('Institutional Scalping is WAIT: verified H1 and H4 context is missing.');
-    const d=await request('/api/supply-demand/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:selectedSymbol,timeframe,currentPrice:price,candles:rows,analysisMode:mode,higherTimeframes,learningProfileId:(()=>{let id=localStorage.getItem("patwin_eric_learning_id");if(!id){id=crypto.randomUUID?crypto.randomUUID():("local-"+Date.now()+"-"+Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>x.toString(16).padStart(2,"0")).join(""));localStorage.setItem("patwin_eric_learning_id",id);}return id;})()})});
-    // V15 deterministic live evidence gate is authoritative over any language-model suggestion.
+    // The Worker owns OHLC retrieval and timeframe verification. Avoid duplicate browser
+    // requests that consume provider quota and can disagree with the authoritative feed.
+    const d=await request('/api/supply-demand/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:selectedSymbol,timeframe,currentPrice:price,candles:rows,analysisMode:mode,learningProfileId:(()=>{let id=localStorage.getItem("patwin_eric_learning_id");if(!id){id=crypto.randomUUID?crypto.randomUUID():("local-"+Date.now()+"-"+Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>x.toString(16).padStart(2,"0")).join(""));localStorage.setItem("patwin_eric_learning_id",id);}return id;})()})});
+    // Keep the strict institutional engine as a separate execution-safety check.
+    // It must not erase Eric's richer Supply & Demand research, bias, zones or conditional plan.
     try{
       const institutional=await request('/api/institutional-signal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:selectedSymbol})});
       d.institutional_evidence=institutional;
-      d.signal=institutional.decision||'WAIT';
-      d.confidence=Number(institutional.score)||0;
-      d.reasons=[...(Array.isArray(d.reasons)?d.reasons:[]),...(Array.isArray(institutional.reasons)?institutional.reasons:[])];
-      if(institutional.plan){d.entry_price=institutional.plan.entry;d.stop_loss=institutional.plan.stop_loss;d.target1=institutional.plan.tp1;d.target2=institutional.plan.tp2;}
-      d.summary='Eric S&D '+d.signal+' • '+(institutional.alignment||'Institutional evidence review')+'. '+(institutional.reasons||[]).slice(0,3).join(' ');
+      d.institutional_decision=institutional.decision||'WAIT';
+      d.execution_research_gate=institutional.decision==='BUY'||institutional.decision==='SELL'?'ALIGNED':'NOT_ALIGNED_OR_UNVERIFIED';
     }catch(error){
-      d.signal='WAIT';d.confidence=0;d.institutional_evidence={decision:'WAIT',blocked:true,reason:error.message};
-      d.reasons=[...(Array.isArray(d.reasons)?d.reasons:[]),'V15 live institutional verification failed: '+error.message];
-      d.summary='WAIT — institutional verification unavailable. No AI-only BUY/SELL signal is published.';
+      d.institutional_evidence={decision:'UNAVAILABLE',blocked:true,reason:error.message};
+      d.institutional_decision='UNAVAILABLE';
+      d.execution_research_gate='UNVERIFIED';
     }
     if(symbol()===selectedSymbol)setAnalysis(d);
     try{

@@ -16,6 +16,9 @@ GEMINI_MODEL = "gemini-2.5-flash"
 binding = "EQUITY_STATE"
 id = "c64d9ed6eabf4e629fa54c6db65336b3"
 
+[triggers]
+crons = ["* * * * *"]
+
 [assets]
 directory = "../www"
 binding = "ASSETS"

@@ -34,7 +34,8 @@ jobs:
           const fs = require('fs');
           const cp = require('child_process');
           const html = fs.readFileSync('www/index.html', 'utf8');
-          if (html.includes('Math.random')) throw new Error('Randomized demo logic remains in the app.');
+          const appLogic = html.replace('Math.random().toString(36).slice(2)', 'owner-id-fallback'); // Permit randomness only in the non-market owner-ID fallback.
+          if (appLogic.includes('Math.random')) throw new Error('Randomized demo logic remains in the app.');
           if (html.includes('Eric S&amp;D Drawn Chart')) throw new Error('Legacy Eric S&D chart remains in the dashboard.');
           const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
             .map(m => m[1]).filter(s => s.trim().length);
@@ -98,6 +99,14 @@ jobs:
             http://127.0.0.1:8787/api/eric/scan)
           test "$code" = "400"
           grep -q 'up to 8 symbols' /tmp/patwin-scan-limit.json
+      - name: Test Eric setup monitor input validation
+        run: |
+          code=$(curl --silent --output /tmp/patwin-monitor-invalid.json --write-out '%{http_code}' \
+            -H 'Content-Type: application/json' \
+            --data '{}' \
+            http://127.0.0.1:8787/api/eric/setups/monitor)
+          test "$code" = "400"
+          grep -q 'Valid owner_id is required' /tmp/patwin-monitor-invalid.json
       - name: Test Eric V15 risk sizing guardrails
         run: |
           code=$(curl --silent --output /tmp/patwin-risk-invalid.json --write-out '%{http_code}' \

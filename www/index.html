@@ -216,6 +216,14 @@
               <div><p class="text-[10px] uppercase tracking-[.2em] text-cyan-300 font-bold">Eric V6.0 • Trade Intelligence</p><h2 class="text-base sm:text-lg font-extrabold text-white mt-1">AI-Generated Setup Signals</h2><p id="setup-signal-subtitle" class="text-xs text-slate-400 mt-1">Run an analysis to populate verified trade setups for the selected pair.</p></div>
               <span id="setup-signal-status" class="rounded-full px-3 py-1 text-[11px] font-bold bg-slate-800 text-slate-300">Awaiting analysis</span>
             </div>
+            <div id="eric-multipair-scanner" class="rounded-xl bg-slate-950/80 border border-cyan-500/20 p-3 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div><p class="text-[10px] uppercase tracking-wider text-cyan-300 font-bold">Eric multi-pair scanner</p><p id="eric-scan-batch-status" class="text-xs text-slate-400 mt-1">Scan verified OHLC evidence in batches of up to 8 supported markets.</p></div>
+                <div class="flex gap-2"><button id="btn-eric-scan-universe" type="button" class="px-3 py-2 rounded-lg bg-cyan-500/15 border border-cyan-400/30 text-cyan-200 text-xs font-bold">Scan markets</button><button id="btn-eric-scan-next" type="button" hidden class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold">Next batch</button></div>
+              </div>
+              <div id="eric-scan-summary" class="text-xs text-slate-300">No multi-pair scan has been run.</div>
+              <div id="eric-scan-results" class="grid grid-cols-1 sm:grid-cols-2 gap-2"><p class="text-xs text-slate-500">Each pair is independently checked. Unsupported or unavailable feeds remain WAIT; one failed pair does not cancel the batch.</p></div>
+            </div>
             <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
               <div class="rounded-xl bg-slate-800/65 border border-slate-700/70 p-3"><p class="text-[10px] uppercase tracking-wider text-slate-400">Direction</p><p id="setup-direction" class="text-lg font-extrabold text-white mt-1">WAIT</p></div>
               <div class="rounded-xl bg-slate-800/65 border border-slate-700/70 p-3"><p class="text-[10px] uppercase tracking-wider text-slate-400">Setup type</p><p id="setup-type" class="text-sm font-bold text-white mt-1">Not confirmed</p></div>
@@ -1183,6 +1191,45 @@
       }
     }
   }
+  let ericScanOffset=0,ericScanBusy=false;
+  async function runEricMultiPairScan(next=false){
+    if(ericScanBusy)return;
+    ericScanBusy=true;
+    const start=next?ericScanOffset:0;
+    const status=$('eric-scan-batch-status'),summary=$('eric-scan-summary'),results=$('eric-scan-results'),nextBtn=$('btn-eric-scan-next');
+    if(status)status.textContent='Eric is validating up to 8 markets with live H4/H1/M15/M5 candles…';
+    if(summary)summary.textContent='Scanning batch '+(Math.floor(start/8)+1)+'…';
+    if(results)results.replaceChildren();
+    if(nextBtn)nextBtn.disabled=true;
+    try{
+      const d=await request('/api/eric/scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({offset:start,limit:8})});
+      ericScanOffset=d.batch?.next_offset??0;
+      if(status)status.textContent='Batch '+(Math.floor(start/8)+1)+' • '+d.batch.scanned+' markets checked • '+d.batch.universe_size+' supported symbols in catalogue.';
+      if(summary)summary.textContent=(d.summary?.qualified_setups||0)+' qualified BUY/SELL setups • '+(d.summary?.wait||0)+' WAIT • '+(d.summary?.unavailable||0)+' unavailable. Evidence score is not win probability.';
+      const rows=Array.isArray(d.results)?d.results:[];
+      for(const item of rows){
+        const card=document.createElement('div');
+        card.className='rounded-lg border border-slate-800 bg-slate-900/80 p-3 space-y-1';
+        const top=document.createElement('div');top.className='flex items-center justify-between gap-2';
+        const sym=document.createElement('strong');sym.className='text-xs text-white';sym.textContent=item.symbol;
+        const dir=document.createElement('span');dir.className='text-[10px] font-bold '+(item.decision==='BUY'?'text-emerald-300':item.decision==='SELL'?'text-rose-300':'text-amber-200');dir.textContent=item.decision||'WAIT';
+        top.append(sym,dir);card.append(top);
+        const score=document.createElement('p');score.className='text-[10px] text-slate-400';score.textContent='Evidence '+(item.score??0)+'/100 • '+(item.status||'unknown');card.append(score);
+        const bias=document.createElement('p');bias.className='text-[10px] text-slate-400';bias.textContent=item.timeframe_bias?Object.entries(item.timeframe_bias).map(([k,v])=>k+': '+v).join(' • '):((item.reasons||[]).slice(0,1).join(' ')||'No complete verified evidence.');card.append(bias);
+        if(item.plan){const plan=document.createElement('p');plan.className='text-[10px] text-slate-300';plan.textContent='Entry '+item.plan.entry+' • SL '+item.plan.stop_loss+' • TP1 '+item.plan.tp1;card.append(plan);}
+        if(results)results.append(card);
+      }
+      if(nextBtn){nextBtn.hidden=!d.batch?.has_more;nextBtn.disabled=false;}
+      if(!rows.length&&results){const p=document.createElement('p');p.className='text-xs text-slate-500';p.textContent='No scan results returned.';results.append(p);}
+      notify('Eric scan batch completed: '+(d.summary?.qualified_setups||0)+' qualified setups.');
+      return d;
+    }catch(error){
+      if(status)status.textContent='Scan unavailable: '+error.message;
+      if(summary)summary.textContent='No signal was generated. Check live data and retry.';
+      if(nextBtn)nextBtn.disabled=false;
+      throw error;
+    }finally{ericScanBusy=false;}
+  }
   async function runNewsIQImpl(){
     setText('niq-tone','Loading live events…');
     const headline=$('newsiq-input')?.value?.trim()||'';
@@ -1385,6 +1432,8 @@
     }
   }catch{}
   intercept('btn-scan-market',runSupplyDemand);
+  intercept('btn-eric-scan-universe',()=>runEricMultiPairScan(false));
+  intercept('btn-eric-scan-next',()=>runEricMultiPairScan(true));
   intercept('btn-full-market-analysis',()=>runFullMarketAnalysis());
   intercept('btn-stop-eric',()=>stopEricSpeaking());
   const chartPick=$('btn-pick-tv-chart'),chartFile=$('dashboard-chart-upload');

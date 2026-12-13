@@ -1260,18 +1260,11 @@
     // The Worker owns OHLC retrieval and timeframe verification. Avoid duplicate browser
     // requests that consume provider quota and can disagree with the authoritative feed.
     const d=await request('/api/supply-demand/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:selectedSymbol,timeframe,currentPrice:price,candles:rows,analysisMode:mode,learningProfileId:(()=>{let id=localStorage.getItem("patwin_eric_learning_id");if(!id){id=crypto.randomUUID?crypto.randomUUID():("local-"+Date.now()+"-"+Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>x.toString(16).padStart(2,"0")).join(""));localStorage.setItem("patwin_eric_learning_id",id);}return id;})()})});
-    // Keep the strict institutional engine as a separate execution-safety check.
-    // It must not erase Eric's richer Supply & Demand research, bias, zones or conditional plan.
-    try{
-      const institutional=await request('/api/institutional-signal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:selectedSymbol})});
-      d.institutional_evidence=institutional;
-      d.institutional_decision=institutional.decision||'WAIT';
-      d.execution_research_gate=institutional.decision==='BUY'||institutional.decision==='SELL'?'ALIGNED':'NOT_ALIGNED_OR_UNVERIFIED';
-    }catch(error){
-      d.institutional_evidence={decision:'UNAVAILABLE',blocked:true,reason:error.message};
-      d.institutional_decision='UNAVAILABLE';
-      d.execution_research_gate='UNVERIFIED';
-    }
+    // The strict institutional signal engine and seven-agent council remain separate,
+    // explicitly requested research tools. Do not call a second four-timeframe feed scan
+    // during every S&D refresh; it duplicates provider requests and can exhaust quotas.
+    d.institutional_decision='NOT_RUN';
+    d.execution_research_gate='NOT_RUN';
     if(symbol()===selectedSymbol)setAnalysis(d);
     try{
       let ownerId=localStorage.getItem('patwin_eric_learning_id');

@@ -610,7 +610,7 @@ function scanLiveSupplyDemand(rows:LiveCandle[],price:number,symbol:string,tf:st
    candidates.push({...z,lo,hi,start,end,departEnd,touches,currentTouch,proximity,departureAtr,widthAtr,score,atr:baseAtr,aligned,opposed,pdAligned,sweep});
   }
  }
- candidates.sort((a,b)=>(a.currentTouch?1:0)-(b.currentTouch?1:0)||a.proximity-b.proximity||b.score-a.score);
+ candidates.sort((a,b)=>b.score-a.score||(a.currentTouch?1:0)-(b.currentTouch?1:0)||a.proximity-b.proximity);
  const z=candidates[0];
  if(!z)return {signal:"WAIT",setup_signal:"NONE",setup_status:"NO_VALID_ZONE",reason:"No fresh, compact supply or demand base with decisive displacement is currently within the monitoring range.",zones:[],market_structure:structure.bias};
  const bullish=last.close>last.open,bearish=last.close<last.open;
@@ -619,7 +619,7 @@ function scanLiveSupplyDemand(rows:LiveCandle[],price:number,symbol:string,tf:st
  const higherBiases=Object.entries(mtf).filter(([,v]:any)=>v&&v.status==="derived_from_ohlc").map(([name,v]:any)=>({timeframe:name,bias:v.bias}));
  const mtfConflict=higherBiases.filter(x=>x.bias===(z.type==="demand"?"bearish":"bullish"));
  const mtfAligned=higherBiases.filter(x=>x.bias===(z.type==="demand"?"bullish":"bearish"));
- const structureAligned=z.aligned&&!z.opposed&&mtfConflict.length===0;
+ const structureAligned=z.aligned&&!z.opposed&&mtfConflict.length===0&&higherBiases.length>=2;
  // Publish a complete conditional plan while pending: use the zone's proximal edge as the planned entry,
  // and put the stop beyond the distal edge with an ATR volatility buffer. Do not imply execution.
  const buffer=atr*.15;

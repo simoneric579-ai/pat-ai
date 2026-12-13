@@ -27,6 +27,8 @@
     };
   </script>
   <style>
+    /* Keep the dashboard focused on one structured signal plan; legacy tools remain available to their existing handlers. */
+    #chart-screenshot-tools,#ai-scan-banner,#eric-institutional-research,#eric-multipair-scanner,#broker-aware-position,#eric-active-setups{display:none!important}
     body {
       font-family: 'Inter', system-ui, sans-serif;
       background: radial-gradient(circle at 15% 10%, rgba(0, 229, 255, 0.08), transparent 35%),
@@ -229,7 +231,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
             <div id="tradingview-chart" class="w-full h-full min-h-[420px]"></div>
             <div id="tradingview-chart-status" class="absolute left-3 bottom-3 z-20 rounded-lg border border-slate-700 bg-slate-950/90 px-3 py-1.5 text-[10px] text-slate-300">Loading official TradingView Advanced Chart…</div>
           </div>
-          <div class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+          <div id="chart-screenshot-tools" class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/60 p-3">
             <span class="text-xs text-slate-300 flex-1">Chart vision: upload a TradingView or MT5 screenshot for Eric to inspect visible candles, zones, indicators and levels.</span>
             <input id="dashboard-chart-upload" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
             <button id="btn-pick-tv-chart" type="button" class="px-3 py-2 rounded-lg bg-slate-800 text-slate-100 text-xs font-semibold border border-slate-700">Upload chart screenshot</button>
@@ -244,9 +246,9 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
             <span id="scan-confidence" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-bold">Not scored</span>
           </div>
           <section id="ai-setup-signals" class="rounded-2xl border border-cyan-500/25 bg-gradient-to-br from-slate-900/95 to-slate-950 p-4 sm:p-5 space-y-4 shadow-lg">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div><p class="text-[10px] uppercase tracking-[.2em] text-cyan-300 font-bold">LIVE SETUP MONITOR • SUPPLY &amp; DEMAND</p><h2 class="text-base sm:text-lg font-extrabold text-white mt-1">Live Supply &amp; Demand Signals</h2><p id="setup-signal-subtitle" class="text-xs text-slate-400 mt-1">Run an analysis to populate verified trade setups for the selected pair.</p></div>
-              <span id="setup-signal-status" class="rounded-full px-3 py-1 text-[11px] font-bold bg-slate-800 text-slate-300">Awaiting analysis</span>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="min-w-0"><p class="text-[10px] uppercase tracking-[.2em] text-cyan-300 font-bold">LIVE OHLC • SUPPLY &amp; DEMAND ENGINE</p><h2 class="text-base sm:text-lg font-extrabold text-white mt-1">Structured Trade Plan</h2><p id="setup-signal-subtitle" class="text-xs text-slate-400 mt-1">Live analysis will publish a conditional plan only when a validated zone exists.</p></div>
+              <div class="flex items-center gap-2"><label for="trade-plan-pair" class="text-[10px] uppercase tracking-wider text-slate-400">Market</label><select id="trade-plan-pair" class="rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-bold text-white"><option value="XAU/USD">XAU/USD · Gold</option><option value="EUR/USD">EUR/USD</option><option value="GBP/USD">GBP/USD</option><option value="USD/JPY">USD/JPY</option></select><span id="setup-signal-status" class="rounded-full px-3 py-1 text-[11px] font-bold bg-slate-800 text-slate-300">Awaiting analysis</span></div>
             </div>
             <section id="eric-institutional-research" class="rounded-xl border border-violet-500/30 bg-violet-950/15 p-3 space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
@@ -282,8 +284,12 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
               <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3"><p class="text-[10px] text-slate-400">Risk / reward</p><p id="setup-rr" class="text-sm font-semibold text-white mt-1">—</p></div>
             </div>
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
-              <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-3"><p class="text-[10px] uppercase tracking-wider text-cyan-300 font-bold mb-2">Validated supply &amp; demand zones</p><div id="setup-zones" class="space-y-2 text-xs text-slate-300">No validated zones yet.</div></div>
-              <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-3"><p class="text-[10px] uppercase tracking-wider text-cyan-300 font-bold mb-2">Why Eric selected this setup</p><div id="setup-reasons" class="space-y-2 text-xs text-slate-300">Analysis evidence will appear here.</div><p class="text-[10px] text-slate-500 mt-3">Signals are analytical guidance, not guaranteed outcomes. Confirm entry, spread, news and risk before trading.</p></div>
+              <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-3"><p class="text-[10px] uppercase tracking-wider text-cyan-300 font-bold mb-2">Validated supply &amp; demand zone</p><div id="setup-zones" class="space-y-2 text-xs text-slate-300">No validated zones yet.</div></div>
+              <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-3"><p class="text-[10px] uppercase tracking-wider text-cyan-300 font-bold mb-2">Why this plan is reasonable</p><div id="setup-reasons" class="space-y-2 text-xs text-slate-300">Analysis evidence will appear here.</div><p class="text-[10px] text-slate-500 mt-3">Evidence strength is not a win probability. Pending plans are conditional, not entry instructions.</p></div>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              <div class="rounded-xl bg-slate-900/70 border border-amber-500/20 p-3"><p class="text-[10px] uppercase tracking-wider text-amber-300 font-bold mb-2">Confirmation required</p><p id="setup-confirmation" class="text-xs leading-5 text-slate-300">Waiting for live analysis.</p></div>
+              <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-3"><p class="text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-2">Plan construction</p><p id="setup-plan-explanation" class="text-xs leading-5 text-slate-300">Entry is only planned after a valid zone and risk geometry are established.</p></div>
             </div>
             <div class="rounded-xl bg-slate-900/70 border border-violet-500/25 p-3 space-y-2">
               <p class="text-[10px] uppercase tracking-wider text-violet-300 font-bold">Liquidity evidence • OHLC-derived proxies</p>
@@ -304,7 +310,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
               <div id="eric-learning-review" class="space-y-2 text-xs text-slate-300" aria-live="polite">Learning review will appear after outcomes are recorded.</div>
               <div class="flex flex-wrap items-center gap-2"><button id="btn-eric-journal-refresh" type="button" class="px-3 py-2 rounded-lg bg-cyan-500/10 border border-cyan-500/25 text-cyan-200 text-xs">Refresh signal journal</button><span id="eric-journal-status" class="text-[10px] text-slate-400">Signal audit history loads from secure profile storage when available.</span></div>
             </div>
-            <div class="rounded-xl bg-slate-950/80 border border-emerald-500/20 p-3 space-y-3">
+            <div id="broker-aware-position" class="rounded-xl bg-slate-950/80 border border-emerald-500/20 p-3 space-y-3">
               <div><p class="text-[10px] uppercase tracking-wider text-emerald-300 font-bold">Eric V15 • Broker-aware position sizing</p><p class="text-[10px] text-slate-400 mt-1">Enter the exact broker tick specification. If the minimum lot breaches your risk budget, Eric blocks sizing instead of forcing a trade.</p></div>
               <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 <label class="text-[10px] text-slate-400">Account equity<input id="eric-risk-equity" type="number" min="1" step="0.01" value="100" class="mt-1 w-full rounded-lg bg-slate-900 border border-slate-700 p-2 text-xs text-white"></label>
@@ -1206,9 +1212,11 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
     setText('setup-signal-subtitle',symbol().replace(/([A-Z]{3})([A-Z]{3})/,'$1/$2')+' • '+tf()+' • '+new Date().toLocaleString());
     setText('setup-signal-status',pending?(d.setup_status==='ZONE_TOUCHED_AWAITING_REJECTION'?'ZONE TOUCHED • WATCH REJECTION':'LIVE SETUP • PENDING RETEST'):side==='WAIT'?'NO VALID SETUP':d.entry_status==='ENTRY_ZONE_ACTIVE'?'ENTRY ZONE ACTIVE':'LIVE SIGNAL');
     setText('setup-direction',side);setText('setup-type',d.setup_type||d.market_structure||'Not confirmed');
-    setText('setup-entry',d.entry_zone||d.entry_price||researchPlan?.entry||'—');setText('setup-strength',String(d.confidence??'—')+(d.confidence==null?'':'/100'));
-    setText('setup-stop',d.stop_loss||researchPlan?.stop_loss||'—');setText('setup-target1',d.tp1||researchPlan?.tp1||'—');setText('setup-target2',d.tp2||researchPlan?.tp2||'—');setText('setup-rr',d.risk_reward||researchPlan?.risk_reward||'—');
+    setText('setup-entry',d.entry_zone||d.entry_price||researchPlan?.entry||'—');setText('setup-strength',String(d.confidence??'—')+(d.confidence==null?'':'/100 evidence'));
+    setText('setup-stop',d.stop_loss??researchPlan?.stop_loss??'—');setText('setup-target1',d.tp1??researchPlan?.tp1??'—');setText('setup-target2',d.tp2??researchPlan?.tp2??'—');setText('setup-rr',d.risk_reward||researchPlan?.risk_reward||'—');
     setText('setup-invalidation','Invalidation: '+(d.invalidation_rule||d.invalidation||d.invalidation_level||'Not supplied by analysis'));
+    setText('setup-confirmation',d.confirmation_rule||d.confirmation_needed||'No confirmation rule returned; keep the setup on WAIT.');
+    setText('setup-plan-explanation',d.plan_explanation||d.summary||'No complete conditional plan returned.');
     const zoneBox=$('setup-zones');if(zoneBox){zoneBox.replaceChildren();if(!zones.length){zoneBox.textContent='No validated supply or demand zones returned.';}else zones.slice(0,5).forEach(z=>{const item=document.createElement('div');item.className='rounded-lg border border-slate-700/70 bg-slate-800/60 p-2';const title=document.createElement('p');title.className='font-bold text-white';title.textContent=String(z.type||z.side||'Zone')+' • '+String(z.freshness||'freshness unverified');const detail=document.createElement('p');detail.className='text-slate-400 mt-1';detail.textContent='Proximal: '+String(z.proximal_price??z.proximal??'—')+' • Distal: '+String(z.distal_price??z.distal??'—')+' • Strength: '+String(z.strength_score??'—');item.append(title,detail);zoneBox.append(item);});}
     const reasonBox=$('setup-reasons');if(reasonBox){reasonBox.replaceChildren();if(!reasons.length){reasonBox.textContent=d.summary||'No explicit setup reasons returned.';}else reasons.slice(0,6).forEach(reason=>{const p=document.createElement('p');p.className='border-l-2 border-cyan-400/60 pl-2';p.textContent=String(reason);reasonBox.append(p);});}
   }
@@ -1653,8 +1661,10 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
   setInterval(()=>refreshEricSetups().catch(()=>{}),30000);
 
   let pairAnalysisTimer=null;
+  if($('trade-plan-pair')&&$('pair-select')){ $('trade-plan-pair').value=$('pair-select').value; $('trade-plan-pair').addEventListener('change',()=>{ $('pair-select').value=$('trade-plan-pair').value; $('pair-select').dispatchEvent(new Event('change',{bubbles:true})); }); }
   if($('pair-select'))$('pair-select').addEventListener('change',()=>{
     const selected=symbol();
+    if($('trade-plan-pair'))$('trade-plan-pair').value=$('pair-select').value;
     setText('selected-pair-label',selected.replace(/([A-Z]{3})([A-Z]{3})/,'$1/$2'));
     setText('selected-live-price','Loading…');
     setText('scan-summary','Selected '+selected+'. Loading its live quote and chart…');

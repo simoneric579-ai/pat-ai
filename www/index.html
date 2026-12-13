@@ -256,6 +256,7 @@
               </div>
               <div class="flex items-center gap-2"><label for="eric-outcome-r" class="text-[10px] text-slate-400">R multiple (optional)</label><input id="eric-outcome-r" type="number" step="0.1" min="-20" max="20" placeholder="e.g. 1.5" class="w-24 rounded-lg bg-slate-950 border border-slate-700 p-2 text-xs text-white"><span id="eric-learning-status" class="text-[10px] text-slate-400">No outcomes recorded yet.</span></div>
               <p class="text-[10px] text-slate-500">Eric stores outcomes and reports statistics. It never silently changes setup rules or risk settings.</p>
+              <div id="eric-learning-review" class="space-y-2 text-xs text-slate-300" aria-live="polite">Learning review will appear after outcomes are recorded.</div>
               <div class="flex flex-wrap items-center gap-2"><button id="btn-eric-journal-refresh" type="button" class="px-3 py-2 rounded-lg bg-cyan-500/10 border border-cyan-500/25 text-cyan-200 text-xs">Refresh signal journal</button><span id="eric-journal-status" class="text-[10px] text-slate-400">Signal audit history loads from secure profile storage when available.</span></div>
             </div>
             <div class="rounded-xl bg-slate-950/80 border border-emerald-500/20 p-3 space-y-3">
@@ -1193,6 +1194,30 @@
       return d;
     }catch(error){if(out)out.textContent='Journal unavailable: '+error.message;return null;}
   }
+  async function refreshEricLearning(){
+    const box=$('eric-learning-review');if(!box)return;
+    const ownerId=localStorage.getItem('patwin_eric_learning_id');
+    if(!ownerId){box.textContent='Run analysis and record outcomes to begin evidence-based learning.';return null;}
+    box.textContent='Reviewing recorded outcomes…';
+    try{
+      const data=await request('/api/eric/outcomes?owner='+encodeURIComponent(ownerId));
+      const review=data.review||{records:data.count||0,segments:[]};
+      box.replaceChildren();
+      const summary=document.createElement('p');summary.className='text-slate-300 font-semibold';
+      summary.textContent=review.records+' recorded outcomes • '+(review.min_samples_for_review||30)+' samples required before a segment can be reviewed.';
+      box.append(summary);
+      if(!review.segments?.length){const empty=document.createElement('p');empty.className='text-slate-400';empty.textContent='No outcome segments yet. Record Win, Loss, Breakeven, Invalidated or Missed after a setup resolves.';box.append(empty);return data;}
+      review.segments.slice(0,8).forEach(g=>{
+        const card=document.createElement('div');card.className='rounded-lg border border-slate-700 bg-slate-950/70 p-2 space-y-1';
+        const title=document.createElement('p');title.className='font-bold text-white';title.textContent=[g.symbol,g.timeframe,g.setup_model,g.analysis_mode].join(' • ');
+        const stats=document.createElement('p');stats.className='text-slate-300';stats.textContent=g.samples+' outcomes • '+(g.win_rate_pct==null?'Win rate pending':g.win_rate_pct+'% wins')+' • '+(g.average_r==null?'Average R pending':g.average_r+'R average')+' • '+g.wins+'W / '+g.losses+'L';
+        const policy=document.createElement('p');policy.className='text-amber-200';policy.textContent=g.decision||'Observational only — no automatic rule changes.';
+        card.append(title,stats,policy);box.append(card);
+      });
+      const note=document.createElement('p');note.className='text-slate-500';note.textContent='Learning is observational. No strategy, confidence threshold or risk setting is changed automatically.';box.append(note);
+      return data;
+    }catch(error){box.textContent='Learning review unavailable: '+error.message;return null;}
+  }
   async function calculateEricRisk(){
     const read=id=>Number($(id)?.value);
     const payload={equity:read('eric-risk-equity'),risk_pct:read('eric-risk-pct'),side:$('eric-risk-side')?.value,entry:read('eric-risk-entry'),stop_loss:read('eric-risk-stop'),tick_size:read('eric-risk-tick-size'),tick_value_per_lot:read('eric-risk-tick-value'),lot_step:read('eric-risk-lot-step'),min_lot:read('eric-risk-min-lot'),max_lot:read('eric-risk-max-lot')};
@@ -1304,10 +1329,10 @@
     setText('niq-tone',d.overall_risk_tier||'Unverified');
     setText('niq-usd',d.trading_guidance||'No verified guidance');
     setText('niq-xau',d.overall_volatility_score==null?'Unscored':String(d.overall_volatility_score)+'/100 event risk');
-    setText('niq-spike',d.source==='finnhub_live'?'Verified Finnhub macro calendar':'Macro calendar unavailable — new signals blocked');
+    setText('niq-spike',d.source==='finnhub_live'?'Verified Finnhub macro calendar':'UNVERIFIED • No live macro calendar — BUY/SELL blocked');
     setText('niq-thesis',d.eric_briefing||'No AI briefing returned.');
     const lines=(d.events||[]).map(e=>[e.time_utc?new Date(e.time_utc).toLocaleString():'Time unavailable',e.currency||'',e.title||'Economic event',e.impact||'Unknown impact','Actual: '+(e.actual??'—'),'Forecast: '+(e.estimate??'—'),'Previous: '+(e.previous??'—')].join(' • '));
-    const msg=lines.length?lines.join('\n'):(d.source==='finnhub_live'?'No relevant events returned for the selected currencies and time window.':'No verified live calendar feed. Check Finnhub API configuration.');
+    const msg=lines.length?lines.join('\n'):(d.source==='finnhub_live'?'No relevant events returned for the selected currencies and time window.':'No verified live macro calendar. Twelve Data corporate earnings calendars are not a substitute for forex macro releases. Configure a working Finnhub macro-calendar key; Eric will keep directional signals blocked until then.');
     setText('news-calendar-list',msg);setText('dashboard-news-events',msg);window.PatwinTradingViewChart?.drawNewsEvents(d.events||[]);
     return d;
   }
@@ -1522,7 +1547,7 @@
     try{let ownerId=localStorage.getItem('patwin_eric_learning_id');if(!ownerId){ownerId=crypto.randomUUID?crypto.randomUUID():('local-'+Date.now()+'-'+Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>x.toString(16).padStart(2,'0')).join(''));localStorage.setItem('patwin_eric_learning_id',ownerId);}const payload={owner_id:ownerId,id:String(lastAnalysis.setup_record_id||(lastAnalysis.setup_record_id='eric-'+symbol()+'-'+Date.now())),symbol:symbol(),timeframe:tf(),setup_model:lastAnalysis.setup_model||lastAnalysis.setup_type||'Unclassified',analysis_mode:lastAnalysis.analysis_mode||$('analysis-mode')?.value||'super',result:button.dataset.ericOutcome,r_multiple:rValue===''?null:Number(rValue),news_risk:lastNews?.overall_risk_tier||'unknown'};
       const saved=await request('/api/eric/outcomes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
       if(status)status.textContent=saved.review?.records+' records • '+saved.review?.segments?.length+' segments reviewed; no automatic strategy change.';
-      try{await request('/api/eric/journal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({owner_id:ownerId,type:'OUTCOME',symbol:symbol(),decision:lastAnalysis.signal||'WAIT',result:button.dataset.ericOutcome,signal_id:String(lastAnalysis.setup_record_id||''),strategy_version:'15.0',timeframe:tf(),score:lastAnalysis.confidence??0,r_multiple:rValue===''?null:Number(rValue),evidence:{setup_type:lastAnalysis.setup_type||lastAnalysis.setup_model||'Unclassified'}})});await refreshEricJournal();}catch(error){console.info('Eric outcome journal unavailable:',error.message);}
+      try{await request('/api/eric/journal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({owner_id:ownerId,type:'OUTCOME',symbol:symbol(),decision:lastAnalysis.signal||'WAIT',result:button.dataset.ericOutcome,signal_id:String(lastAnalysis.setup_record_id||''),strategy_version:'15.0',timeframe:tf(),score:lastAnalysis.confidence??0,r_multiple:rValue===''?null:Number(rValue),evidence:{setup_type:lastAnalysis.setup_type||lastAnalysis.setup_model||'Unclassified'}})});await refreshEricJournal();}catch(error){console.info('Eric outcome journal unavailable:',error.message);} await refreshEricLearning();
     }catch(error){if(status)status.textContent='Could not save: '+error.message;}
   });
 
@@ -1532,7 +1557,7 @@
   intercept('btn-new-signal',runPulse);
   intercept('btn-run-backtest',runBacktest);
   intercept('btn-eric-risk-calc',calculateEricRisk);
-  intercept('btn-eric-journal-refresh',refreshEricJournal);
+  intercept('btn-eric-journal-refresh',async()=>{await refreshEricJournal();await refreshEricLearning();});
   intercept('btn-connect-mt5',connectStatus);
   intercept('btn-exec-news-mt5',()=>notify('News-only execution is disabled. Wait for a verified setup and confirm its entry, stop and target first.'));
   intercept('btn-auto-trade',()=>notify('Auto-trading remains OFF. Each live order requires explicit confirmation and server-side risk checks.'));

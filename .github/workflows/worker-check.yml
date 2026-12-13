@@ -98,6 +98,14 @@ jobs:
             http://127.0.0.1:8787/api/eric/scan)
           test "$code" = "400"
           grep -q 'up to 8 symbols' /tmp/patwin-scan-limit.json
+      - name: Test Eric setup monitor input validation
+        run: |
+          code=$(curl --silent --output /tmp/patwin-monitor-invalid.json --write-out '%{http_code}' \
+            -H 'Content-Type: application/json' \
+            --data '{}' \
+            http://127.0.0.1:8787/api/eric/setups/monitor)
+          test "$code" = "400"
+          grep -q 'Valid owner_id is required' /tmp/patwin-monitor-invalid.json
       - name: Test Eric V15 risk sizing guardrails
         run: |
           code=$(curl --silent --output /tmp/patwin-risk-invalid.json --write-out '%{http_code}' \

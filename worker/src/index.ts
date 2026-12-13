@@ -637,7 +637,7 @@ async function ericMultiPairScan(req:Request,env:Env){
  const requested=Array.isArray(body.symbols)?body.symbols.map((x:any)=>String(x).trim().toUpperCase()).filter(Boolean):[];
  const offset=Math.max(0,Math.floor(Number(body.offset)||0));
  const limit=Math.min(8,Math.max(1,Math.floor(Number(body.limit)||8)));
- const symbols=requested.length?Array.from(new Set(requested)):universe.slice(offset,offset+limit);
+ const symbols:string[]=requested.length?[...new Set<string>(requested)]:universe.slice(offset,offset+limit);
  if(!symbols.length)return json({error:"No symbols selected for this scan batch."},400);
  const unknown=symbols.filter((x:string)=>!universe.includes(x));
  if(unknown.length)return json({error:"Unsupported symbols: "+unknown.join(", ")},400);

@@ -291,6 +291,16 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
               <div class="rounded-xl bg-slate-900/70 border border-amber-500/20 p-3"><p class="text-[10px] uppercase tracking-wider text-amber-300 font-bold mb-2">Confirmation required</p><p id="setup-confirmation" class="text-xs leading-5 text-slate-300">Waiting for live analysis.</p></div>
               <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-3"><p class="text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-2">Plan construction</p><p id="setup-plan-explanation" class="text-xs leading-5 text-slate-300">Entry is only planned after a valid zone and risk geometry are established.</p></div>
             </div>
+            <div class="rounded-xl bg-slate-900/70 border border-cyan-500/25 p-3 space-y-2">
+              <p class="text-[10px] uppercase tracking-wider text-cyan-300 font-bold">Advanced Market Structure Intelligence</p>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                <div><p class="text-slate-500">Swing bias</p><p id="setup-structure-bias" class="font-bold text-white">Waiting</p></div>
+                <div><p class="text-slate-500">BOS</p><p id="setup-structure-bos" class="font-bold text-white">—</p></div>
+                <div><p class="text-slate-500">CHOCH</p><p id="setup-structure-choch" class="font-bold text-white">—</p></div>
+                <div><p class="text-slate-500">Dealing range</p><p id="setup-structure-pd" class="font-bold text-white">—</p></div>
+              </div>
+              <p id="setup-structure-detail" class="text-xs leading-5 text-slate-300">External/internal swings and H4/H1 alignment will appear here.</p>
+            </div>
             <div class="rounded-xl bg-slate-900/70 border border-violet-500/25 p-3 space-y-2">
               <p class="text-[10px] uppercase tracking-wider text-violet-300 font-bold">Liquidity evidence • OHLC-derived proxies</p>
               <p id="setup-liquidity" class="text-xs text-slate-300">Waiting for verified candle evidence.</p>
@@ -1217,6 +1227,14 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
     setText('setup-invalidation','Invalidation: '+(d.invalidation_rule||d.invalidation||d.invalidation_level||'Not supplied by analysis'));
     setText('setup-confirmation',d.confirmation_rule||d.confirmation_needed||'No confirmation rule returned; keep the setup on WAIT.');
     setText('setup-plan-explanation',d.plan_explanation||d.summary||'No complete conditional plan returned.');
+    const ms=d.market_structure_evidence||{};
+    setText('setup-structure-bias',ms.trend||ms.bias||'Unknown');
+    setText('setup-structure-bos',ms.bos?ms.bos.direction+' @ '+Number(ms.bos.level).toPrecision(6):'No fresh break');
+    setText('setup-structure-choch',ms.choch?ms.choch.direction+' shift':'No confirmed shift');
+    setText('setup-structure-pd',ms.premium_discount||'Unknown');
+    const ext=ms.external||{},hi=(ext.highs||[]).slice(-2).map(x=>Number(x.price).toPrecision(6)).join(' / '),lo=(ext.lows||[]).slice(-2).map(x=>Number(x.price).toPrecision(6)).join(' / ');
+    const mtf=d.higher_timeframe_structure||{},mtfText=Object.entries(mtf).map(([k,v])=>k+': '+(v?.bias||'unknown')).join(' • ');
+    setText('setup-structure-detail','External swing highs: '+(hi||'—')+' • lows: '+(lo||'—')+' • Protected swing: '+(ms.protected_swing?ms.protected_swing.side+' '+Number(ms.protected_swing.price).toPrecision(6):'not established')+' • H4/H1: '+(mtfText||'not verified'));
     const zoneBox=$('setup-zones');if(zoneBox){zoneBox.replaceChildren();if(!zones.length){zoneBox.textContent='No validated supply or demand zones returned.';}else zones.slice(0,5).forEach(z=>{const item=document.createElement('div');item.className='rounded-lg border border-slate-700/70 bg-slate-800/60 p-2';const title=document.createElement('p');title.className='font-bold text-white';title.textContent=String(z.type||z.side||'Zone')+' • '+String(z.freshness||'freshness unverified');const detail=document.createElement('p');detail.className='text-slate-400 mt-1';detail.textContent='Proximal: '+String(z.proximal_price??z.proximal??'—')+' • Distal: '+String(z.distal_price??z.distal??'—')+' • Strength: '+String(z.strength_score??'—');item.append(title,detail);zoneBox.append(item);});}
     const reasonBox=$('setup-reasons');if(reasonBox){reasonBox.replaceChildren();if(!reasons.length){reasonBox.textContent=d.summary||'No explicit setup reasons returned.';}else reasons.slice(0,6).forEach(reason=>{const p=document.createElement('p');p.className='border-l-2 border-cyan-400/60 pl-2';p.textContent=String(reason);reasonBox.append(p);});}
   }

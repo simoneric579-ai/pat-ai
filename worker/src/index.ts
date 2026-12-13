@@ -267,7 +267,33 @@ async function ericCouncil(req:Request,env:Env){
  try{
   const raw=await ai(env,[{role:"user",parts:[{text:"Evidence packet:\n"+marketEvidence+"\n\nIndependent specialist reports:\n"+JSON.stringify(reports)}]}],"You are Eric, chief investment strategist of Patwin AI's institutional research desk. Reconcile the independent technical, liquidity, quantitative, macro, bull, bear and risk reports. Explicitly identify disagreements and missing evidence. A risk committee rejection must veto BUY/SELL. An unavailable analyst is not agreement. Choose WAIT when evidence is incomplete or conflicting. This is a research opinion, not an execution instruction. Do not invent numerical entry/stop/target levels. Evidence strength is not probability of profit. Return the required structured JSON.",finalSchema);
   final=JSON.parse(raw);
- }catch(e){return json({error:"Eric Research Desk could not produce a valid structured committee decision.",agents:reports},502);}
+ }catch(e){
+  // Preserve the independent specialist research if Gemini's final synthesis call
+  // is rate-limited or returns malformed JSON. This is a transparent fallback,
+  // not a fabricated approval: directional decisions remain blocked below.
+  const complete=reports.filter((r:any)=>r.status==="complete");
+  const bullish=complete.filter((r:any)=>r.bias==="BULLISH").length;
+  const bearish=complete.filter((r:any)=>r.bias==="BEARISH").length;
+  const evidence=complete.flatMap((r:any)=>Array.isArray(r.evidence)?r.evidence.map((x:string)=>r.name+": "+x):[]).slice(0,12);
+  const missing=complete.flatMap((r:any)=>Array.isArray(r.missing_evidence)?r.missing_evidence:[]);
+  const errors=reports.filter((r:any)=>r.status!=="complete").map((r:any)=>r.name+": "+String(r.error||"unavailable"));
+  final={
+   decision:"WAIT",
+   confidence_strength:complete.length?Math.round(complete.reduce((n:number,r:any)=>n+Number(r.confidence_strength||0),0)/complete.length):0,
+   market_bias:bullish>bearish?"Bullish research lean":bearish>bullish?"Bearish research lean":"Mixed / unconfirmed",
+   timeframe_alignment:multiTfReady?"Validated":"Partial data — see timeframe validation",
+   consensus:complete.length+" of "+roles.length+" specialist reports completed. Final AI synthesis unavailable; preserving analyst evidence without approving a trade.",
+   key_evidence:evidence,
+   entry_trigger:complete.map((r:any)=>r.proposed_trigger).filter(Boolean).join(" | ")||"No verified trigger supplied.",
+   invalidation:complete.map((r:any)=>r.invalidation).filter(Boolean).join(" | ")||"Not established.",
+   risk_verdict:"WAIT — final synthesis unavailable; no trade approval.",
+   news_verdict:newsText,
+   bull_bear_debate:"Bullish reports: "+bullish+". Bearish reports: "+bearish+". Review the individual specialist reports.",
+   journal_verdict:"Observational journal context only.",
+   next_steps:["Review completed specialist reports.","Resolve unavailable data or AI quota errors.","Run the full council again before considering a trade."],
+   missing_evidence:[...missing,...errors,"Final committee synthesis failed: "+(e instanceof Error?e.message:"invalid structured response")]
+  };
+ }
  final.confidence_strength=Math.max(0,Math.min(100,Number(final.confidence_strength)||0));
  const vetoes:string[]=[];
  if(!multiTfReady)vetoes.push("Four-timeframe data validation failed: "+timeframeErrors.join(" "));

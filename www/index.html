@@ -467,7 +467,7 @@
             </div>
             <div>
               <label class="block text-slate-400 mb-1">Risk / Trade (%)</label>
-              <input id="bt-risk" type="number" step="0.25" min="0.25" max="5" value="1.0" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-white" />
+              <input id="bt-risk" type="number" step="0.1" min="0.1" max="2" value="1.0" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-white" />
             </div>
             <div>
               <label class="block text-slate-400 mb-1">Reward Ratio (R)</label>
@@ -476,6 +476,18 @@
             <div>
               <label class="block text-slate-400 mb-1">Historical Candles</label>
               <input id="bt-trades" type="number" min="100" max="500" value="400" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-white" />
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Spread cost (R)</label>
+              <input id="bt-spread-cost" type="number" min="0" max="1" step="0.01" value="0.05" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-white" />
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Slippage cost (R)</label>
+              <input id="bt-slippage-cost" type="number" min="0" max="1" step="0.01" value="0.02" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-white" />
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Commission cost (R)</label>
+              <input id="bt-commission-cost" type="number" min="0" max="1" step="0.01" value="0.02" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-white" />
             </div>
           </div>
           <button id="btn-run-backtest" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950 font-bold text-xs hover:opacity-90 transition">
@@ -1216,6 +1228,11 @@
       d.summary='WAIT — institutional verification unavailable. No AI-only BUY/SELL signal is published.';
     }
     if(symbol()===selectedSymbol)setAnalysis(d);
+    try{
+      let ownerId=localStorage.getItem('patwin_eric_learning_id');
+      if(!ownerId){ownerId=crypto.randomUUID?crypto.randomUUID():('local-'+Date.now()+'-'+Math.random().toString(16).slice(2));localStorage.setItem('patwin_eric_learning_id',ownerId);}
+      await request('/api/eric/journal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({owner_id:ownerId,type:'SIGNAL',symbol:selectedSymbol,decision:d.signal||'WAIT',signal_id:String(d.setup_record_id||('eric-'+selectedSymbol+'-'+Date.now())),strategy_version:'15.0',timeframe,score:d.confidence??0,market_timestamp:d.institutional_evidence?.generated_at_utc||new Date().toISOString(),evidence:d.institutional_evidence||{summary:d.summary,reasons:d.reasons}})});
+    }catch(error){console.info('Eric V15 journal unavailable:',error.message);}
     return d;
   }
   let supplyDemandBusy=false,supplyDemandPending=false;
@@ -1377,7 +1394,7 @@
   async function refreshHeatmap(){if(heatmapBusy)return null;heatmapBusy=true;try{return await refreshHeatmapImpl();}finally{heatmapBusy=false;}}
   async function runBacktest(){
     setText('bt-winrate','Loading…');setText('bt-pf','Loading…');setText('bt-dd','Loading…');
-    const d=await request('/api/backtest',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:symbol(),timeframe:tf(),riskPct:Number($('bt-risk')?.value||1),rewardRisk:Number($('bt-rr')?.value||2),candles:Number($('bt-trades')?.value||400),initialBalance:10000})});
+    const d=await request('/api/backtest',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:symbol(),timeframe:tf(),riskPct:Number($('bt-risk')?.value||1),rewardRisk:Number($('bt-rr')?.value||2),candles:Number($('bt-trades')?.value||400),initialBalance:10000,spreadCostR:Number($('bt-spread-cost')?.value||0),slippageCostR:Number($('bt-slippage-cost')?.value||0),commissionCostR:Number($('bt-commission-cost')?.value||0)})});
     setText('bt-winrate',d.win_rate_pct+'% ('+d.closed_trades+' closed)');
     setText('bt-pf',d.profit_factor);
     setText('bt-dd',d.max_drawdown_pct+'%');

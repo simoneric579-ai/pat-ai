@@ -256,6 +256,7 @@
               </div>
               <div class="flex items-center gap-2"><label for="eric-outcome-r" class="text-[10px] text-slate-400">R multiple (optional)</label><input id="eric-outcome-r" type="number" step="0.1" min="-20" max="20" placeholder="e.g. 1.5" class="w-24 rounded-lg bg-slate-950 border border-slate-700 p-2 text-xs text-white"><span id="eric-learning-status" class="text-[10px] text-slate-400">No outcomes recorded yet.</span></div>
               <p class="text-[10px] text-slate-500">Eric stores outcomes and reports statistics. It never silently changes setup rules or risk settings.</p>
+              <div class="flex flex-wrap items-center gap-2"><button id="btn-eric-journal-refresh" type="button" class="px-3 py-2 rounded-lg bg-cyan-500/10 border border-cyan-500/25 text-cyan-200 text-xs">Refresh signal journal</button><span id="eric-journal-status" class="text-[10px] text-slate-400">Signal audit history loads from secure profile storage when available.</span></div>
             </div>
             <div class="rounded-xl bg-slate-950/80 border border-emerald-500/20 p-3 space-y-3">
               <div><p class="text-[10px] uppercase tracking-wider text-emerald-300 font-bold">Eric V15 • Broker-aware position sizing</p><p class="text-[10px] text-slate-400 mt-1">Enter the exact broker tick specification. If the minimum lot breaches your risk budget, Eric blocks sizing instead of forcing a trade.</p></div>
@@ -1184,6 +1185,14 @@
     const liq=d.liquidity_evidence?.entry_timeframe;const structure=d.market_structure_evidence?.entry_timeframe;const gate=d.market_structure_evidence||{};setText('setup-liquidity',liq?('Swing structure: '+(structure?.bias||'unknown')+' • BOS: '+(structure?.bos?.direction||'none')+' • Recent sweep: '+(gate.confirmed_recent_sweep?'CONFIRMED':'NO')+' • Post-sweep displacement: '+(gate.post_sweep_displacement?'CONFIRMED':'NO')+' • Equal highs: '+(liq.equal_highs||[]).length+' • Equal lows: '+(liq.equal_lows||[]).length+' • FVG candidates: '+(liq.fair_value_gaps||[]).length):'Liquidity evidence unavailable');
     if(d.reasons?.length)appendChat('Eric',d.reasons.join(' '));
   }
+  async function refreshEricJournal(){
+    const out=$('eric-journal-status');if(out)out.textContent='Loading journal…';
+    try{let ownerId=localStorage.getItem('patwin_eric_learning_id');if(!ownerId)throw new Error('Run an analysis first to create a learning profile.');
+      const d=await request('/api/eric/journal?owner='+encodeURIComponent(ownerId));
+      if(out)out.textContent=d.signals+' signal snapshots • '+d.outcomes+' outcomes • '+(d.win_rate_pct==null?'Win rate pending':d.win_rate_pct+'% wins')+' • '+(d.average_r==null?'Average R pending':d.average_r+'R average');
+      return d;
+    }catch(error){if(out)out.textContent='Journal unavailable: '+error.message;return null;}
+  }
   async function calculateEricRisk(){
     const read=id=>Number($(id)?.value);
     const payload={equity:read('eric-risk-equity'),risk_pct:read('eric-risk-pct'),side:$('eric-risk-side')?.value,entry:read('eric-risk-entry'),stop_loss:read('eric-risk-stop'),tick_size:read('eric-risk-tick-size'),tick_value_per_lot:read('eric-risk-tick-value'),lot_step:read('eric-risk-lot-step'),min_lot:read('eric-risk-min-lot'),max_lot:read('eric-risk-max-lot')};
@@ -1513,6 +1522,7 @@
     try{let ownerId=localStorage.getItem('patwin_eric_learning_id');if(!ownerId){ownerId=crypto.randomUUID?crypto.randomUUID():('local-'+Date.now()+'-'+Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>x.toString(16).padStart(2,'0')).join(''));localStorage.setItem('patwin_eric_learning_id',ownerId);}const payload={owner_id:ownerId,id:String(lastAnalysis.setup_record_id||(lastAnalysis.setup_record_id='eric-'+symbol()+'-'+Date.now())),symbol:symbol(),timeframe:tf(),setup_model:lastAnalysis.setup_model||lastAnalysis.setup_type||'Unclassified',analysis_mode:lastAnalysis.analysis_mode||$('analysis-mode')?.value||'super',result:button.dataset.ericOutcome,r_multiple:rValue===''?null:Number(rValue),news_risk:lastNews?.overall_risk_tier||'unknown'};
       const saved=await request('/api/eric/outcomes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
       if(status)status.textContent=saved.review?.records+' records • '+saved.review?.segments?.length+' segments reviewed; no automatic strategy change.';
+      try{await request('/api/eric/journal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({owner_id:ownerId,type:'OUTCOME',symbol:symbol(),decision:lastAnalysis.signal||'WAIT',result:button.dataset.ericOutcome,signal_id:String(lastAnalysis.setup_record_id||''),strategy_version:'15.0',timeframe:tf(),score:lastAnalysis.confidence??0,r_multiple:rValue===''?null:Number(rValue),evidence:{setup_type:lastAnalysis.setup_type||lastAnalysis.setup_model||'Unclassified'}})});await refreshEricJournal();}catch(error){console.info('Eric outcome journal unavailable:',error.message);}
     }catch(error){if(status)status.textContent='Could not save: '+error.message;}
   });
 
@@ -1522,6 +1532,7 @@
   intercept('btn-new-signal',runPulse);
   intercept('btn-run-backtest',runBacktest);
   intercept('btn-eric-risk-calc',calculateEricRisk);
+  intercept('btn-eric-journal-refresh',refreshEricJournal);
   intercept('btn-connect-mt5',connectStatus);
   intercept('btn-exec-news-mt5',()=>notify('News-only execution is disabled. Wait for a verified setup and confirm its entry, stop and target first.'));
   intercept('btn-auto-trade',()=>notify('Auto-trading remains OFF. Each live order requires explicit confirmation and server-side risk checks.'));

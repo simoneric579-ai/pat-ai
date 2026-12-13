@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Patwin AI — Elite Trading Suite &amp; Eric V15.0 Engine</title>
+  <title>Patwin AI — Elite Trading Suite &amp; Eric AI Research Desk</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -66,7 +66,7 @@
         <div>
           <div class="flex items-center gap-2">
             <span class="font-bold text-white tracking-tight text-base sm:text-lg">Patwin AI</span>
-            <span class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">Elite • Eric V15.0</span>
+            <span class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">Elite • Eric Institutional Desk</span>
           </div>
           <p class="text-[11px] text-slate-400 hidden sm:block">Forex &amp; Gold AI Market Brain • Unlimited Suite</p>
         </div>
@@ -117,7 +117,7 @@
       <!-- Top KPI Strip -->
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div class="glass rounded-2xl p-4">
-          <p class="text-xs text-slate-400 font-medium">Eric V15.0 Engine</p>
+          <p class="text-xs text-slate-400 font-medium">Eric AI Research Desk</p>
           <p class="text-xl font-bold text-white mt-1">Awaiting live data</p>
           <p class="text-[11px] text-slate-400 mt-1">AI analysis requires verified market evidence</p>
         </div>
@@ -206,16 +206,29 @@
           <p class="text-[10px] text-slate-500">TradingView provides the interactive live chart and native drawing tools. Eric independently analyzes verified Twelve Data / Worker OHLC candles; validated zones, entry levels and invalidation are shown in the Eric setup panel. The embedded TradingView widget does not expose its internal chart objects to the app.</p>
           <div id="ai-scan-banner" class="p-3.5 rounded-xl bg-slate-900/75 border border-cyan-500/25 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div>
-              <span class="font-bold text-cyan-300">Eric V15.0 Market Read:</span>
+              <span class="font-bold text-cyan-300">Fast Market Read • Supply & Demand:</span>
               <span id="scan-summary" class="text-slate-200 ml-1">Awaiting verified live price and candle analysis.</span>
             </div>
             <span id="scan-confidence" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-bold">Not scored</span>
           </div>
           <section id="ai-setup-signals" class="rounded-2xl border border-cyan-500/25 bg-gradient-to-br from-slate-900/95 to-slate-950 p-4 sm:p-5 space-y-4 shadow-lg">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <div><p class="text-[10px] uppercase tracking-[.2em] text-cyan-300 font-bold">Eric V15.0 • Trade Intelligence</p><h2 class="text-base sm:text-lg font-extrabold text-white mt-1">AI-Generated Setup Signals</h2><p id="setup-signal-subtitle" class="text-xs text-slate-400 mt-1">Run an analysis to populate verified trade setups for the selected pair.</p></div>
+              <div><p class="text-[10px] uppercase tracking-[.2em] text-cyan-300 font-bold">Validated Setup Signals • Supply & Demand</p><h2 class="text-base sm:text-lg font-extrabold text-white mt-1">AI-Generated Setup Signals</h2><p id="setup-signal-subtitle" class="text-xs text-slate-400 mt-1">Run an analysis to populate verified trade setups for the selected pair.</p></div>
               <span id="setup-signal-status" class="rounded-full px-3 py-1 text-[11px] font-bold bg-slate-800 text-slate-300">Awaiting analysis</span>
             </div>
+            <section id="eric-institutional-research" class="rounded-xl border border-violet-500/30 bg-violet-950/15 p-3 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div><p class="text-[10px] uppercase tracking-wider text-violet-300 font-bold">Eric V20 • Institutional Research Desk</p><p id="eric-council-status" class="text-xs text-slate-400 mt-1">Run the seven-specialist council for an independent institutional review.</p></div>
+                <button id="btn-eric-council" type="button" class="px-3 py-2 rounded-lg bg-violet-500/20 border border-violet-400/40 text-violet-200 text-xs font-bold">Run 7-Specialist Council</button>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div class="rounded-lg bg-slate-950/70 p-2"><p class="text-[10px] text-slate-500 uppercase">Council decision</p><p id="eric-council-decision" class="text-lg font-extrabold text-white">NOT RUN</p></div>
+                <div class="rounded-lg bg-slate-950/70 p-2"><p class="text-[10px] text-slate-500 uppercase">Evidence strength</p><p id="eric-council-score" class="text-lg font-extrabold text-white">—</p></div>
+              </div>
+              <p id="eric-council-summary" class="text-sm text-slate-300">The council independently reviews H4, H1, M15 and M5 data. It does not place trades.</p>
+              <div id="eric-council-vetoes" class="text-xs text-amber-200 space-y-1"></div>
+              <div id="eric-council-agents" class="grid grid-cols-1 sm:grid-cols-2 gap-2"><p class="text-xs text-slate-500">Seven independent specialist reports will appear here after analysis.</p></div>
+            </section>
             <div id="eric-multipair-scanner" class="rounded-xl bg-slate-950/80 border border-cyan-500/20 p-3 space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div><p class="text-[10px] uppercase tracking-wider text-cyan-300 font-bold">Eric multi-pair scanner</p><p id="eric-scan-batch-status" class="text-xs text-slate-400 mt-1">Scan verified OHLC evidence in batches of up to 8 supported markets.</p></div>
@@ -416,7 +429,7 @@
           </div>
           <div class="flex flex-wrap gap-3">
             <button id="btn-analyze-chart" class="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 text-slate-950 font-bold text-sm hover:opacity-90 transition">
-              Analyze Chart with Eric V15.0
+              Analyze Chart with Eric AI
             </button>
             <button id="btn-sample-chart" class="hidden" type="button" disabled>Sample setups disabled</button>
           </div>
@@ -1262,7 +1275,7 @@
       d.confidence=Number(institutional.score)||0;
       d.reasons=[...(Array.isArray(d.reasons)?d.reasons:[]),...(Array.isArray(institutional.reasons)?institutional.reasons:[])];
       if(institutional.plan){d.entry_price=institutional.plan.entry;d.stop_loss=institutional.plan.stop_loss;d.target1=institutional.plan.tp1;d.target2=institutional.plan.tp2;}
-      d.summary='Eric V15 '+d.signal+' • '+(institutional.alignment||'Institutional evidence review')+'. '+(institutional.reasons||[]).slice(0,3).join(' ');
+      d.summary='Eric S&D '+d.signal+' • '+(institutional.alignment||'Institutional evidence review')+'. '+(institutional.reasons||[]).slice(0,3).join(' ');
     }catch(error){
       d.signal='WAIT';d.confidence=0;d.institutional_evidence={decision:'WAIT',blocked:true,reason:error.message};
       d.reasons=[...(Array.isArray(d.reasons)?d.reasons:[]),'V15 live institutional verification failed: '+error.message];
@@ -1272,7 +1285,7 @@
     try{
       let ownerId=localStorage.getItem('patwin_eric_learning_id');
       if(!ownerId){ownerId=crypto.randomUUID?crypto.randomUUID():('local-'+Date.now()+'-'+Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>x.toString(16).padStart(2,'0')).join(''));localStorage.setItem('patwin_eric_learning_id',ownerId);}
-      await request('/api/eric/journal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({owner_id:ownerId,type:'SIGNAL',symbol:selectedSymbol,decision:d.signal||'WAIT',signal_id:String(d.setup_record_id||('eric-'+selectedSymbol+'-'+Date.now())),strategy_version:'15.0',timeframe,score:d.confidence??0,market_timestamp:d.institutional_evidence?.generated_at_utc||new Date().toISOString(),evidence:d.institutional_evidence||{summary:d.summary,reasons:d.reasons}})});
+      await request('/api/eric/journal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({owner_id:ownerId,type:'SIGNAL',symbol:selectedSymbol,decision:d.signal||'WAIT',signal_id:String(d.setup_record_id||('eric-'+selectedSymbol+'-'+Date.now())),strategy_version:'20.0-sd-fast',timeframe,score:d.confidence??0,market_timestamp:d.institutional_evidence?.generated_at_utc||new Date().toISOString(),evidence:d.institutional_evidence||{summary:d.summary,reasons:d.reasons}})});
     }catch(error){console.info('Eric V15 journal unavailable:',error.message);}
     return d;
   }
@@ -1362,6 +1375,15 @@
   }
   let newsBusy=false;
   async function runNewsIQ(){if(newsBusy)return null;newsBusy=true;try{return await runNewsIQImpl();}finally{newsBusy=false;}}
+  function renderEricCouncilResearch(d){
+    const decision=String(d.decision||'WAIT').toUpperCase();
+    setText('eric-council-status','Completed '+new Date(d.generated_at_utc||Date.now()).toLocaleString()+' • '+(d.symbol||symbol())+' '+(d.timeframe||tf())+' • '+(d.architecture||'Research desk'));
+    setText('eric-council-decision',decision);
+    setText('eric-council-score',String(d.confidence_strength??0)+'/100');
+    setText('eric-council-summary',[d.market_bias||'Bias unverified',d.timeframe_alignment||'Timeframe alignment unverified',d.consensus||'No consensus supplied','Risk: '+(d.risk_verdict||'unverified'),'News: '+(d.news_verdict||'unverified'),'Entry: '+(d.entry_trigger||'not confirmed'),'Invalidation: '+(d.invalidation||'not supplied')].join(' • '));
+    const veto=$('eric-council-vetoes');if(veto){veto.replaceChildren();const items=[...(d.risk_gate?.vetoes||[]),...(d.missing_evidence||[])];if(!items.length){const p=document.createElement('p');p.textContent='No explicit vetoes returned. This is not an execution approval.';veto.append(p);}else [...new Set(items)].slice(0,10).forEach(item=>{const p=document.createElement('p');p.textContent='• '+item;veto.append(p);});}
+    const box=$('eric-council-agents');if(box){box.replaceChildren();(d.agents||[]).forEach(a=>{const card=document.createElement('article');card.className='rounded-lg border border-slate-700 bg-slate-950/70 p-2 space-y-1';const title=document.createElement('p');title.className='text-xs font-bold text-violet-200';title.textContent=a.name+' • '+(a.status||'unknown')+' • '+(a.bias||'');const thesis=document.createElement('p');thesis.className='text-xs text-slate-300';thesis.textContent=a.thesis||a.error||'No report';const evidence=document.createElement('p');evidence.className='text-[11px] text-slate-400';evidence.textContent='Evidence: '+(a.evidence||[]).slice(0,3).join('; ');const risk=document.createElement('p');risk.className='text-[11px] text-amber-200';risk.textContent='Risk: '+(a.risk_flags||[]).slice(0,2).join('; ');card.append(title,thesis,evidence,risk);box.append(card);});if(!box.children.length)box.textContent='No specialist reports returned.';}
+  }
   async function runFullMarketAnalysis(question='Run a complete automatic market analysis. Explain structure, supply and demand, liquidity, momentum, news risk and what would invalidate the setup.'){
     appendChat('You',question+' [Automatic full-market analysis]');
     setText('scan-summary','Eric is collecting live H4, H1, M15 and M5 evidence…');
@@ -1378,6 +1400,7 @@
       const sd=await request('/api/supply-demand/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:sym,timeframe,currentPrice:price,candles:selected.slice(-100),question:'Explain market structure, fresh supply and demand zones, zone strength, liquidity sweeps, displacement, mitigation, premium/discount, confirmation and invalidation. Return WAIT if evidence is incomplete.'})});
       setAnalysis(sd);
       const council=await request('/api/eric/council',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:sym,timeframe,currentPrice:price,candles:selected,timeframes,newsContext:lastNews?.events?.length?JSON.stringify(lastNews.events.slice(0,12)):'No verified live news context loaded.',question})});
+      renderEricCouncilResearch(council);
       const summary='Automatic market analysis for '+sym+' on '+timeframe+'. Live price: '+price+'. Supply and demand read: '+(sd.summary||sd.market_structure||'No confirmed structure returned')+'. Bias: '+(sd.signal||sd.bias||'WAIT')+'. Zones: '+((sd.zones||[]).slice(0,4).map(z=>(z.type||'zone')+' '+(z.proximal_price??z.proximal??'?')+' to '+(z.distal_price??z.distal??'?')+', '+(z.freshness||'freshness unverified')+', strength '+(z.strength_score??'unscored')+'/100').join('; ')||'No validated zones supplied')+'. Council decision: '+(council.decision||'WAIT')+'. Evidence strength: '+(council.confidence_strength??0)+'/100, not win probability. Market bias: '+(council.market_bias||'Unverified')+'. Structure and timeframe alignment: '+(council.timeframe_alignment||'Not confirmed')+'. Liquidity and confirmation: '+((council.key_evidence||[]).join('; ')||'No complete evidence supplied')+'. Entry trigger: '+(council.entry_trigger||'Wait for confirmation')+'. Risk verdict: '+(council.risk_verdict||'Unverified')+'. Invalidation: '+(council.invalidation||'Not supplied')+'. Missing evidence: '+((council.missing_evidence||[]).join('; ')||'None reported')+'. This is analysis only; no order was placed.';
       appendChat('Eric',summary);history.push({role:'user',text:question},{role:'assistant',text:summary});saveHistory();setText('scan-summary',summary);setText('scan-confidence',String(council.confidence_strength??sd.confidence??0)+'/100 evidence strength — not win probability');await speak(summary);return {sd,council};
     }catch(e){const msg='Automatic market analysis could not finish: '+e.message+'. No trade should be taken until the missing live evidence is available.';appendChat('Eric',msg);setText('scan-summary',msg);throw e;}
@@ -1397,6 +1420,7 @@
       const timeframes=Object.fromEntries(entries);
       const newsContext=lastNews?.events?.length?JSON.stringify(lastNews.events.slice(0,10)):'No verified live news context loaded.';
       const d=await request('/api/eric/council',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:sym,timeframe,currentPrice:price,candles:selected,timeframes,newsContext,question:message})});
+      renderEricCouncilResearch(d);
       const agents=(d.agents||[]).map(a=>a.name+' ['+a.status+'] '+(a.bias||'')+' • evidence strength '+(a.confidence_strength??0)+'/100\n'+(a.thesis||a.error||'')+'\nEvidence: '+(a.evidence||[]).join('; ')+'\nCounter-evidence: '+(a.counter_evidence||[]).join('; ')+'\nMissing: '+(a.missing_evidence||[]).join('; ')+'\nRisk: '+(a.risk_flags||[]).join('; ')).join('\n\n');
       const summary='Eric AI 7-Specialist Research Desk — '+(d.decision||'WAIT')+' | Evidence strength '+(d.confidence_strength??0)+'/100 (not win probability). Market bias: '+(d.market_bias||'Unverified')+'. Timeframe alignment: '+(d.timeframe_alignment||'Unverified')+'. Consensus: '+(d.consensus||'No consensus')+'. Key evidence: '+(d.key_evidence||[]).join('; ')+'. Entry trigger: '+(d.entry_trigger||'Not confirmed')+'. Invalidation: '+(d.invalidation||'Not supplied')+'. Risk verdict: '+(d.risk_verdict||'Unverified')+'. News verdict: '+(d.news_verdict||'Unverified')+'. Missing evidence: '+(d.missing_evidence||[]).join('; ')+'.';
       history.push({role:'user',text:message},{role:'assistant',text:summary});saveHistory();

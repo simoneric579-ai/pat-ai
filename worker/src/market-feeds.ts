@@ -80,6 +80,11 @@ export async function readMt5Candles(env:FeedEnv,symbol:string,interval:string,c
   (rows as any).feedSource="MT5 Broker Feed";(rows as any).feedTimestamp=String(p.received_at_utc);(rows as any).feedCached=true;(rows as any).feedStale=false;
   return rows;
 }
+export async function oandaFeedTest(env:FeedEnv,symbol:string){
+  const [quote,candles]=await Promise.all([fetchOandaQuote(env,symbol),fetchOandaCandles(env,symbol,"15min",30)]);
+  if(candles.length<20)throw new Error("OANDA returned fewer than 20 valid M15 candles.");
+  return {status:"connected",provider:"OANDA v20",symbol,quote,candles_count:candles.length,latest_candle:candles.at(-1)?.datetime,environment:String(env.OANDA_ENV||"practice").toLowerCase(),tested_at_utc:new Date().toISOString()};
+}
 export async function mt5BridgeStatus(env:FeedEnv){
   if(!env.EQUITY_STATE)return Response.json({configured:!!env.MT5_BRIDGE_SECRET,connected:false,status:"storage_unavailable"});
   const prefix="mt5_bridge_",page=await env.EQUITY_STATE.list?.({prefix,limit:100});

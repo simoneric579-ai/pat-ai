@@ -893,12 +893,66 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
       reader.readAsDataURL(file);
     });
 
-    function runLensAnalysis() {
-      document.getElementById('lens-badge').textContent = 'No demo data';
-      document.getElementById('lens-notes').textContent = 'Upload a real chart screenshot or use the live pair analyzer. No sample trade is generated.';
+    async function runLensAnalysis() {
+      const file = document.getElementById('chart-upload').files?.[0];
+      const badge = document.getElementById('lens-badge');
+      const notes = document.getElementById('lens-notes');
+      const button = document.getElementById('btn-analyze-chart');
+      if (!file) { showToast('Upload a chart screenshot first', 'bg-amber-400'); return; }
+      if (!['image/png','image/jpeg','image/webp'].includes(file.type) || file.size > 8*1024*1024) {
+        showToast('Use PNG, JPEG or WEBP up to 8 MB', 'bg-amber-400'); return;
+      }
+      button.disabled = true; badge.textContent = 'Analyzing image…'; notes.textContent = 'Eric is checking structure, liquidity, displacement, supply/demand freshness, confirmation and risk/reward. No Twelve Data candles are requested.';
+      try {
+        const pair = (document.getElementById('pair-select')?.value || 'XAU/USD').replace('/','');
+        const activeTf = [...document.querySelectorAll('#tf-buttons .tf-btn')].find(x => x.classList.contains('bg-cyan-500/20'));
+        const timeframe = (activeTf?.dataset.tf || 'H1').toUpperCase();
+        const form = new FormData(); form.append('file', file); form.append('pair', pair); form.append('timeframe', timeframe);
+        const worker = (document.getElementById('cfg-worker-url')?.value || 'https://pat-ai.simoneric579.workers.dev').trim().replace(/\/$/,'');
+        const response = await fetch(worker + '/api/analyze-chart', {method:'POST',body:form,credentials:'include'});
+        const d = await response.json().catch(()=>({}));
+        if (!response.ok) throw new Error(d.error || 'Screenshot analysis failed ('+response.status+').');
+        const el = id => document.getElementById(id);
+        el('lens-badge').textContent = d.signal === 'WAIT' ? 'WAIT • Quality gate' : d.signal + ' • Visual candidate';
+        el('lens-structure').textContent = d.visible_structure || 'Not clear from screenshot';
+        el('lens-bias').textContent = d.signal + ' · ' + d.bias + ' · ' + d.confidence + '/100 evidence';
+        el('lens-entry').textContent = d.entry_zone || 'NOT_VISIBLE';
+        el('lens-sl').textContent = d.stop_loss || 'NOT_VISIBLE';
+        el('lens-tp').textContent = (d.tp1 || '—') + ' / ' + (d.tp2 || '—');
+        el('lens-rr').textContent = d.risk_reward || 'NOT_VERIFIED';
+        el('sd-total-score').textContent = d.evidence_checks_passed + '/7 checks · '+d.confidence+'/100';
+        const flags = d.evidence_flags || {};
+        el('sd-fresh').textContent = flags.fresh_supply_or_demand_zone ? 'Fresh zone visible' : 'Not proven';
+        el('sd-pattern').textContent = d.setup_type || 'Not detected';
+        el('sd-bos').textContent = flags.clear_market_structure ? 'Structure visible' : 'Not proven';
+        el('sd-htf').textContent = flags.directional_context_aligned ? 'Context aligned' : 'Not proven';
+        el('sd-sweep').textContent = flags.liquidity_sweep_and_reclaim ? 'Sweep + reclaim' : 'Not confirmed';
+        const lines = [
+          'DECISION: '+d.signal+' — '+d.summary,
+          'WHY: '+(d.reasons||[]).join(' • '),
+          'LIQUIDITY: '+(d.liquidity_evidence||'Not established'),
+          'DISPLACEMENT: '+(d.displacement_evidence||'Not established'),
+          'ZONE: '+(d.zone_evidence||'Not established'),
+          'ENTRY CONFIRMATION: '+(d.entry_confirmation||'Not established'),
+          'PREMIUM / DISCOUNT: '+(d.premium_discount_context||'Not clear'),
+          'VISIBLE DRAWINGS: '+(d.visible_drawings||[]).join('; '),
+          'VISIBLE TOOLS: '+(d.visible_tools||[]).join('; '),
+          'INDICATORS: '+(d.indicator_readings||[]).join('; '),
+          'CONFLICTS: '+((d.visible_conflicts||[]).join('; ')||'None identified in the image'),
+          'STILL REQUIRED: '+d.confirmation_needed,
+          'DATA MODE: Screenshot-only. Twelve Data credits used: 0. Live market verification: NOT performed.',
+          d.disclaimer
+        ];
+        notes.textContent = lines.join('\n');
+        notes.style.whiteSpace = 'pre-wrap';
+        showToast(d.signal === 'WAIT' ? 'No trade: quality gate protected you' : 'Visual candidate found — verify live before trading', d.signal === 'WAIT' ? 'bg-amber-400' : 'bg-emerald-400');
+      } catch (error) {
+        badge.textContent = 'Analysis unavailable';
+        notes.textContent = 'Trade Lens could not complete the screenshot review: '+error.message;
+      } finally { button.disabled = false; }
     }
 
-    document.getElementById('btn-analyze-chart').addEventListener('click', () => runLensAnalysis('Eric V15.0 Analyzed'));
+    document.getElementById('btn-analyze-chart').addEventListener('click', runLensAnalysis);
     document.getElementById('btn-sample-chart').addEventListener('click', () => runLensAnalysis('Sample Setup Loaded'));
 
     // Backtesting Studio

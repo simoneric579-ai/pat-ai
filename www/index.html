@@ -479,7 +479,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div class="glass rounded-2xl p-6 space-y-4">
           <h2 class="text-lg font-bold text-white">Patwin Trade Lens — AI Chart Analyzer</h2>
-          <p class="text-xs text-slate-400">Upload any TradingView or MT5 chart screenshot. Eric V15.0 detects Order Blocks, Fair Value Gaps (FVG), Liquidity Sweeps, and builds a full trade plan.</p>
+          <p class="text-xs text-slate-400">Upload a TradingView or MT5 chart screenshot. Eric separates visible evidence from interpretation, checks institutional SMC confluence and returns BUY, SELL or WAIT. Screenshot analysis does not call Twelve Data.</p>
           <label for="chart-upload" class="flex flex-col items-center justify-center border-2 border-dashed border-slate-700 hover:border-cyan-400/70 rounded-2xl p-8 cursor-pointer bg-slate-900/40 transition text-center">
             <svg class="w-10 h-10 text-cyan-400 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
             <span class="text-sm font-semibold text-white">Drop chart screenshot here or click to upload</span>
@@ -893,12 +893,57 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
       reader.readAsDataURL(file);
     });
 
-    function runLensAnalysis() {
-      document.getElementById('lens-badge').textContent = 'No demo data';
-      document.getElementById('lens-notes').textContent = 'Upload a real chart screenshot or use the live pair analyzer. No sample trade is generated.';
+    async function runLensAnalysis() {
+      const file = document.getElementById('chart-upload')?.files?.[0];
+      const badge = document.getElementById('lens-badge');
+      const button = document.getElementById('btn-analyze-chart');
+      const notes = document.getElementById('lens-notes');
+      if (!file) { showToast('Upload a chart screenshot first.'); return; }
+      if (!['image/png','image/jpeg','image/webp'].includes(file.type) || file.size > 8*1024*1024) {
+        showToast('Use a PNG, JPEG or WEBP image up to 8 MB.'); return;
+      }
+      button.disabled = true; badge.textContent = 'Analyzing image…'; notes.textContent = 'Eric is separating visible chart facts from interpretation. No Twelve Data candles are requested for screenshot analysis.';
+      try {
+        const pair = (document.getElementById('pair-select')?.value || 'XAU/USD').replace('/','');
+        const activeTf = document.querySelector('#tf-buttons .tf-btn.bg-cyan-500\\/20')?.dataset.tf || 'H1';
+        const form = new FormData(); form.append('file', file); form.append('pair', pair); form.append('timeframe', activeTf);
+        const response = await fetch('/api/analyze-chart', {method:'POST', body:form});
+        const data = await response.json().catch(()=>({}));
+        if (!response.ok) throw new Error(data.error || 'Screenshot analysis failed ('+response.status+').');
+        const set = (id,value) => { const el=document.getElementById(id); if(el) el.textContent=value ?? '—'; };
+        set('lens-structure', data.structure_summary || data.bias || 'Not clear');
+        set('lens-bias', data.signal || 'WAIT');
+        set('lens-entry', data.entry_zone || 'Not visible');
+        set('lens-sl', data.stop_loss || 'Not visible');
+        set('lens-tp', (data.tp1 || '—')+' / '+(data.tp2 || '—'));
+        set('lens-rr', data.risk_reward || 'Not established');
+        set('sd-total-score', (data.trade_quality || 'Unrated')+' · '+(data.confidence ?? 0)+'/100');
+        set('sd-fresh', data.zone_quality || 'Not confirmed');
+        set('sd-pattern', data.setup_type || 'Not confirmed');
+        set('sd-bos', data.structure_break || 'Not confirmed');
+        set('sd-htf', data.htf_alignment || 'Not available from image');
+        set('sd-sweep', data.liquidity_evidence || 'Not confirmed');
+        const sections = [
+          'SETUP: '+(data.setup_type || 'No valid setup'),
+          'WHY: '+((data.reasons || []).join(' • ') || 'No supporting reasons'),
+          'ENTRY TRIGGER: '+(data.entry_trigger || 'Wait for confirmation'),
+          'INVALIDATION: '+(data.invalidation || 'Not established'),
+          'RISK FLAGS: '+((data.risk_flags || []).join(' • ') || 'None identified from screenshot'),
+          'EVIDENCE GAPS: '+((data.evidence_gaps || []).join(' • ') || 'None stated'),
+          'VISIBLE TOOLS: '+((data.visible_tools || []).join(' • ') || 'Not clearly identifiable'),
+          'VISIBLE DRAWINGS: '+((data.visible_drawings || []).join(' • ') || 'None clearly visible'),
+          'SUMMARY: '+(data.summary || 'No reliable setup identified.')
+        ];
+        notes.textContent = sections.join('\\n');
+        badge.textContent = (data.signal || 'WAIT')+' · '+(data.trade_quality || 'NO_SETUP')+' · '+(data.confidence ?? 0)+'/100';
+        showToast('Trade Lens analysis completed. Check the evidence and invalidation.');
+      } catch (error) {
+        badge.textContent = 'Analysis unavailable'; notes.textContent = error.message || 'Screenshot analysis failed.';
+        showToast(error.message || 'Screenshot analysis failed.');
+      } finally { button.disabled = false; }
     }
 
-    document.getElementById('btn-analyze-chart').addEventListener('click', () => runLensAnalysis('Eric V15.0 Analyzed'));
+    document.getElementById('btn-analyze-chart').addEventListener('click', runLensAnalysis);
     document.getElementById('btn-sample-chart').addEventListener('click', () => runLensAnalysis('Sample Setup Loaded'));
 
     // Backtesting Studio

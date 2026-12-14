@@ -141,8 +141,15 @@ async function sd(req:Request,env:Env){
   const tfRequests:[string,string][]=[["H4","4h"],["H1","1h"],["M15","15min"],["M5","5min"]];
   const results=await Promise.all(tfRequests.map(async([name,interval])=>{
    if(name===tf)return [name,candles,null] as const;
-   try{const rows=await fetchLiveCandles(env,symbol,interval,100);return [name,rows.slice(-100),rows.feedStale?"cached_stale":null] as const;}
-   catch(e){return [name,[],e instanceof Error?e.message:"provider_request_failed"] as const;}
+   try{
+    const rows=await fetchLiveCandles(env,symbol,interval,100);
+    const snapshotAge=(Date.now()-Date.parse(String(rows.feedTimestamp||"")))/1000;
+    const candleTime=Date.parse(String(rows.at(-1)?.datetime||"").replace(" ","T")+"Z");
+    const candleAge=(Date.now()-candleTime)/1000;
+    const seconds:Record<string,number>={H4:14400,H1:3600,M15:900,M5:300};
+    const invalid=rows.feedStale||rows.length<20||!Number.isFinite(snapshotAge)||snapshotAge>90||!Number.isFinite(candleAge)||candleAge< -30||candleAge>seconds[name]!*2.5;
+    return [name,invalid?[]:rows.slice(-100),invalid?"stale_or_invalid_snapshot":null] as const;
+   }catch(e){return [name,[],e instanceof Error?e.message:"provider_request_failed"] as const;}
   }));
   for(const [name,rows,error] of results){if(rows.length)higher[name]=rows;timeframeFetchStatus[name]={status:error?"unavailable":rows.length>=20?"verified":"insufficient_history",candles:rows.length,error};}
   
@@ -192,14 +199,25 @@ async function sd(req:Request,env:Env){
  const rr=directionValid&&Math.abs(entry-stop)>0?Math.abs(tp-entry)/Math.abs(entry-stop):0;
  const entryInsideZone=!!alignedZone&&entry>=zlo-atrNow*.15&&entry<=zhi+atrNow*.15;
  const htfTrend=(rows:any[])=>{if(!Array.isArray(rows)||rows.length<20)return "unknown";const x=rows.slice(-20),early=x.slice(0,5).reduce((s:number,c:any)=>s+Number(c.close),0)/5,late=x.slice(-5).reduce((s:number,c:any)=>s+Number(c.close),0)/5;return late>early?"bullish":late<early?"bearish":"flat";};
- const h1Bias=htfTrend(higher.H1),h4Bias=htfTrend(higher.H4);
- const timeframeContext:any={H4:h4Bias,H1:h1Bias,M15:htfTrend(higher.M15),M5:htfTrend(higher.M5),entry_timeframe:tf,alignment:h1Bias===h4Bias&&h1Bias!=="unknown"?"HTF aligned":"Mixed or incomplete"};
- const htfAligned=mode==="standard"||((side==="BUY"&&h1Bias==="bullish"&&h4Bias==="bullish")||(side==="SELL"&&h1Bias==="bearish"&&h4Bias==="bearish"));
- const expectedSweep=side==="BUY"?"sell_side_sweep_candidate":side==="SELL"?"buy_side_sweep_candidate":"";const expectedDisplacement=side==="BUY"?"bullish":"bearish";const recentSweep=entryLiquidity.sweeps.some((x:any)=>x.side===expectedSweep&&Number(x.sweep_index)>=candles.length-12);const postSweepDisplacement=entryLiquidity.displacement.some((x:any)=>x.direction===expectedDisplacement&&entryLiquidity.sweeps.some((sw:any)=>sw.side===expectedSweep&&Number(x.index)>Number(sw.sweep_index)));const localStructureAligned=side==="BUY"?entryStructure.bias==="bullish"||entryStructure.bos?.direction==="bullish":side==="SELL"?entryStructure.bias==="bearish"||entryStructure.bos?.direction==="bearish":false;const liquidityConfirmed=mode==="standard"||(recentSweep&&postSweepDisplacement);const evidenceScore=(alignedZone?20:0)+(localStructureAligned?15:0)+(htfAligned?15:0)+(liquidityConfirmed?15:0)+(entryInsideZone?10:0)+(directionValid?10:0)+(rr>=1.5?15:0);d.confidence=Math.min(Math.max(0,Math.min(100,Number(d.confidence)||0)),evidenceScore);d.evidence_score=evidenceScore;const setupQualified=side!=="WAIT"&&d.confidence>=65&&!!alignedZone&&entryInsideZone&&directionValid&&rr>=1.5&&entry>=lo&&entry<=hi&&htfAligned&&localStructureAligned&&liquidityConfirmed;
+ const h1Bias=htfTrend(higher.H1),h4Bias=htfTrend(higher.H4),m15Bias=htfTrend(higher.M15),m5Bias=htfTrend(higher.M5);
+ const institutionalTimeframesReady=["H4","H1","M15","M5"].every(name=>timeframeFetchStatus[name]?.status==="verified");
+ const timeframeContext:any={H4:h4Bias,H1:h1Bias,M15:m15Bias,M5:m5Bias,entry_timeframe:tf,all_four_verified:institutionalTimeframesReady,alignment:h1Bias===h4Bias&&h1Bias!=="unknown"?"H4/H1 aligned":"Mixed or incomplete"};
+ const htfAligned=side==="BUY"?h1Bias==="bullish"&&h4Bias==="bullish":side==="SELL"?h1Bias==="bearish"&&h4Bias==="bearish":false;
+ const expectedSweep=side==="BUY"?"sell_side_sweep_candidate":side==="SELL"?"buy_side_sweep_candidate":"",expectedDisplacement=side==="BUY"?"bullish":"bearish";
+ const recentSweep=entryLiquidity.sweeps.some((x:any)=>x.side===expectedSweep&&Number(x.sweep_index)>=candles.length-12);
+ const postSweepDisplacement=entryLiquidity.displacement.some((x:any)=>x.direction===expectedDisplacement&&entryLiquidity.sweeps.some((sw:any)=>sw.side===expectedSweep&&Number(x.index)>Number(sw.sweep_index)));
+ const m5Liquidity=higher.M5?.length?liquidityEvidence(higher.M5):null;
+ const m5Sweep=!!m5Liquidity?.sweeps?.some((x:any)=>x.side===expectedSweep&&Number(x.sweep_index)>=(higher.M5.length-12));
+ const m5Displacement=!!m5Liquidity?.displacement?.some((x:any)=>x.direction===expectedDisplacement&&m5Liquidity.sweeps.some((sw:any)=>sw.side===expectedSweep&&Number(x.index)>Number(sw.sweep_index)));
+ const m15Aligned=side==="BUY"?m15Bias!=="bearish":side==="SELL"?m15Bias!=="bullish":false;
+ const m5TriggerConfirmed=m5Sweep&&m5Displacement;
+ const localStructureAligned=side==="BUY"?entryStructure.bias==="bullish"||entryStructure.bos?.direction==="bullish":side==="SELL"?entryStructure.bias==="bearish"||entryStructure.bos?.direction==="bearish":false;
+ const liquidityConfirmed=mode==="standard"||(m5TriggerConfirmed&&recentSweep&&postSweepDisplacement);
+ const evidenceScore=(alignedZone?20:0)+(localStructureAligned?15:0)+(htfAligned?15:0)+(liquidityConfirmed?15:0)+(entryInsideZone?10:0)+(directionValid?10:0)+(rr>=1.5?15:0);d.confidence=Math.min(Math.max(0,Math.min(100,Number(d.confidence)||0)),evidenceScore);d.evidence_score=evidenceScore;const setupQualified=side!=="WAIT"&&d.confidence>=65&&!!alignedZone&&entryInsideZone&&directionValid&&rr>=1.5&&entry>=lo&&entry<=hi&&htfAligned&&m15Aligned&&institutionalTimeframesReady&&localStructureAligned&&liquidityConfirmed;
  const qualified=setupQualified&&nearZone;
  d.analysis_mode=mode;
  const reasons=Array.isArray(d.why_we_take_trade)?d.why_we_take_trade.filter((x:any)=>typeof x==="string"):[];
- if(mode==="scalping"&&!htfAligned)reasons.push("H1 and H4 directional context do not both align with the proposed scalp. Wait for alignment.");
+ if(mode==="scalping"&&!htfAligned)reasons.push("H1 and H4 directional context do not both align with the proposed scalp. Wait for alignment.");if(!institutionalTimeframesReady)reasons.push("Institutional analysis requires fresh, verified H4, H1, M15 and M5 candles; at least one timeframe is missing, stale or invalid.");if(!m15Aligned)reasons.push("M15 structure conflicts with the proposed direction or is unavailable.");if(!m5TriggerConfirmed)reasons.push("M5 has no verified same-direction sweep/reclaim followed by displacement; wait for a closed-candle trigger.");
  if(!alignedZone)reasons.push("No verified fresh zone of the required direction survived candle-by-candle validation.");if(!localStructureAligned)reasons.push("Entry-timeframe swing structure is mixed or conflicts with the proposed direction.");if(mode!=="standard"&&!recentSweep)reasons.push("No recent same-candle liquidity sweep and reclaim was confirmed on the entry timeframe.");if(mode!=="standard"&&recentSweep&&!postSweepDisplacement)reasons.push("No directional displacement candle after the confirmed sweep was found.");
  if(alignedZone&&!entryInsideZone)reasons.push("The proposed entry is outside the validated zone; no limit setup is published.");
  if(!directionValid)reasons.push("AI entry, stop and target failed directional price validation.");

@@ -1233,12 +1233,12 @@ const schema={type:"OBJECT",properties:{pair:{type:"STRING"},timeframe:{type:"ST
 const raw=await ai(env,[{role:"user",parts:[{inline_data:{mime_type:file.type,data:enc(new Uint8Array(await file.arrayBuffer()))}},{text:prompt}]}],"You are a strict institutional chart analyst. Do not fabricate chart evidence or force trades. Return only schema-compliant JSON.",schema);
 try{
  const result=JSON.parse(raw);
- const numeric=(value)=>{const m=String(value||"").replace(/,/g,"").match(/-?\\d+(?:\\.\\d+)?/);return m?Number(m[0]):null;};
+ const numeric=(value:unknown)=>{const m=String(value||"").replace(/,/g,"").match(/-?\\d+(?:\\.\\d+)?/);return m?Number(m[0]):null;};
  const entry=numeric(result.entry_zone),stop=numeric(result.stop_loss),target=numeric(result.tp1);
  const rr=(entry!==null&&stop!==null&&target!==null&&Math.abs(entry-stop)>0)?Math.abs(target-entry)/Math.abs(entry-stop):null;
  const complete=entry!==null&&stop!==null&&target!==null&&Number.isFinite(rr);
  const geometry=result.signal==="BUY"?complete&&stop<entry&&target>entry:result.signal==="SELL"?complete&&stop>entry&&target<entry:false;
- const strictPass=result.signal!=="WAIT"&&Number(result.confidence)>=82&&["A+","A"].includes(result.trade_quality)&&geometry&&rr>=1.5&&String(result.entry_trigger||"").length>8&&String(result.invalidation||"").length>8&&Array.isArray(result.reasons)&&result.reasons.length>=3&&(!Array.isArray(result.risk_flags)||result.risk_flags.length===0);
+ const strictPass=result.signal!=="WAIT"&&Number(result.confidence)>=82&&["A+","A"].includes(result.trade_quality)&&geometry&&rr!==null&&rr>=1.5&&String(result.entry_trigger||"").length>8&&String(result.invalidation||"").length>8&&Array.isArray(result.reasons)&&result.reasons.length>=3&&(!Array.isArray(result.risk_flags)||result.risk_flags.length===0);
  if(!strictPass){result.signal="WAIT";result.bias="Range";result.trade_quality="NO_SETUP";result.entry_zone="No trade";result.stop_loss="—";result.tp1="—";result.tp2="—";result.risk_reward="Not qualified";result.summary="WAIT — the screenshot did not pass Patwin's strict evidence, price-level, direction and minimum 1.5R quality gate. "+(result.summary||"");result.confirmation_needed=result.confirmation_needed||"Wait for a clear confirmed trigger and independently verify prices on the broker chart.";}
  result.confidence=Math.max(0,Math.min(100,Number(result.confidence)||0));
  result.screenshot_only=true;result.twelve_data_requested=false;result.quality_gate={passed:strictPass,minimum_confidence:82,minimum_reward_risk:1.5,price_geometry_verified:geometry,calculated_tp1_rr:rr===null?null:Number(rr.toFixed(2))};

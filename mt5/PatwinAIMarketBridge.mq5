@@ -54,12 +54,12 @@ bool SendSnapshot(string symbol,string tfName)
    payload+=",\"time\":\""+IsoUtc(TimeGMT())+"\"},\"candles\":[";
    for(int i=0;i<copied;i++) {
       if(i>0) payload+=",";
-      payload+="{\"time\":"+LongToString((long)rates[i].time);
+      payload+="{\"time\":"+IntegerToString((long)rates[i].time);
       payload+=",\"open\":"+DoubleToString(rates[i].open,(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS));
       payload+=",\"high\":"+DoubleToString(rates[i].high,(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS));
       payload+=",\"low\":"+DoubleToString(rates[i].low,(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS));
       payload+=",\"close\":"+DoubleToString(rates[i].close,(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS));
-      payload+=",\"volume\":"+LongToString((long)rates[i].tick_volume)+"}";
+      payload+=",\"volume\":"+IntegerToString((long)rates[i].tick_volume)+"}";
    }
    payload+="]}";
 

@@ -573,7 +573,7 @@ async function providerCached(env:Env,key:string,ttl:number,loader:()=>Promise<a
  const pending=providerInflight.get(key);if(pending)return await pending;
  const task=(async()=>{let stored:any=null;if(env.EQUITY_STATE){try{const raw=await env.EQUITY_STATE.get("market_cache_v2_"+key);if(raw)stored=JSON.parse(raw);}catch{}}
   if(stored&&Number(stored.expires)>now){providerDataCache.set(key,{expires:Number(stored.expires),storedAt:Number(stored.storedAt),value:stored.value});return {...stored.value,__cached:true,__stale:false,__storedAt:stored.storedAt};}
-  try{const value=await loader(),entry={expires:now+ttl*1000,storedAt:Date.now(),value};providerDataCache.set(key,{...entry});if(env.EQUITY_STATE){try{await env.EQUITY_STATE.put("market_cache_v2_"+key,JSON.stringify(entry),{expirationTtl:86400});}catch{}}return {...value,__cached:false,__stale:false,__storedAt:entry.storedAt};}
+  try{const value=await loader(),effectiveTtl=value?.source==="MT5 Broker Feed"?15:ttl,entry={expires:now+effectiveTtl*1000,storedAt:Date.now(),value};providerDataCache.set(key,{...entry});if(env.EQUITY_STATE){try{await env.EQUITY_STATE.put("market_cache_v2_"+key,JSON.stringify(entry),{expirationTtl:86400});}catch{}}return {...value,__cached:false,__stale:false,__storedAt:entry.storedAt};}
   catch(err){const stale=mem||stored;if(stale?.value)return {...stale.value,__cached:true,__stale:true,__storedAt:stale.storedAt,__staleReason:err instanceof Error?err.message:String(err)};throw err;}
  })();providerInflight.set(key,task);try{return await task;}finally{providerInflight.delete(key);}
 }

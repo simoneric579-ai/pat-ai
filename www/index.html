@@ -1344,6 +1344,9 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
     if(mode==='scalping'&&!['M5','M15'].includes(timeframe)){
       throw new Error('Institutional Scalping requires M5 or M15 entry timeframe. Select M5 or M15 first.');
     }
+    setText('setup-signal-status','REFRESHING • PREVIOUS PLAN NOT CURRENT');
+    setText('setup-direction','WAIT');setText('setup-entry','—');setText('setup-stop','—');setText('setup-target1','—');setText('setup-target2','—');setText('setup-rr','—');
+    setText('setup-signal-subtitle',selectedSymbol+' • '+timeframe+' • verifying live market data…');
     setText('scan-summary','Fetching verified live price, entry candles and institutional context…');
     const [price,rows]=await Promise.all([livePrice(selectedSymbol),liveCandles(selectedSymbol,timeframe)]);
     // The Worker owns OHLC retrieval and timeframe verification. Avoid duplicate browser
@@ -1366,7 +1369,17 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
   async function runSupplyDemand(){
     if(supplyDemandBusy){supplyDemandPending=true;return null;}
     supplyDemandBusy=true;
-    try{return await runSupplyDemandImpl(symbol());}
+    const requestedSymbol=symbol(),requestedTimeframe=tf();
+    try{return await runSupplyDemandImpl(requestedSymbol);}
+    catch(error){
+      if(symbol()===requestedSymbol&&tf()===requestedTimeframe){
+        lastAnalysis=null;
+        setText('setup-direction','WAIT');setText('setup-signal-status','NO LIVE SIGNAL • FEED UNVERIFIED');
+        setText('setup-entry','—');setText('setup-stop','—');setText('setup-target1','—');setText('setup-target2','—');setText('setup-rr','—');
+        setText('setup-signal-subtitle',requestedSymbol+' • '+requestedTimeframe+' • '+error.message);
+      }
+      throw error;
+    }
     finally{
       supplyDemandBusy=false;
       if(supplyDemandPending){

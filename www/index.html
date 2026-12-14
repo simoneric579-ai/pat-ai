@@ -981,6 +981,10 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
         `Structure break: ${data.structure_break || 'Not confirmed'}. Confirmed: ${data.structure_break_confirmed ? 'yes' : 'no'}.`,
         `Higher timeframe alignment: ${data.htf_alignment || 'Cannot be verified from this screenshot alone'}.`,
         `Liquidity evidence: ${data.liquidity_evidence || 'No clear sweep or reclaim confirmed'}.`,
+        `Liquidity map: ${data.liquidity_map || 'No reliable buy-side or sell-side liquidity map'}. Inducement: ${data.inducement_evidence || 'Not confirmed'}. Targets: ${list(data.liquidity_targets)}.`,
+        `Order-flow evidence: ${data.order_flow_evidence || 'Not available'}. Evidence type: ${data.order_flow_confidence || 'NOT_AVAILABLE'}.`,
+        `Buyer and seller pressure: ${data.buy_sell_pressure || 'Not established'}.`,
+        `Absorption and imbalance: ${data.absorption_imbalance || 'Not confirmed'}.`;
         `Potential entry area: ${data.entry_zone || 'No valid entry'}.`,
         `Stop loss: ${data.stop_loss || 'Not established'}.`,
         `First target: ${data.tp1 || 'Not established'}. Second target: ${data.tp2 || 'Not established'}.`,

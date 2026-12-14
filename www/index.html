@@ -1229,14 +1229,15 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
   }
   function renderSetupSignals(d){
     const researchPlan=d.research_plan&&typeof d.research_plan==='object'?d.research_plan:null;
-    const side=String(d.setup_signal||d.signal||d.bias||'WAIT').toUpperCase();
+    const side=String(d.signal||'WAIT').toUpperCase();
+    const candidateSide=String(d.setup_signal||d.bias||'WAIT').toUpperCase();
     const zones=Array.isArray(d.zones)?d.zones:[];
     const pending=d.entry_status==='PENDING_ZONE_RETEST'||d.setup_status==='PENDING_RETEST'||d.setup_status==='ZONE_TOUCHED_AWAITING_REJECTION';
     const reasons=Array.isArray(d.reasons)?d.reasons:(Array.isArray(d.why_we_take_trade)?d.why_we_take_trade:[]);
-    setText('setup-signal-subtitle',symbol().replace(/([A-Z]{3})([A-Z]{3})/,'$1/$2')+' • '+tf()+' • '+new Date().toLocaleString());
+    setText('setup-signal-subtitle',symbol().replace(/([A-Z]{3})([A-Z]{3})/,'$1/$2')+' • '+tf()+' • '+(d.market_data_source||'feed unknown')+' • OHLC age '+(d.feed_age_seconds==null?'unverified':Math.round(d.feed_age_seconds)+'s')+' • '+new Date().toLocaleTimeString());
     const developing=String(d.setup_status||'').startsWith('FORMING_');
-    setText('setup-signal-status',developing?'FORMING CANDLE • WAIT FOR CLOSE':pending?(d.setup_status==='ZONE_TOUCHED_AWAITING_CONFIRMATION'?'ZONE TOUCHED • WAIT FOR CONFIRMATION':'LIVE SETUP • PENDING RETEST'):side==='WAIT'?'NO VALID SETUP':d.entry_status==='ENTRY_ZONE_ACTIVE'?'ENTRY ZONE ACTIVE':'LIVE SIGNAL');
-    setText('setup-direction',side);setText('setup-type',d.setup_type||d.market_structure||'Not confirmed');
+    setText('setup-signal-status',developing?'FORMING CANDLE • WAIT FOR CLOSE':pending?'PENDING '+candidateSide+' CANDIDATE • NOT AN ENTRY':side==='WAIT'?'NO VALID TRADE SIGNAL':d.entry_status==='ENTRY_ZONE_ACTIVE'?'ENTRY ZONE ACTIVE':'CONFIRMED LIVE SIGNAL');
+    setText('setup-direction',side==='WAIT'&&['BUY','SELL'].includes(candidateSide)?'WAIT • '+candidateSide+' CANDIDATE':side);setText('setup-type',d.setup_type||d.market_structure||'Not confirmed');
     setText('setup-entry',d.entry_zone||d.entry_price||researchPlan?.entry||'—');setText('setup-strength',String(d.confidence??'—')+(d.confidence==null?'':'/100 evidence'));
     setText('setup-stop',d.stop_loss??researchPlan?.stop_loss??'—');setText('setup-target1',d.tp1??researchPlan?.tp1??'—');setText('setup-target2',d.tp2??researchPlan?.tp2??'—');setText('setup-rr',d.risk_reward||researchPlan?.risk_reward||'—');
     setText('setup-invalidation','Invalidation: '+(d.invalidation_rule||d.invalidation||d.invalidation_level||'Not supplied by analysis'));
@@ -1353,7 +1354,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
     // during every S&D refresh; it duplicates provider requests and can exhaust quotas.
     d.institutional_decision='NOT_RUN';
     d.execution_research_gate='NOT_RUN';
-    if(symbol()===selectedSymbol)setAnalysis(d);
+    if(symbol()===selectedSymbol&&tf()===timeframe)setAnalysis(d);
     try{
       let ownerId=localStorage.getItem('patwin_eric_learning_id');
       if(!ownerId){ownerId=crypto.randomUUID?crypto.randomUUID():('local-'+Date.now()+'-'+Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>x.toString(16).padStart(2,'0')).join(''));localStorage.setItem('patwin_eric_learning_id',ownerId);}
@@ -1741,7 +1742,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
   setInterval(refresh,20000);
   setInterval(()=>refreshHeatmap().catch(()=>{}),120000);
   setInterval(()=>runNewsIQ().catch(()=>{}),300000);
-  setInterval(()=>runSupplyDemand().catch(()=>{}),300000);
+  setInterval(()=>runSupplyDemand().catch(e=>setText('scan-summary','Live analysis unavailable: '+e.message)),60000);
 })();
 </script>
 <script type="module" src="./tradingview-chart.js"></script>

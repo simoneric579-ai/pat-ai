@@ -2,7 +2,7 @@ import { analyzeMarketIntelligence } from "./market-intelligence";
 import { oandaMarket } from "./oanda-market";
 import { mt5BridgeMarket } from "./mt5-bridge";
 // Production health verification is run by deploy-worker.yml after each deployment.
-export interface Env { PATWIN_SITE_PASSWORD?:string; PATWIN_SESSION_SECRET?:string; GEMINI_API_KEY?:string; FINNHUB_API_KEY?:string; NEWS_LOOKAHEAD_HOURS?:string; GEMINI_MODEL?:string; GEMINI_TTS_MODEL?:string; TWELVE_DATA_API_KEY?:string; OANDA_API_TOKEN?:string; OANDA_ACCOUNT_ID?:string; OANDA_ENVIRONMENT?:string; METAAPI_TOKEN?:string; METAAPI_ACCOUNT_ID?:string; METAAPI_REGION_URL?:string; MT5_EXECUTION_SECRET?:string; MT5_BRIDGE_URL?:string; MT5_BRIDGE_SECRET?:string; MAX_DAILY_DD_PCT?:string; MAX_TOTAL_DD_PCT?:string; INITIAL_ACCOUNT_BALANCE?:string; EQUITY_STATE?:{get(key:string):Promise<string|null>;put(key:string,value:string,options?:{expirationTtl?:number}):Promise<void>;list?(options?:{prefix?:string;cursor?:string;limit?:number}):Promise<{keys:{name:string}[];list_complete:boolean;cursor?:string}>}; ASSETS:{fetch(request:Request):Promise<Response>} }
+export interface Env { PATWIN_SITE_PASSWORD?:string; PATWIN_SESSION_SECRET?:string; GEMINI_API_KEY?:string; FINNHUB_API_KEY?:string; HELIOUS_API_KEY?:string; NEWS_LOOKAHEAD_HOURS?:string; GEMINI_MODEL?:string; GEMINI_TTS_MODEL?:string; TWELVE_DATA_API_KEY?:string; OANDA_API_TOKEN?:string; OANDA_ACCOUNT_ID?:string; OANDA_ENVIRONMENT?:string; METAAPI_TOKEN?:string; METAAPI_ACCOUNT_ID?:string; METAAPI_REGION_URL?:string; MT5_EXECUTION_SECRET?:string; MT5_BRIDGE_URL?:string; MT5_BRIDGE_SECRET?:string; MAX_DAILY_DD_PCT?:string; MAX_TOTAL_DD_PCT?:string; INITIAL_ACCOUNT_BALANCE?:string; EQUITY_STATE?:{get(key:string):Promise<string|null>;put(key:string,value:string,options?:{expirationTtl?:number}):Promise<void>;list?(options?:{prefix?:string;cursor?:string;limit?:number}):Promise<{keys:{name:string}[];list_complete:boolean;cursor?:string}>}; ASSETS:{fetch(request:Request):Promise<Response>} }
 const CORS={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Methods":"GET, POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type, Authorization, X-Execution-Secret"};
 const PRIVATE_COOKIE="__Host-patwin_session";
 const PRIVATE_SESSION_SECONDS=8*60*60;
@@ -453,7 +453,7 @@ async function ericCouncil(req:Request,env:Env){
 }
 type EventImpact = "High" | "Medium" | "Low";
 type RiskTier = "Low" | "Moderate" | "High" | "Extreme";
-interface CalendarEvent { id:string; currency:string; title:string; impact:EventImpact; time_utc:string; minutes_from_now:number; actual:string|null; estimate:string|null; previous:string|null; volatility_score:number; risk_tier:RiskTier; }
+interface CalendarEvent { id:string; currency:string; title:string; impact:EventImpact; time_utc:string; minutes_from_now:number; actual:string|null; estimate:string|null; previous:string|null; volatility_score:number; risk_tier:RiskTier; release_status?:string; surprise?:string; sigma?:number; }
 function normalizeImpact(raw:unknown):EventImpact { const s=String(raw??"").toLowerCase(); if(s==="3"||s==="high"||s.includes("high"))return "High"; if(s==="2"||s==="medium"||s.includes("med"))return "Medium"; return "Low"; }
 function parseCalendarNum(val:unknown):number|null { if(val===null||val===undefined||val==="")return null; const n=Number(String(val).replace(/[^0-9.-]/g,"")); return Number.isFinite(n)?n:null; }
 function scoreEventVolatility(impact:EventImpact,mins:number,actual?:string|null,estimate?:string|null,previous?:string|null):{volatility_score:number;risk_tier:RiskTier}{
@@ -464,16 +464,46 @@ function scoreEventVolatility(impact:EventImpact,mins:number,actual?:string|null
  else if(ev!==null&&pv!==null&&ev!==pv)score+=5;
  score=Math.max(0,Math.min(100,score));return {volatility_score:score,risk_tier:score>=80?"Extreme":score>=58?"High":score>=32?"Moderate":"Low"};
 }
-async function fetchLiveEconomicEvents(env:Env,currencies:string[]):Promise<{events:CalendarEvent[];source:"finnhub_live"|"unavailable";error?:string}>{
- if(!env.FINNHUB_API_KEY)return {events:[],source:"unavailable",error:"FINNHUB_API_KEY is not configured. Twelve Data does not provide a verified FX macroeconomic release calendar."};
+async function fetchLiveEconomicEvents(env:Env,currencies:string[]):Promise<{events:CalendarEvent[];source:"helious_free_delayed"|"finnhub_live"|"unavailable";error?:string;delay_seconds?:number}>{
  const now=new Date(),lookahead=Math.max(1,Math.min(168,Number(env.NEWS_LOOKAHEAD_HOURS||"24")||24));
+ const countryCurrency:Record<string,string>={US:"USD",GB:"GBP",UK:"GBP",EU:"EUR",DE:"EUR",FR:"EUR",IT:"EUR",ES:"EUR",JP:"JPY",CA:"CAD",AU:"AUD",NZ:"NZD",CH:"CHF"};
+ const allowed=new Set(currencies.map(c=>c.toUpperCase()));
+ // Helious' no-key tier is free and returns the US, euro-area, UK and Japan
+ // calendar together. Persist one daily snapshot in the existing KV cache so
+ // Patwin does not burn the provider's small shared monthly free allowance.
+ try{
+  const cached:any=await providerCached(env,"helious_economic_calendar_v1",20*60*60,async()=>{
+   const headers:Record<string,string>={Accept:"application/json","User-Agent":"PatwinAI/1.0 economic-calendar (private trading research)"};
+   if(env.HELIOUS_API_KEY)headers.Authorization="Bearer "+env.HELIOUS_API_KEY;
+   const url="https://api.helious.io/v1/calendar?days_back=1&days_ahead="+Math.ceil(lookahead/24)+"&limit=500&detail=full";
+   const response=await fetch(url,{headers});
+   const payload:any=await response.json().catch(()=>({}));
+   if(!response.ok||payload.error||!Array.isArray(payload.data?.events))throw Error(String(payload.error?.message||payload.message||"Helious calendar request failed ("+response.status+")."));
+   const events:CalendarEvent[]=payload.data.events.map((item:any,index:number)=>{
+    const rawTime=String(item.datetime_utc||"");
+    const date=new Date(rawTime);
+    if(!Number.isFinite(date.getTime()))return null;
+    const country=String(item.country||"").toUpperCase(),currency=countryCurrency[country]||country;
+    const mins=Math.round((date.getTime()-now.getTime())/60000),impact=normalizeImpact(item.impact);
+    const actual=item.actual==null?null:String(item.actual),estimate=item.forecast==null?null:String(item.forecast),previous=item.previous==null?null:String(item.previous);
+    const scored=scoreEventVolatility(impact,mins,actual,estimate,previous);
+    return {id:String(item.id||("hel-"+index+"-"+currency)),currency,title:String(item.title||"Economic release"),impact,time_utc:date.toISOString(),minutes_from_now:mins,actual,estimate,previous,...scored,release_status:String(item.status||"unknown"),surprise:item.surprise==null?undefined:String(item.surprise),sigma:Number.isFinite(Number(item.sigma))?Number(item.sigma):undefined};
+   }).filter((event:any)=>event&&event.minutes_from_now>=-120&&event.minutes_from_now<=lookahead*60&&(!allowed.size||allowed.has(event.currency)))
+    .sort((a:CalendarEvent,b:CalendarEvent)=>Math.abs(a.minutes_from_now)-Math.abs(b.minutes_from_now)).slice(0,40);
+   return {events,provider_summary:String(payload.summary||""),provider_meta:payload.meta||{},provider_source:"Helious economic calendar"};
+  });
+  if(cached.__stale)throw Error("Helious calendar cache is stale because its refresh failed.");
+  if(Array.isArray(cached.events))return {events:cached.events,source:"helious_free_delayed",delay_seconds:3600};
+ }catch(heliousError){
+  // Finnhub remains a fallback for users who already configured it.
+  if(!env.FINNHUB_API_KEY)return {events:[],source:"unavailable",error:"Helious free calendar unavailable: "+(heliousError instanceof Error?heliousError.message:"request failed")};
+ }
+ if(!env.FINNHUB_API_KEY)return {events:[],source:"unavailable",error:"No verified economic calendar provider is available."};
  const from=new Date(now.getTime()-2*60*60*1000).toISOString().slice(0,10),to=new Date(now.getTime()+lookahead*3600000).toISOString().slice(0,10);
  const url="https://finnhub.io/api/v1/calendar/economic?from="+from+"&to="+to+"&token="+encodeURIComponent(env.FINNHUB_API_KEY);
  try{
   const resp=await fetch(url);if(!resp.ok)return {events:[],source:"unavailable",error:"Finnhub economic calendar request failed ("+resp.status+")."};
   const payload:any=await resp.json();if(payload.error)return {events:[],source:"unavailable",error:String(payload.error).slice(0,240)};const raw=Array.isArray(payload.economicCalendar)?payload.economicCalendar:[];
-  const countryCurrency:Record<string,string>={US:"USD",GB:"GBP",UK:"GBP",EU:"EUR",DE:"EUR",FR:"EUR",IT:"EUR",ES:"EUR",JP:"JPY",CA:"CAD",AU:"AUD",NZ:"NZD",CH:"CHF"};
-  const allowed=new Set(currencies.map(c=>c.toUpperCase()));
   const events:CalendarEvent[]=raw.map((it:any,i:number)=>{
    const rawTime=String(it.time||"");let date=new Date(rawTime.includes("T")?rawTime:(rawTime?rawTime.replace(" ","T")+"Z":""));
    if(!Number.isFinite(date.getTime()))return null;
@@ -505,7 +535,7 @@ async function news(req:Request,env:Env){
  let briefing="AI briefing unavailable. ";let aiStatus="unavailable";
  try{briefing=await ai(env,[{role:"user",parts:[{text:prompt}]}],"You are Eric running News IQ inside Patwin AI. Translate verified economic calendar data into practical Supply & Demand risk rules. Never invent events, prices, outcomes or guarantees.");aiStatus="available";}
  catch(e){briefing+="Calendar and risk data are still shown below without an AI-generated interpretation. "+(e instanceof Error?e.message:"Gemini request failed.");}
- const report={source,calendar_status:source==="finnhub_live"?"verified_macro_calendar":"unavailable_no_verified_macro_calendar",calendar_error:calendarError||null,ai_status:aiStatus,data_scope:"Twelve Data supplies market OHLC and corporate earnings calendars; it is not used as a forex macroeconomic release calendar. Macro event times/actual/forecast/previous values are sourced from Finnhub only when a valid live response is received.",generated_at_utc:new Date().toISOString(),overall_volatility_score:overallScore,overall_risk_tier:overallTier,trading_guidance:tradingGuidance,events,eric_briefing:briefing};
+ const report={source,calendar_status:source==="finnhub_live"||source==="helious_free_delayed"?"verified_macro_calendar":"unavailable_no_verified_macro_calendar",calendar_error:calendarError||null,calendar_delay_seconds:source==="helious_free_delayed"?3600:0,calendar_freshness:source==="helious_free_delayed"?"Helious free tier is delayed by up to 60 minutes; event schedule is useful for risk planning, but actual release values may arrive late.":"Live provider timing applies when Finnhub is connected.",provider_attribution:source==="helious_free_delayed"?"Helious economic calendar — https://helious.io/developers/economic-calendar-api/":null,ai_status:aiStatus,data_scope:"Twelve Data supplies market OHLC; Helious supplies the free delayed macroeconomic calendar by default, with Finnhub as an optional live fallback when configured.",generated_at_utc:new Date().toISOString(),overall_volatility_score:overallScore,overall_risk_tier:overallTier,trading_guidance:tradingGuidance,events,eric_briefing:briefing};
  return json(report);
 }
 

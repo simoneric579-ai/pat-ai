@@ -1421,21 +1421,35 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
     setText('scan-confidence',String(d.confidence??0)+'/100 evidence score — not win probability');
     setText('zone-score-pill',d.zone_validation||'Live candle validation complete');
     setText('lens-badge','Live Worker Analysis');
-    setText('lens-structure',d.setup_type||d.market_structure||'Supply & Demand');
-    setText('lens-bias',d.signal||d.bias||'WAIT');
+    const screenshotOnly=d.screenshot_only===true;
+    setText('lens-structure',screenshotOnly?(d.structure_summary||d.structure_break||d.interpretation?.join(' ')||'Structure not established from screenshot'):(d.setup_type||d.market_structure||'Supply & Demand'));
+    setText('lens-bias',screenshotOnly?((d.bias&&d.bias!=='Range'?d.bias+' • ':'')+(d.signal||'WAIT')):(d.signal||d.bias||'WAIT'));
     setText('lens-entry',d.entry_zone||d.entry_price||'—');
     setText('lens-sl',d.stop_loss||'—');
     setText('lens-tp',[d.tp1,d.tp2].filter(Boolean).join(' / ')||'—');
     setText('lens-rr',d.risk_reward||'—');
-    setText('lens-notes',d.summary||(d.reasons||[]).join(' ')||'No additional notes.');
+    const screenshotNotes=screenshotOnly?[
+      d.summary,
+      (d.observable_facts||[]).length?'VISIBLE FACTS: '+d.observable_facts.join(' • '):'',
+      (d.candle_sequence||[]).length?'CANDLE SEQUENCE: '+d.candle_sequence.join(' • '):'',
+      (d.interpretation||[]).length?'BUYER / SELLER READ: '+d.interpretation.join(' • '):'',
+      d.zone_assessment?'ZONE AUDIT: '+d.zone_assessment:'',
+      d.liquidity_evidence?'LIQUIDITY: '+d.liquidity_evidence:'',
+      (d.reasons||[]).length?'REASONS: '+d.reasons.join(' • '):'',
+      d.next_confirmation?'NEXT CONFIRMATION: '+d.next_confirmation:'',
+      d.invalidation?'INVALIDATION: '+d.invalidation:'',
+      (d.evidence_gaps||[]).length?'EVIDENCE GAPS: '+d.evidence_gaps.join(' • '):'',
+      (d.quality_gate?.blockers||[]).length?'WHY NO TRADE: '+d.quality_gate.blockers.join(' • '):''
+    ].filter(Boolean).join('\\n\\n'):(d.summary||(d.reasons||[]).join(' ')||'No additional notes.');
+    setText('lens-notes',screenshotNotes);
     setText('sd-total-score',String(d.confidence??0)+'/100 evidence score');
     const bestZone=(d.zones||[])[0]||null;
-    setText('sd-fresh',bestZone?.freshness||'No validated zone');
-    setText('sd-pattern',bestZone?.pattern||'Not detected');
-    setText('sd-bos',d.market_structure||'Not confirmed');
-    setText('sd-htf',d.timeframes_checked?.length?d.timeframes_checked.join(' / '):'Not checked');
+    setText('sd-fresh',screenshotOnly?(d.zone_validated===true?(d.zone_freshness||'Validated'):'Not validated • '+(d.zone_freshness||'freshness unknown')):(bestZone?.freshness||'No validated zone'));
+    setText('sd-pattern',screenshotOnly?(d.zone_quality||d.zone_assessment||'Not established'):(bestZone?.pattern||'Not detected'));
+    setText('sd-bos',screenshotOnly?(d.structure_break_confirmed===true?'Confirmed • '+(d.structure_break||'BOS/CHoCH'):('Not confirmed • '+(d.structure_break||d.structure_summary||'No clear break'))):(d.market_structure||'Not confirmed'));
+    setText('sd-htf',screenshotOnly?(d.htf_alignment||'Not checked'):(d.timeframes_checked?.length?d.timeframes_checked.join(' / '):'Not checked'));
     const allReasons=(d.reasons||d.why_we_take_trade||[]).join(' ').toLowerCase();
-    setText('sd-sweep',d.liquidity_evidence?.entry_timeframe?.sweeps?.length?'OHLC sweep candidate detected':'Not confirmed');
+    setText('sd-sweep',screenshotOnly?(d.liquidity_evidence||'Not confirmed'):(d.liquidity_evidence?.entry_timeframe?.sweeps?.length?'OHLC sweep candidate detected':'Not confirmed'));
     const liq=d.liquidity_evidence?.entry_timeframe;const structure=d.market_structure_evidence?.entry_timeframe;const gate=d.market_structure_evidence||{};const flow=d.order_flow_evidence?.order_flow||{};setText('setup-liquidity',liq?('Swing structure: '+(structure?.bias||'unknown')+' • BOS: '+(structure?.bos?.direction||'none')+' • Recent sweep: '+(gate.confirmed_recent_sweep?'CONFIRMED':'NO')+' • M5 sweep + displacement: '+(gate.m5_sweep_confirmed&&gate.m5_displacement_confirmed?'CONFIRMED':'NO')+' • Pressure: '+(flow.pressure||'unknown')+' ('+(flow.score??'—')+'/100 proxy) • Equal highs: '+(liq.equal_highs||[]).length+' • Equal lows: '+(liq.equal_lows||[]).length+' • FVG candidates: '+(liq.fair_value_gaps||[]).length):'Liquidity evidence unavailable');
 
     const bq=d.biquote_confirmation||{};

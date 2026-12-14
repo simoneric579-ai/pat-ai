@@ -502,6 +502,11 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
             <h3 class="text-base font-bold text-white">AI Trade Plan Output</h3>
             <span id="lens-badge" class="px-2.5 py-1 rounded-lg bg-cyan-500/15 text-cyan-300 text-xs font-bold">Ready</span>
           </div>
+          <div class="flex flex-wrap gap-2" aria-label="Eric AI spoken screenshot explanation">
+            <button id="btn-lens-speak" type="button" class="px-3 py-2 rounded-lg bg-cyan-500/15 border border-cyan-400/30 text-cyan-200 text-xs font-bold">▶ Hear Eric AI explanation</button>
+            <button id="btn-lens-stop" type="button" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-xs font-bold">■ Stop voice</button>
+            <span id="lens-voice-status" class="self-center text-xs text-slate-400" aria-live="polite">After analysis, Eric AI will explain the findings aloud.</span>
+          </div>
           <div id="lens-result" class="space-y-3 text-sm">
             <div class="p-4 rounded-xl bg-slate-900/75 border border-slate-800 space-y-2">
               <div class="flex justify-between"><span class="text-slate-400">Detected Structure</span><span id="lens-structure" class="font-bold text-slate-300">Not analyzed</span></div>
@@ -936,12 +941,62 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
         ];
         notes.textContent = sections.join('\\n');
         badge.textContent = (data.signal || 'WAIT')+' · '+(data.trade_quality || 'NO_SETUP')+' · '+(data.confidence ?? 0)+'/100';
-        showToast('Trade Lens analysis completed. Check the evidence and invalidation.');
+        lastLensSpeech = buildLensSpeech(data, pair, activeTf);
+        const voiceStatus = document.getElementById('lens-voice-status');
+        if (voiceStatus) voiceStatus.textContent = 'Analysis complete. Eric AI is preparing the spoken explanation…';
+        const spoken = await speakText(lastLensSpeech);
+        if (voiceStatus) voiceStatus.textContent = spoken ? 'Eric AI is speaking the full screenshot explanation.' : 'Written analysis ready. Device voice is unavailable; tap Hear to retry.';
+        showToast('Trade Lens analysis completed. Eric AI is explaining the evidence aloud.');
       } catch (error) {
         badge.textContent = 'Analysis unavailable'; notes.textContent = error.message || 'Screenshot analysis failed.';
         showToast(error.message || 'Screenshot analysis failed.');
       } finally { button.disabled = false; }
     }
+
+    let lastLensSpeech = '';
+    function buildLensSpeech(data, pair, timeframe) {
+      const list = value => Array.isArray(value) && value.length ? value.join('. ') : 'Not confirmed from this screenshot.';
+      const signal = String(data.signal || 'WAIT').toUpperCase();
+      const quality = data.trade_quality || 'NO_SETUP';
+      const parts = [
+        `Eric AI screenshot analysis for ${pair}, ${timeframe} timeframe.`,
+        `Decision: ${signal}. Trade quality: ${quality}. Confidence score: ${data.confidence ?? 'not established'} out of 100.`,
+        `Market structure: ${data.structure_summary || data.bias || 'The visible structure is unclear'}.`,
+        `Setup type: ${data.setup_type || 'No confirmed setup'}.`,
+        `Supply and demand zone: ${data.zone_quality || 'Not confirmed'}.`,
+        `Structure break: ${data.structure_break || 'Not confirmed'}.`,
+        `Higher timeframe alignment: ${data.htf_alignment || 'Cannot be verified from this screenshot alone'}.`,
+        `Liquidity evidence: ${data.liquidity_evidence || 'No clear sweep or reclaim confirmed'}.`,
+        `Potential entry area: ${data.entry_zone || 'No valid entry'}.`,
+        `Stop loss: ${data.stop_loss || 'Not established'}.`,
+        `First target: ${data.tp1 || 'Not established'}. Second target: ${data.tp2 || 'Not established'}.`,
+        `Risk to reward: ${data.risk_reward || 'Not established'}.`,
+        `Why this decision: ${list(data.reasons)}.`,
+        `Entry trigger: ${data.entry_trigger || 'Wait for a clear confirmation candle and retest'}.`,
+        `Invalidation: ${data.invalidation || 'The setup has no verified invalidation level'}.`,
+        `Risk warnings: ${list(data.risk_flags)}.`,
+        `Evidence still missing: ${list(data.evidence_gaps)}.`,
+        `Visible chart tools: ${list(data.visible_tools)}. Visible drawings: ${list(data.visible_drawings)}.`,
+        `Final assessment: ${data.summary || 'There is not enough visible evidence to justify a trade.'}`,
+        signal === 'WAIT' || signal === 'NO TRADE'
+          ? 'No trade is recommended. Do not force an entry. Wait for the missing confirmation and a fresh analysis.'
+          : 'This is a screenshot-based chart interpretation, not a verified live multi-timeframe feed or an order instruction. Confirm current price and risk on your broker before considering any trade.'
+      ];
+      return parts.join(' ');
+    }
+    function stopLensSpeech() {
+      try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch {}
+      const status = document.getElementById('lens-voice-status');
+      if (status) status.textContent = 'Voice stopped.';
+    }
+    document.getElementById('btn-lens-speak')?.addEventListener('click', async () => {
+      if (!lastLensSpeech) { showToast('Analyze a screenshot first.'); return; }
+      const status = document.getElementById('lens-voice-status');
+      if (status) status.textContent = 'Eric AI is explaining the screenshot…';
+      const ok = await speakText(lastLensSpeech);
+      if (status) status.textContent = ok ? 'Eric AI is speaking the full analysis.' : 'Voice is unavailable on this device.';
+    });
+    document.getElementById('btn-lens-stop')?.addEventListener('click', stopLensSpeech);
 
     document.getElementById('btn-analyze-chart').addEventListener('click', runLensAnalysis);
     document.getElementById('btn-sample-chart').addEventListener('click', () => runLensAnalysis('Sample Setup Loaded'));
@@ -1044,32 +1099,36 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
       }
     });
 
-    // Eric V15.0 Voice & Interactive Explanation Engine
+    // Eric AI voice engine: prefer cancellable device speech, then the native TTS fallback.
     async function speakText(text) {
       try {
-        if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PatwinTTS) {
-          await window.Capacitor.Plugins.PatwinTTS.speak({
-            text,
-            lang: 'en-US',
-            rate: 1.0,
-            pitch: 1.0,
-            volume: 1.0,
-            category: 'ambient'
-          });
-          return;
+        if ('speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(text);
+          utter.lang = 'en-US';
+          utter.rate = 0.94;
+          utter.pitch = 1.12;
+          const chooseVoice = () => {
+            const voices = window.speechSynthesis.getVoices();
+            const english = voices.filter(v => /^en/i.test(v.lang));
+            const female = english.find(v => /female|samantha|zira|aria|jenny|susan|karen|moira|tessa|victoria|google.*uk.*female/i.test(v.name));
+            const preferred = female || english.find(v => /google.*english|english.*(uk|us)/i.test(v.name)) || english[0] || voices[0];
+            if (preferred) utter.voice = preferred;
+          };
+          chooseVoice();
+          if (!utter.voice) window.speechSynthesis.onvoiceschanged = chooseVoice;
+          window.speechSynthesis.speak(utter);
+          return true;
         }
       } catch {}
       try {
-        if (!('speechSynthesis' in window)) return;
-        window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(text);
-        utter.rate = 1.0;
-        utter.pitch = 0.95;
-        const voices = window.speechSynthesis.getVoices();
-        const pref = voices.find(v => /en/i.test(v.lang) && /male|daniel|david|google/i.test(v.name)) || voices[0];
-        if (pref) utter.voice = pref;
-        window.speechSynthesis.speak(utter);
+        const tts = window.Capacitor?.Plugins?.PatwinTTS;
+        if (tts?.speak) {
+          await tts.speak({text, lang:'en-US', rate:0.94, pitch:1.12, volume:1.0, category:'ambient'});
+          return true;
+        }
       } catch {}
+      return false;
     }
 
     function appendTrishChat(sender, text) {

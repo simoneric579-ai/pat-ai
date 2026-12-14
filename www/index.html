@@ -929,15 +929,24 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
         set('sd-htf', data.htf_alignment || 'Not available from image');
         set('sd-sweep', data.liquidity_evidence || 'Not confirmed');
         const sections = [
-          'SETUP: '+(data.setup_type || 'No valid setup'),
-          'WHY: '+((data.reasons || []).join(' • ') || 'No supporting reasons'),
-          'ENTRY TRIGGER: '+(data.entry_trigger || 'Wait for confirmation'),
-          'INVALIDATION: '+(data.invalidation || 'Not established'),
-          'RISK FLAGS: '+((data.risk_flags || []).join(' • ') || 'None identified from screenshot'),
-          'EVIDENCE GAPS: '+((data.evidence_gaps || []).join(' • ') || 'None stated'),
-          'VISIBLE TOOLS: '+((data.visible_tools || []).join(' • ') || 'Not clearly identifiable'),
-          'VISIBLE DRAWINGS: '+((data.visible_drawings || []).join(' • ') || 'None clearly visible'),
-          'SUMMARY: '+(data.summary || 'No reliable setup identified.')
+          'DECISION: '+(data.signal || 'WAIT')+' • '+(data.trade_quality || 'NO_SETUP')+' • '+(data.confidence ?? 0)+'/100 evidence completeness (not win probability)',
+          'OBSERVABLE FACTS: '+((data.observable_facts || []).join(' • ') || 'No sufficiently clear facts could be verified'),
+          'CANDLE-BY-CANDLE SEQUENCE: '+((data.candle_sequence || []).join(' → ') || 'Sequence not reliably readable'),
+          'MARKET INTERPRETATION: '+((data.interpretation || []).join(' • ') || data.structure_summary || 'Not established'),
+          'STRUCTURE: '+(data.structure_summary || 'Unclear')+' • Break: '+(data.structure_break || 'Not confirmed'),
+          'SUPPLY / DEMAND AUDIT: '+(data.zone_assessment || data.zone_quality || 'No valid institutional zone confirmed')+' • Grade: '+(data.zone_grade || 'NO_SETUP')+' • Freshness: '+(data.zone_freshness || 'Unknown'),
+          'LIQUIDITY: '+(data.liquidity_evidence || 'No reliable sweep/reclaim confirmation'),
+          'WHY THIS DECISION: '+((data.reasons || []).join(' • ') || data.decision_explanation || 'Insufficient confluence'),
+          'ENTRY TRIGGER: '+(data.entry_trigger || 'Wait for confirmation')+' • Visible: '+(data.trigger_visible ? 'Yes' : 'No'),
+          'TRADE LEVELS: '+(data.price_levels_readable ? ('Entry '+data.entry_price+' • SL '+data.stop_price+' • TP1 '+data.tp1_price+' • TP2 '+data.tp2_price) : 'Not reliably readable; no trade levels approved'),
+          'RISK / INVALIDATION: '+(data.invalidation || 'Not established')+' • '+((data.risk_flags || []).join(' • ') || 'No obvious visual risk flag identified'),
+          'WHAT MUST HAPPEN NEXT: '+(data.next_confirmation || data.confirmation_needed || 'Wait for a fresh confirmed trigger'),
+          'EVIDENCE GAPS: '+((data.evidence_gaps || []).join(' • ') || 'See chart limitations below'),
+          'CHART READABILITY: '+(data.chart_readability || 'Some details may not be legible'),
+          'HIGHER TIMEFRAME: '+(data.htf_alignment || 'Not shown; cannot be inferred from this screenshot'),
+          'VISIBLE TOOLS / DRAWINGS: '+((data.visible_tools || []).join(' • ') || 'Not clear')+' / '+((data.visible_drawings || []).join(' • ') || 'None reliably identified'),
+          'LIMITATION: Screenshot-only interpretation. No live candles, news, DOM, footprint or broker feed was requested.',
+          'FINAL ASSESSMENT: '+(data.decision_explanation || data.summary || 'No reliable setup identified.')
         ];
         notes.textContent = sections.join('\\n');
         badge.textContent = (data.signal || 'WAIT')+' · '+(data.trade_quality || 'NO_SETUP')+' · '+(data.confidence ?? 0)+'/100';
@@ -961,10 +970,13 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
       const parts = [
         `Eric AI screenshot analysis for ${pair}, ${timeframe} timeframe.`,
         `Decision: ${signal}. Trade quality: ${quality}. Confidence score: ${data.confidence ?? 'not established'} out of 100.`,
+        `Observable chart facts: ${list(data.observable_facts)}.`,
+        `Candle sequence: ${list(data.candle_sequence)}.`,
         `Market structure: ${data.structure_summary || data.bias || 'The visible structure is unclear'}.`,
+        `Interpretation: ${list(data.interpretation)}.`,
         `Setup type: ${data.setup_type || 'No confirmed setup'}.`,
-        `Supply and demand zone: ${data.zone_quality || 'Not confirmed'}.`,
-        `Structure break: ${data.structure_break || 'Not confirmed'}.`,
+        `Supply and demand audit: ${data.zone_assessment || data.zone_quality || 'Not confirmed'}. Grade ${data.zone_grade || 'NO_SETUP'}. Freshness ${data.zone_freshness || 'unknown'}.`,
+        `Structure break: ${data.structure_break || 'Not confirmed'}. Confirmed: ${data.structure_break_confirmed ? 'yes' : 'no'}.`,
         `Higher timeframe alignment: ${data.htf_alignment || 'Cannot be verified from this screenshot alone'}.`,
         `Liquidity evidence: ${data.liquidity_evidence || 'No clear sweep or reclaim confirmed'}.`,
         `Potential entry area: ${data.entry_zone || 'No valid entry'}.`,
@@ -972,12 +984,14 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
         `First target: ${data.tp1 || 'Not established'}. Second target: ${data.tp2 || 'Not established'}.`,
         `Risk to reward: ${data.risk_reward || 'Not established'}.`,
         `Why this decision: ${list(data.reasons)}.`,
-        `Entry trigger: ${data.entry_trigger || 'Wait for a clear confirmation candle and retest'}.`,
+        `Entry trigger: ${data.entry_trigger || 'Wait for a clear confirmation candle and retest'}. Visible: ${data.trigger_visible ? 'yes' : 'no'}.`,
         `Invalidation: ${data.invalidation || 'The setup has no verified invalidation level'}.`,
+        `Next confirmation required: ${data.next_confirmation || data.confirmation_needed || 'Wait for new evidence'}.`,
         `Risk warnings: ${list(data.risk_flags)}.`,
         `Evidence still missing: ${list(data.evidence_gaps)}.`,
+        `Chart readability: ${data.chart_readability || 'Some details may not be legible'}.`,
         `Visible chart tools: ${list(data.visible_tools)}. Visible drawings: ${list(data.visible_drawings)}.`,
-        `Final assessment: ${data.summary || 'There is not enough visible evidence to justify a trade.'}`,
+        `Final assessment: ${data.decision_explanation || data.summary || 'There is not enough visible evidence to justify a trade.'}`,
         signal === 'WAIT' || signal === 'NO TRADE'
           ? 'No trade is recommended. Do not force an entry. Wait for the missing confirmation and a fresh analysis.'
           : 'This is a screenshot-based chart interpretation, not a verified live multi-timeframe feed or an order instruction. Confirm current price and risk on your broker before considering any trade.'

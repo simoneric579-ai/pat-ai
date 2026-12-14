@@ -88,14 +88,14 @@ async function sd(req:Request,env:Env){
  const mode:string="standard";
  const intervalMap:Record<string,string>={M5:"5min",M15:"15min",M30:"30min",H1:"1h",H4:"4h",D1:"1day"};
  if(!env.TWELVE_DATA_API_KEY&&!env.FINNHUB_API_KEY)return json({error:"No live market-data provider is configured. Eric will not analyze browser-supplied or simulated candles."},503);
- let candles:LiveCandleSet,price:number,primaryQuoteSource="Twelve Data",latestCandleAgeSeconds=0;
+ let candles:LiveCandleSet,price:number,primaryQuoteSource="Twelve Data",latestCandleAgeSeconds=0,candleAgeSeconds=0,quote:any,liveRows!:LiveCandleSet;
  try{
-  const [liveRows,priceResponse]=await Promise.all([
+  const [rows,priceResponse]=await Promise.all([
    fetchLiveCandles(env,symbol,intervalMap[tf]!,100),
    fetchLiveQuote(env,symbol)
   ]);
-  const quote:any=priceResponse;primaryQuoteSource=String(quote.source||"Twelve Data");
-  const candleAgeSeconds=Math.max(0,(Date.now()-Date.parse(String(liveRows.feedTimestamp||"")))/1000);
+  liveRows=rows;quote=priceResponse;primaryQuoteSource=String(quote.source||"Twelve Data");
+  candleAgeSeconds=Math.max(0,(Date.now()-Date.parse(String(liveRows.feedTimestamp||"")))/1000);
   if(!Number.isFinite(Number(quote.price))||Number(quote.price)<=0||quote.stale||liveRows.feedStale)throw new Error("Fresh verified live candles and quote are required.");
   if(!Number.isFinite(candleAgeSeconds)||candleAgeSeconds>90)throw new Error("OHLC snapshot is "+(Number.isFinite(candleAgeSeconds)?Math.round(candleAgeSeconds):"unknown")+" seconds old; refresh is required before publishing a signal.");
   if(primaryQuoteSource!==liveRows.feedSource)throw new Error("Live quote source ("+primaryQuoteSource+") does not match OHLC source ("+liveRows.feedSource+"). Cross-feed prices cannot validate one trade plan.");

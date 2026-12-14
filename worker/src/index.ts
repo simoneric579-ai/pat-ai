@@ -263,7 +263,7 @@ async function ericCouncil(req:Request,env:Env){
  if(!b||typeof b!=="object")return json({error:"A JSON market context is required."},400);
  const symbol=String(b.symbol||"XAUUSD").toUpperCase(),tf=String(b.timeframe||"H1").toUpperCase();
  if(!/^[A-Z0-9._-]{3,24}$/.test(symbol)||!["M5","M15","M30","H1","H4","D1"].includes(tf))return json({error:"Invalid symbol or timeframe."},400);
- if(!env.TWELVE_DATA_API_KEY&&!env.FINNHUB_API_KEY)return json({error:"No live market-data provider is configured. Council will not use browser-supplied candles."},503);
+ if(!hasMarketProvider(env))return json({error:"No live market-data provider is configured. Council will not use browser-supplied candles."},503);
  const tfIntervals:Record<string,string>={H4:"4h",H1:"1h",M15:"15min",M5:"5min"};
  let candles:LiveCandleSet=[],verifiedPrice:number|null=null;
  try{
@@ -544,7 +544,7 @@ const MARKET_MAP:Record<string,string>={XAUUSD:"XAU/USD",XAGUSD:"XAG/USD",XPTUSD
 function providerSymbol(s:string){if(MARKET_MAP[s])return MARKET_MAP[s];if(/^[A-Z]{6}$/.test(s))return s.slice(0,3)+"/"+s.slice(3);return s;}
 async function marketUniverse(){return json({groups:MARKET_UNIVERSE,source:"Patwin supported-symbol catalogue"});}
 async function marketWatch(url:URL,env:Env){
- if(!env.TWELVE_DATA_API_KEY&&!env.FINNHUB_API_KEY)return json({error:"Configure Twelve Data or Finnhub market-data credentials."},503);
+ if(!hasMarketProvider(env))return json({error:"Configure Twelve Data or Finnhub market-data credentials."},503);
  const requested=(url.searchParams.get("symbols")||"").split(",").map(x=>x.trim().toUpperCase()).filter(Boolean);
  const allowed=new Set(MARKET_UNIVERSE.flatMap(g=>g.symbols));
  const symbols=(requested.length?requested:MARKET_UNIVERSE.flatMap(g=>g.symbols)).filter(s=>allowed.has(s)).slice(0,100);
@@ -632,7 +632,7 @@ async function fetchLiveQuote(env:Env,symbol:string):Promise<QuoteResult>{
  });const timestamp=p.timestamp||new Date(Number(p.__storedAt)||Date.now()).toISOString(),age=(Date.now()-Date.parse(String(timestamp)))/1000;return {price:Number(p.price),source:p.source,timestamp,stale:!!p.__stale||!Number.isFinite(age)||age>60};
 }
 async function liveCurrencyHeatmap(env:Env){
- if(!env.TWELVE_DATA_API_KEY&&!env.FINNHUB_API_KEY)return json({error:"Configure Twelve Data or Finnhub market-data credentials."},503);
+ if(!hasMarketProvider(env))return json({error:"Configure Twelve Data or Finnhub market-data credentials."},503);
  const fxGroups=MARKET_UNIVERSE.filter(g=>g.group==="Forex majors");
  const pairs=fxGroups.flatMap(g=>g.symbols);
  const changes:{symbol:string;base:string;quote:string;changePct:number}[]=[];
@@ -958,7 +958,7 @@ async function institutionalSignal(req:Request,env:Env){
  const symbol=String(b.symbol||"XAUUSD").toUpperCase();
  if(!/^[A-Z0-9._-]{3,24}$/.test(symbol))return json({error:"Invalid symbol."},400);
  const names=["H4","H1","M15","M5"],data:any={};
- if(!env.TWELVE_DATA_API_KEY&&!env.FINNHUB_API_KEY)return json({engine:"Patwin Institutional Signal Engine",symbol,decision:"WAIT",score:0,blocked:true,reason:"No live provider is configured; no client-supplied candle data was accepted."},503);
+ if(!hasMarketProvider(env))return json({engine:"Patwin Institutional Signal Engine",symbol,decision:"WAIT",score:0,blocked:true,reason:"No live provider is configured; no client-supplied candle data was accepted."},503);
  const intervals:Record<string,string>={H4:"4h",H1:"1h",M15:"15min",M5:"5min"};
  const liveSets=await Promise.all(names.map(async name=>{try{return [name,await fetchLiveCandles(env,symbol,intervals[name]!,80)] as const;}catch(e){return [name,[]] as const;}}));
  for(const [name,rows] of liveSets)data[name]=rows;
@@ -1032,7 +1032,7 @@ async function ericMultiPairScan(req:Request,env:Env){
  const unknown=symbols.filter((x:string)=>!universe.includes(x));
  if(unknown.length)return json({error:"Unsupported symbols: "+unknown.join(", ")},400);
  if(symbols.length>8)return json({error:"Scan up to 8 symbols per batch to protect market-data rate limits."},400);
- if(!env.TWELVE_DATA_API_KEY&&!env.FINNHUB_API_KEY)return json({error:"No live market-data provider is configured."},503);
+ if(!hasMarketProvider(env))return json({error:"No live market-data provider is configured."},503);
  const results:any[]=new Array(symbols.length);let cursor=0;
  async function run(){while(cursor<symbols.length){const i=cursor++,symbol=symbols[i]!;try{
    const response=await institutionalSignal(new Request("https://patwin-internal/api/institutional-signal",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbol})}),env);

@@ -1316,7 +1316,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
     setText('sd-htf',d.timeframes_checked?.length?d.timeframes_checked.join(' / '):'Not checked');
     const allReasons=(d.reasons||d.why_we_take_trade||[]).join(' ').toLowerCase();
     setText('sd-sweep',d.liquidity_evidence?.entry_timeframe?.sweeps?.length?'OHLC sweep candidate detected':'Not confirmed');
-    const liq=d.liquidity_evidence?.entry_timeframe;const structure=d.market_structure_evidence?.entry_timeframe;const gate=d.market_structure_evidence||{};setText('setup-liquidity',liq?('Swing structure: '+(structure?.bias||'unknown')+' • BOS: '+(structure?.bos?.direction||'none')+' • Recent sweep: '+(gate.confirmed_recent_sweep?'CONFIRMED':'NO')+' • Post-sweep displacement: '+(gate.post_sweep_displacement?'CONFIRMED':'NO')+' • Equal highs: '+(liq.equal_highs||[]).length+' • Equal lows: '+(liq.equal_lows||[]).length+' • FVG candidates: '+(liq.fair_value_gaps||[]).length):'Liquidity evidence unavailable');
+    const liq=d.liquidity_evidence?.entry_timeframe;const structure=d.market_structure_evidence?.entry_timeframe;const gate=d.market_structure_evidence||{};const flow=d.order_flow_evidence?.order_flow||{};setText('setup-liquidity',liq?('Swing structure: '+(structure?.bias||'unknown')+' • BOS: '+(structure?.bos?.direction||'none')+' • Recent sweep: '+(gate.confirmed_recent_sweep?'CONFIRMED':'NO')+' • M5 sweep + displacement: '+(gate.m5_sweep_confirmed&&gate.m5_displacement_confirmed?'CONFIRMED':'NO')+' • Pressure: '+(flow.pressure||'unknown')+' ('+(flow.score??'—')+'/100 proxy) • Equal highs: '+(liq.equal_highs||[]).length+' • Equal lows: '+(liq.equal_lows||[]).length+' • FVG candidates: '+(liq.fair_value_gaps||[]).length):'Liquidity evidence unavailable');
 
     const bq=d.biquote_confirmation||{};
     setText('setup-biquote-status',bq.status==='live'?'LIVE • '+(bq.cross_feed_status||'reference check')+' • quote age '+(bq.quote_age_seconds??'—')+'s':bq.status==='unavailable'?'UNAVAILABLE • '+(bq.error||'No secondary quote'):'Not checked');
@@ -1374,7 +1374,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
     ['setup-event-list','setup-zones','setup-reasons'].forEach(id=>{const box=$(id);if(box){box.replaceChildren();box.textContent=message;}});
   }
   async function runSupplyDemandImpl(selectedSymbol=symbol()){
-    const mode='standard';
+    const mode='institutional';
     const timeframe=tf();
     if(mode==='scalping'&&!['M5','M15'].includes(timeframe)){
       throw new Error('Institutional Scalping requires M5 or M15 entry timeframe. Select M5 or M15 first.');
@@ -1389,7 +1389,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
     // and could make the UI wait on a different snapshot from the analysis engine.
     setText('setup-signal-status','ANALYZING VERIFIED CLOSED CANDLES');
     setText('scan-summary','Live data received by the Worker. Validating structure, zones, confirmation and risk gates…');
-    const d=await request('/api/supply-demand/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:selectedSymbol,timeframe,analysisMode:mode})});
+    const d=await request('/api/supply-demand/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:selectedSymbol,timeframe,analysisMode:mode,requireInstitutionalTimeframes:true})});
     // Record the Worker-verified OHLC and quote snapshot separately for the dashboard readiness state.
     // Normalize provider/Worker response aliases before applying the strict evidence gates.
     // XAU/USD and XAUUSD are the same instrument; punctuation must not create a false mismatch.
@@ -1428,7 +1428,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
     try{
       let ownerId=localStorage.getItem('patwin_eric_learning_id');
       if(!ownerId){ownerId=crypto.randomUUID?crypto.randomUUID():('local-'+Date.now()+'-'+Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>x.toString(16).padStart(2,'0')).join(''));localStorage.setItem('patwin_eric_learning_id',ownerId);}
-      await request('/api/eric/journal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({owner_id:ownerId,type:'SIGNAL',symbol:selectedSymbol,decision:d.signal||'WAIT',signal_id:String(d.setup_record_id||('eric-'+selectedSymbol+'-'+Date.now())),strategy_version:'20.0-sd-fast',timeframe,score:d.confidence??0,market_timestamp:d.institutional_evidence?.generated_at_utc||new Date().toISOString(),evidence:d.institutional_evidence||{summary:d.summary,reasons:d.reasons}})});
+      await request('/api/eric/journal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({owner_id:ownerId,type:'SIGNAL',symbol:selectedSymbol,decision:d.signal||'WAIT',signal_id:String(d.setup_record_id||('eric-'+selectedSymbol+'-'+Date.now())),strategy_version:'21.0-institutional-mtf',timeframe,score:d.confidence??0,market_timestamp:d.institutional_evidence?.generated_at_utc||new Date().toISOString(),evidence:d.institutional_evidence||{summary:d.summary,reasons:d.reasons}})});
     }catch(error){console.info('Eric V15 journal unavailable:',error.message);}
     return d;
   }

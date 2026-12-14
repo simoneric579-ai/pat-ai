@@ -479,21 +479,19 @@ async function fetchLiveEconomicEvents(env:Env,currencies:string[]):Promise<{eve
    const response=await fetch(url,{headers});
    const payload:any=await response.json().catch(()=>({}));
    if(!response.ok||payload.error||!Array.isArray(payload.data?.events))throw Error(String(payload.error?.message||payload.message||"Helious calendar request failed ("+response.status+")."));
-   const events:CalendarEvent[]=payload.data.events.map((item:any,index:number)=>{
+   const events:any[]=payload.data.events.map((item:any,index:number)=>{
     const rawTime=String(item.datetime_utc||"");
     const date=new Date(rawTime);
     if(!Number.isFinite(date.getTime()))return null;
     const country=String(item.country||"").toUpperCase(),currency=countryCurrency[country]||country;
-    const mins=Math.round((date.getTime()-now.getTime())/60000),impact=normalizeImpact(item.impact);
+    const impact=normalizeImpact(item.impact);
     const actual=item.actual==null?null:String(item.actual),estimate=item.forecast==null?null:String(item.forecast),previous=item.previous==null?null:String(item.previous);
-    const scored=scoreEventVolatility(impact,mins,actual,estimate,previous);
-    return {id:String(item.id||("hel-"+index+"-"+currency)),currency,title:String(item.title||"Economic release"),impact,time_utc:date.toISOString(),minutes_from_now:mins,actual,estimate,previous,...scored,release_status:String(item.status||"unknown"),surprise:item.surprise==null?undefined:String(item.surprise),sigma:Number.isFinite(Number(item.sigma))?Number(item.sigma):undefined};
-   }).filter((event:any)=>event&&event.minutes_from_now>=-120&&event.minutes_from_now<=lookahead*60&&(!allowed.size||allowed.has(event.currency)))
-    .sort((a:CalendarEvent,b:CalendarEvent)=>Math.abs(a.minutes_from_now)-Math.abs(b.minutes_from_now)).slice(0,40);
+    return {id:String(item.id||("hel-"+index+"-"+currency)),currency,title:String(item.title||"Economic release"),impact,time_utc:date.toISOString(),actual,estimate,previous,release_status:String(item.status||"unknown"),surprise:item.surprise==null?undefined:String(item.surprise),sigma:Number.isFinite(Number(item.sigma))?Number(item.sigma):undefined};
+   }).filter((event:any)=>event);
    return {events,provider_summary:String(payload.summary||""),provider_meta:payload.meta||{},provider_source:"Helious economic calendar"};
   });
   if(cached.__stale)throw Error("Helious calendar cache is stale because its refresh failed.");
-  if(Array.isArray(cached.events))return {events:cached.events,source:"helious_free_delayed",delay_seconds:3600};
+  if(Array.isArray(cached.events)){const events:CalendarEvent[]=cached.events.map((event:any)=>{const mins=Math.round((Date.parse(String(event.time_utc))-now.getTime())/60000),impact=normalizeImpact(event.impact);return {...event,minutes_from_now:mins,...scoreEventVolatility(impact,mins,event.actual,event.estimate,event.previous)};}).filter((event:CalendarEvent)=>event.minutes_from_now>=-120&&event.minutes_from_now<=lookahead*60&&(!allowed.size||allowed.has(event.currency))).sort((x:CalendarEvent,y:CalendarEvent)=>Math.abs(x.minutes_from_now)-Math.abs(y.minutes_from_now)).slice(0,40);return {events,source:"helious_free_delayed",delay_seconds:3600};}
  }catch(heliousError){
   // Finnhub remains a fallback for users who already configured it.
   if(!env.FINNHUB_API_KEY)return {events:[],source:"unavailable",error:"Helious free calendar unavailable: "+(heliousError instanceof Error?heliousError.message:"request failed")};
@@ -535,7 +533,7 @@ async function news(req:Request,env:Env){
  let briefing="AI briefing unavailable. ";let aiStatus="unavailable";
  try{briefing=await ai(env,[{role:"user",parts:[{text:prompt}]}],"You are Eric running News IQ inside Patwin AI. Translate verified economic calendar data into practical Supply & Demand risk rules. Never invent events, prices, outcomes or guarantees.");aiStatus="available";}
  catch(e){briefing+="Calendar and risk data are still shown below without an AI-generated interpretation. "+(e instanceof Error?e.message:"Gemini request failed.");}
- const report={source,calendar_status:source==="finnhub_live"||source==="helious_free_delayed"?"verified_macro_calendar":"unavailable_no_verified_macro_calendar",calendar_error:calendarError||null,calendar_delay_seconds:source==="helious_free_delayed"?3600:0,calendar_freshness:source==="helious_free_delayed"?"Helious free tier is delayed by up to 60 minutes; event schedule is useful for risk planning, but actual release values may arrive late.":"Live provider timing applies when Finnhub is connected.",provider_attribution:source==="helious_free_delayed"?"Helious economic calendar — https://helious.io/developers/economic-calendar-api/":null,ai_status:aiStatus,data_scope:"Twelve Data supplies market OHLC; Helious supplies the free delayed macroeconomic calendar by default, with Finnhub as an optional live fallback when configured.",generated_at_utc:new Date().toISOString(),overall_volatility_score:overallScore,overall_risk_tier:overallTier,trading_guidance:tradingGuidance,events,eric_briefing:briefing};
+ const report={source,calendar_status:source==="finnhub_live"||source==="helious_free_delayed"?"verified_macro_calendar":"unavailable_no_verified_macro_calendar",calendar_error:calendarError||null,calendar_delay_seconds:source==="helious_free_delayed"?3600:0,calendar_snapshot_cache_seconds:source==="helious_free_delayed"?72000:0,calendar_freshness:source==="helious_free_delayed"?"Helious free tier is delayed by up to 60 minutes. Patwin refreshes its snapshot about every 20 hours to conserve free credits, so actual release values may be older; use scheduled times for risk planning, not real-time release confirmation.":"Live provider timing applies when Finnhub is connected.",provider_attribution:source==="helious_free_delayed"?"Helious economic calendar — https://helious.io/developers/economic-calendar-api/":null,ai_status:aiStatus,data_scope:"Twelve Data supplies market OHLC; Helious supplies the free delayed macroeconomic calendar by default, with Finnhub as an optional live fallback when configured.",generated_at_utc:new Date().toISOString(),overall_volatility_score:overallScore,overall_risk_tier:overallTier,trading_guidance:tradingGuidance,events,eric_briefing:briefing};
  return json(report);
 }
 

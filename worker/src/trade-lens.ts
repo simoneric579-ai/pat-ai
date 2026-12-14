@@ -70,10 +70,12 @@ export async function analyzeTradeLens(request:Request,env:TradeLensEnv):Promise
   const lo=num(a.entry_low),hi=num(a.entry_high),sl=num(a.stop_loss),t1=num(a.tp1),t2=num(a.tp2);
   const side=a.bias==="Bullish"?"BUY":a.bias==="Bearish"?"SELL":"WAIT";
   const entry=lo!==null&&hi!==null?(lo+hi)/2:null;
-  const risk=entry!==null&&sl!==null?Math.abs(entry-sl):null;
-  const reward=entry!==null&&t1!==null?Math.abs(t1-entry):null;
-  const rr=risk&&reward?reward/risk:null;
-  const geometry=side==="BUY"?!!(entry!==null&&sl!==null&&t1!==null&&sl<entry&&t1>entry):side==="SELL"?!!(entry!==null&&sl!==null&&t1!==null&&sl>entry&&t1<entry):false;
+  // Use the worst edge of the entry zone so the displayed R multiple is conservative.
+  const risk=side==="BUY"&&hi!==null&&sl!==null?hi-sl:side==="SELL"&&lo!==null&&sl!==null?sl-lo:null;
+  const reward=side==="BUY"&&hi!==null&&t1!==null?t1-hi:side==="SELL"&&lo!==null&&t1!==null?lo-t1:null;
+  const rr=risk!==null&&reward!==null&&risk>0&&reward>0?reward/risk:null;
+  // Stop must sit beyond the entire entry zone; TP1 must clear the opposite edge.
+  const geometry=side==="BUY"?!!(lo!==null&&hi!==null&&sl!==null&&t1!==null&&sl<lo&&t1>hi):side==="SELL"?!!(lo!==null&&hi!==null&&sl!==null&&t1!==null&&sl>hi&&t1<lo):false;
   const qualifies=side!=="WAIT"&&allFlags&&score>=80&&geometry&&rr!==null&&rr>=1.5&&lo!==null&&hi!==null&&lo<=hi;
   const signal=qualifies?side:"WAIT";
   const reasons=Array.isArray(a.reasons)?a.reasons.map((x:any)=>clean(x,300)).filter(Boolean).slice(0,10):[];

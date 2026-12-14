@@ -87,6 +87,15 @@ jobs:
           echo "PATWIN_TEST_COOKIE=$cookie" >> "$GITHUB_ENV"
           curl --silent --fail -H "Cookie: $cookie" http://127.0.0.1:8787/health > /tmp/patwin-health.json
           grep -q '"status":"ok"' /tmp/patwin-health.json
+      - name: Test OANDA and MT5 provider configuration guards
+        run: |
+          curl() { command curl --silent -H "Cookie: $PATWIN_TEST_COOKIE" "$@"; }
+          code=$(curl --output /tmp/patwin-oanda-status.json --write-out '%{http_code}' http://127.0.0.1:8787/api/market/oanda/status)
+          test "$code" = "503"
+          grep -q '"configured":false' /tmp/patwin-oanda-status.json
+          code=$(curl --output /tmp/patwin-mt5-status.json --write-out '%{http_code}' http://127.0.0.1:8787/api/market/mt5/status)
+          test "$code" = "503"
+          grep -q '"configured":false' /tmp/patwin-mt5-status.json
       - name: Test Eric AI council route and validation
         run: |
           curl() { command curl --silent -H "Cookie: $PATWIN_TEST_COOKIE" "$@"; }

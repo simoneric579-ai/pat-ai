@@ -575,11 +575,17 @@ function detectHistoricalZone(rows:LiveCandle[],signalIndex:number){
 }
 
 function scanLiveSupplyDemand(rows:LiveCandle[],price:number,symbol:string,tf:string,mtf:any={}){
- const bars=rows.slice(-80),lastIndex=bars.length-1,last=bars[lastIndex]!;
- const atr=atrAt(bars,lastIndex,14),structure=marketStructureEvidence(bars),intelligence=analyzeMarketIntelligence(bars);
- if(bars.length<35||!(atr>0))return {signal:"WAIT",setup_signal:"NONE",setup_status:"INSUFFICIENT_DATA",reason:"Not enough fresh OHLC history to assess a supply/demand setup.",zones:[],market_structure:structure.bias};
+ const seconds:Record<string,number>={M5:300,M15:900,M30:1800,H1:3600,H4:14400,D1:86400};
+ const interval=seconds[tf]||3600;
+ const isClosed=(c:LiveCandle)=>{const t=Date.parse(c.datetime||"");return Number.isFinite(t)&&Date.now()>=t+interval*1000+2000;};
+ const raw=rows.slice(-100),forming=raw.length&&!isClosed(raw[raw.length-1]!)?raw[raw.length-1]!:null;
+ const bars=raw.filter(isClosed).slice(-80),lastIndex=bars.length-1,last=bars[lastIndex];
+ const atr=lastIndex>=14?atrAt(bars,lastIndex,14):0,structure=marketStructureEvidence(bars),intelligence=analyzeMarketIntelligence(bars),liquidity=liquidityEvidence(bars);
+ const formingTouch:any=forming?{datetime:forming.datetime,high:forming.high,low:forming.low,close:forming.close,body_pct:Number((Math.abs(forming.close-forming.open)/Math.max(forming.high-forming.low,1e-12)*100).toFixed(1)),direction:forming.close>forming.open?"bullish":forming.close<forming.open?"bearish":"doji"}:null;
+ if(bars.length<35||!(atr>0)||!last)return {signal:"WAIT",setup_signal:"NONE",setup_status:"INSUFFICIENT_CLOSED_DATA",reason:"At least 35 verified, fully closed OHLC candles are required. The forming candle is monitored separately and cannot confirm a trade.",zones:[],market_structure:structure.bias,advanced_market_intelligence:intelligence,forming_candle:formingTouch,execution:"ANALYSIS_ONLY"};
+ const higherBiases=Object.entries(mtf).filter(([,v]:any)=>v&&v.status==="derived_from_ohlc").map(([name,v]:any)=>({timeframe:name,bias:v.bias}));
  const candidates:any[]=[];
- const first=Math.max(3,bars.length-45);
+ const first=Math.max(3,bars.length-55);
  for(let start=first;start<=bars.length-5;start++){
   for(let len=1;len<=3;len++){
    const end=start+len-1,departEnd=Math.min(bars.length-2,end+4);
@@ -595,54 +601,73 @@ function scanLiveSupplyDemand(rows:LiveCandle[],price:number,symbol:string,tf:st
    if(down>=baseAtr*1.15&&downBodies>=2&&(!z||down>up))z={type:"supply",pattern:base.every(x=>x.close<=x.open)?"DBD":"RBD",proximal:bodyLow,distal:baseHigh};
    if(!z)continue;
    const lo=Math.min(z.proximal,z.distal),hi=Math.max(z.proximal,z.distal);
-   const later=bars.slice(departEnd+1),touches=later.filter(x=>x.high>=lo&&x.low<=hi).length;
-   if(touches>1)continue;
-   const currentTouch=last.high>=lo&&last.low<=hi;
-   const distance=price<lo?lo-price:price>hi?price-hi:0;
-   const proximity=distance/atr;
-   if(proximity>2.25)continue;
-   const departureAtr=(z.type==="demand"?up:down)/baseAtr;
-   const widthAtr=(hi-lo)/baseAtr;
-   const aligned=z.type==="demand"?structure.bias==="bullish":structure.bias==="bearish";
-   const opposed=z.type==="demand"?structure.bias==="bearish":structure.bias==="bullish";
+   const priorTouches=bars.slice(departEnd+1,bars.length-1).filter(x=>x.high>=lo&&x.low<=hi).length;
+   if(priorTouches>1)continue;
+   const lastClosedTouch=last.high>=lo&&last.low<=hi;
+   const formingTouches=!!forming&&forming.high>=lo&&forming.low<=hi;
+   const currentTouch=lastClosedTouch||formingTouches||(price>=lo&&price<=hi);
+   const distance=price<lo?lo-price:price>hi?price-hi:0,proximity=distance/atr;
+   if(proximity>2.5)continue;
+   const departureAtr=(z.type==="demand"?up:down)/baseAtr,widthAtr=(hi-lo)/baseAtr;
+   const aligned=z.type==="demand"?structure.bias==="bullish"||structure.bos?.direction==="bullish"||structure.choch?.direction==="bullish":structure.bias==="bearish"||structure.bos?.direction==="bearish"||structure.choch?.direction==="bearish";
+   const opposed=z.type==="demand"?structure.bias==="bearish"&&structure.bos?.direction!=="bullish":structure.bias==="bullish"&&structure.bos?.direction!=="bearish";
    const pdAligned=structure.premium_discount==="unknown"||(z.type==="demand"?structure.premium_discount==="discount":structure.premium_discount==="premium");
-   const sweep=liquidityEvidence(bars).sweeps?.some((x:any)=>z.type==="demand"?x.side==="sell_side_sweep_candidate":x.side==="buy_side_sweep_candidate");
+   const expectedSweep=z.type==="demand"?"sell_side_sweep_candidate":"buy_side_sweep_candidate";
+   const preZoneSweep=(liquidity.sweeps||[]).filter((x:any)=>x.side===expectedSweep&&Number(x.sweep_index)<start&&start-Number(x.sweep_index)<=12).sort((a:any,b:any)=>b.sweep_index-a.sweep_index)[0]||null;
+   const fvgType=z.type==="demand"?"bullish_fvg_candidate":"bearish_fvg_candidate";
+   const fvgAfterDeparture=(liquidity.fair_value_gaps||[]).some((g:any)=>g.type===fvgType&&g.index>=end&&g.index<=departEnd+5);
    const flowAligned=z.type==="demand"?intelligence.order_flow.pressure==="buying_pressure_proxy":intelligence.order_flow.pressure==="selling_pressure_proxy";
    const flowOpposed=z.type==="demand"?intelligence.order_flow.pressure==="selling_pressure_proxy":intelligence.order_flow.pressure==="buying_pressure_proxy";
-   const recentSweep=intelligence.events.some((e:any)=>e.confirmed_on_close&&(z.type==="demand"?e.type==="sell_side_liquidity_sweep_candidate":e.type==="buy_side_liquidity_sweep_candidate"));
-   const score=Math.max(0,Math.min(98,Math.round(35+Math.min(18,departureAtr*6)+Math.max(0,12-widthAtr*12)+(touches===0?12:touches===1?5:0)+(aligned?15:opposed?-20:0)+(pdAligned?5:0)+(sweep?6:0)+(flowAligned?7:flowOpposed?-8:0)+(recentSweep?5:0))));
-   candidates.push({...z,lo,hi,start,end,departEnd,touches,currentTouch,proximity,departureAtr,widthAtr,score,atr:baseAtr,aligned,opposed,pdAligned,sweep,flowAligned,flowOpposed,recentSweep});
+   const htfAligned=higherBiases.filter(x=>x.bias===(z.type==="demand"?"bullish":"bearish"));
+   const htfConflict=higherBiases.filter(x=>x.bias===(z.type==="demand"?"bearish":"bullish"));
+   const departureVolumes=departure.map(x=>Number(x.volume||0)).filter(v=>v>0),priorVolumes=bars.slice(Math.max(0,start-20),start).map(x=>Number(x.volume||0)).filter(v=>v>0);
+   const volumeRatio=departureVolumes.length&&priorVolumes.length?departureVolumes.reduce((a,b)=>a+b,0)/departureVolumes.length/(priorVolumes.reduce((a,b)=>a+b,0)/priorVolumes.length):null;
+   const volumeExpansion=volumeRatio!==null&&volumeRatio>=1.35;
+   const baseCompression=Math.max(0,1-widthAtr/1.35);
+   const score=Math.max(0,Math.min(99,Math.round(28+Math.min(20,departureAtr*6)+baseCompression*9+(priorTouches===0?12:priorTouches===1?4:0)+(aligned?12:opposed?-18:0)+(pdAligned?4:0)+(preZoneSweep?8:0)+(fvgAfterDeparture?5:0)+(flowAligned?6:flowOpposed?-7:0)+(volumeExpansion?5:0)+(htfAligned.length?Math.min(6,htfAligned.length*3):0)-(htfConflict.length?htfConflict.length*8:0))));
+   const evidence=[departureAtr>=1.8?"strong displacement":departureAtr>=1.2?"valid displacement":"weak departure",priorTouches===0?"untouched before current retest":"previously tested",aligned?"structure aligned":opposed?"structure opposed":"structure mixed",preZoneSweep?"pre-formation liquidity sweep":"no pre-formation sweep",fvgAfterDeparture?"post-departure imbalance":"no matching imbalance",volumeExpansion?"departure volume expansion":"no volume expansion",flowAligned?"candle pressure aligned":flowOpposed?"candle pressure opposed":"pressure mixed",htfAligned.length?"higher timeframe alignment":"higher timeframe alignment unverified"];
+   candidates.push({...z,lo,hi,start,end,departEnd,priorTouches,lastClosedTouch,formingTouches,currentTouch,proximity,departureAtr,widthAtr,score,atr:baseAtr,aligned,opposed,pdAligned,preZoneSweep,fvgAfterDeparture,flowAligned,flowOpposed,htfAligned,htfConflict,volumeRatio,volumeExpansion,baseCompression,evidence});
   }
  }
- candidates.sort((a,b)=>b.score-a.score||(a.currentTouch?1:0)-(b.currentTouch?1:0)||a.proximity-b.proximity);
+ candidates.sort((a,b)=>b.score-a.score||(a.priorTouches-b.priorTouches)||a.proximity-b.proximity);
  const z=candidates[0];
- if(!z)return {signal:"WAIT",setup_signal:"NONE",setup_status:"NO_VALID_ZONE",reason:"No fresh, compact supply or demand base with decisive displacement is currently within the monitoring range.",zones:[],market_structure:structure.bias};
- const bullish=last.close>last.open,bearish=last.close<last.open;
+ const marketStory:string[]=[];
+ marketStory.push("Higher-timeframe structure: "+(higherBiases.length?higherBiases.map(x=>x.timeframe+" "+x.bias).join(", "):"not verified")+".");
+ marketStory.push("Closed-candle pressure: "+intelligence.order_flow.pressure.replaceAll("_"," ")+" ("+intelligence.order_flow.score+"/100 proxy).");
+ if(intelligence.events.some((e:any)=>e.confirmed_on_close))marketStory.push("A recent liquidity sweep was confirmed by a candle close; the level is an OHLC-derived proxy.");
+ else marketStory.push("No recent close-confirmed liquidity sweep was found in the monitored closed candles.");
+ if(!z){return {signal:"WAIT",setup_signal:"NONE",setup_status:"NO_VALID_ZONE",reason:"No qualifying institutional-style base and displacement zone is close enough to monitor.",zones:[],market_structure:structure.bias,market_structure_evidence:structure,liquidity_evidence:liquidity,advanced_market_intelligence:intelligence,forming_candle:formingTouch,market_story:[...marketStory,"No zone passed compact-base, displacement, freshness and proximity validation."],summary:"WAIT — no valid institutional-style supply or demand zone is currently available.",execution:"ANALYSIS_ONLY"};}
  const side=z.type==="demand"?"BUY":"SELL";
- const confirmed=z.type==="demand"?z.currentTouch&&bullish&&last.close>z.proximal&&last.close>=last.low+(last.high-last.low)*.68:z.currentTouch&&bearish&&last.close<z.proximal&&last.close<=last.low+(last.high-last.low)*.32;
- const higherBiases=Object.entries(mtf).filter(([,v]:any)=>v&&v.status==="derived_from_ohlc").map(([name,v]:any)=>({timeframe:name,bias:v.bias}));
- const mtfConflict=higherBiases.filter(x=>x.bias===(z.type==="demand"?"bearish":"bullish"));
- const mtfAligned=higherBiases.filter(x=>x.bias===(z.type==="demand"?"bullish":"bearish"));
- const structureAligned=z.aligned&&!z.opposed&&mtfConflict.length===0&&higherBiases.length>=2;
- // Publish a complete conditional plan while pending: use the zone's proximal edge as the planned entry,
- // and put the stop beyond the distal edge with an ATR volatility buffer. Do not imply execution.
- const buffer=atr*.15;
- const plannedEntry=confirmed?price:z.proximal;
- const stop=z.type==="demand"?z.distal-buffer:z.distal+buffer;
- const risk=Math.abs(plannedEntry-stop);
- const target1=z.type==="demand"?plannedEntry+risk*2:plannedEntry-risk*2;
- const target2=z.type==="demand"?plannedEntry+risk*3:plannedEntry-risk*3;
- const rr=risk>0?Math.abs(target1-plannedEntry)/risk:0;
- const validRisk=risk>0&&rr>=1.5&&target1>0&&target2>0&&stop>0&&(z.type==="demand"?stop<plannedEntry&&target1>plannedEntry:stop>plannedEntry&&target1<plannedEntry);
- const actionable=confirmed&&structureAligned&&validRisk&&z.score>=65;
- const status=actionable?"CONFIRMED":z.currentTouch?"ZONE_TOUCHED_AWAITING_REJECTION":"PENDING_RETEST";
+ const confirmedCandleTouches=z.lastClosedTouch;
+ const confirmedRejection=confirmedCandleTouches&&(z.type==="demand"?last.close>last.open&&last.close>z.proximal&&last.close>=last.low+(last.high-last.low)*.68:last.close<last.open&&last.close<z.proximal&&last.close<=last.low+(last.high-last.low)*.32);
+ const formingRejection=!!forming&&z.formingTouches&&(z.type==="demand"?forming.close>forming.open&&forming.close>z.proximal&&forming.close>=forming.low+(forming.high-forming.low)*.68:forming.close<forming.open&&forming.close<z.proximal&&forming.close<=forming.low+(forming.high-forming.low)*.32);
+ const htfConflict=z.htfConflict,htfAlignmentCount=z.htfAligned.length;
+ const structureAligned=z.aligned&&!z.opposed&&htfConflict.length===0&&higherBiases.length>=2&&htfAlignmentCount>=1;
+ const qualityGate=z.score>=70&&z.departureAtr>=1.2&&z.widthAtr<=1.35&&z.priorTouches<=1;
+ const buffer=atr*.20,plannedEntry=z.proximal,stop=z.type==="demand"?z.distal-buffer:z.distal+buffer,risk=Math.abs(plannedEntry-stop);
+ const opposing=candidates.filter((c:any)=>c.type!==z.type).sort((a:any,b:any)=>Math.abs((z.type==="demand"?a.lo-plannedEntry:plannedEntry-a.hi))-Math.abs((z.type==="demand"?b.lo-plannedEntry:plannedEntry-b.hi)))[0];
+ const rawTp1=z.type==="demand"?plannedEntry+risk*2:plannedEntry-risk*2,rawTp2=z.type==="demand"?plannedEntry+risk*3:plannedEntry-risk*3;
+ const opposingDistance=opposing?Math.abs((z.type==="demand"?opposing.lo:opposing.hi)-plannedEntry):Infinity;
+ const tp1=opposingDistance<Infinity?(z.type==="demand"?Math.min(rawTp1,plannedEntry+opposingDistance*.9):Math.max(rawTp1,plannedEntry-opposingDistance*.9)):rawTp1;
+ const tp2=opposingDistance<Infinity?(z.type==="demand"?Math.min(rawTp2,plannedEntry+opposingDistance*.95):Math.max(rawTp2,plannedEntry-opposingDistance*.95)):rawTp2;
+ const rr=risk>0?Math.abs(tp1-plannedEntry)/risk:0;
+ const validRisk=risk>0&&rr>=1.5&&tp1>0&&tp2>0&&stop>0&&(z.type==="demand"?stop<plannedEntry&&tp1>plannedEntry:stop>plannedEntry&&tp1<plannedEntry);
+ const actionable=!!confirmedRejection&&structureAligned&&qualityGate&&validRisk&&z.score>=75;
+ const status=actionable?"CONFIRMED":formingRejection?"FORMING_REJECTION_CANDIDATE":z.formingTouches?"FORMING_ZONE_INTERACTION":z.lastClosedTouch?"ZONE_TOUCHED_AWAITING_CONFIRMATION":z.currentTouch?"PRICE_AT_ZONE":"PENDING_RETEST";
  const entry_status=actionable?"ENTRY_ZONE_ACTIVE":"PENDING_ZONE_RETEST";
- const reason=z.type==="demand"?"Fresh demand formed by "+z.pattern+" base with "+z.departureAtr.toFixed(1)+" ATR bullish displacement.":"Fresh supply formed by "+z.pattern+" base with "+z.departureAtr.toFixed(1)+" ATR bearish displacement.";
- const flowReason=z.flowAligned?"Recent candle-pressure proxy supports this zone direction.":z.flowOpposed?"Recent candle-pressure proxy conflicts with this zone; confidence is reduced.":"Recent candle pressure is mixed; no directional flow confirmation.";
- const confirmationRule=z.type==="demand"?"Wait for price to retest the demand zone and a bullish rejection candle to close back above the proximal boundary; structure must not be bearish.":"Wait for price to retest the supply zone and a bearish rejection candle to close back below the proximal boundary; structure must not be bullish.";
- const invalidationRule=z.type==="demand"?"A decisive candle close below "+(z.distal-buffer).toFixed(5)+" invalidates the demand plan.":"A decisive candle close above "+(z.distal+buffer).toFixed(5)+" invalidates the supply plan.";
- const planExplanation="Conditional "+side+" plan from the "+z.type+" "+z.pattern+" base. Entry is anchored to the proximal zone edge"+(confirmed?" (live rejection is confirmed; market reference uses the latest verified price).":" (pending retest; not an active order).")+" Stop is beyond the distal edge with a 0.15 ATR buffer. TP1 is 2R and TP2 is 3R from the planned entry. Recalculate for spread, slippage and broker contract specifications before risking capital.";
- return {signal:actionable?side:"WAIT",setup_signal:side,setup_status:status,entry_status,setup_type:z.type.toUpperCase()+" • "+z.pattern,invalidation_rule:invalidationRule,confirmation_rule:confirmationRule,plan_explanation:planExplanation,symbol,timeframe:tf,current_price:price,market_structure:structure.bias,market_structure_evidence:structure,liquidity_evidence:liquidityEvidence(bars),structure_alignment:{aligned:z.aligned,opposed:z.opposed,premium_discount_aligned:z.pdAligned,sweep_proxy:z.sweep,recent_sweep_candidate:z.recentSweep,flow_aligned:z.flowAligned,flow_opposed:z.flowOpposed,higher_timeframes_aligned:mtfAligned,higher_timeframes_conflicting:mtfConflict},higher_timeframe_structure:mtf,advanced_market_intelligence:intelligence,bias:actionable?(side==="BUY"?"Long (Demand)":"Short (Supply)"):"Wait for Pullback",confidence:z.score,evidence_score:z.score,entry_price:plannedEntry,entry_zone:z.lo.toFixed(5)+" – "+z.hi.toFixed(5),stop_loss:stop,tp1:target1,tp2:target2,risk_reward:validRisk?"1:2.00 / 1:3.00":"Plan invalid — risk geometry failed",plan_status:actionable?"CONFIRMED — READY FOR REVIEW":validRisk?"CONDITIONAL PLAN — WAIT FOR CONFIRMATION":"PLAN BLOCKED — INVALID RISK GEOMETRY",zones:candidates.slice(0,5).map((candidate:any)=>({id:"LIVE-"+candidate.start+"-"+candidate.end,type:candidate.type,pattern:candidate.pattern,freshness:candidate.touches===0?"Fresh (Untested)":"Tested Once",strength_score:candidate.score,proximal_price:candidate.proximal,distal_price:candidate.distal,start_bar_ratio:candidate.start/(bars.length-1),end_bar_ratio:candidate.end/(bars.length-1),reason:(candidate.type==="demand"?"Demand":"Supply")+" base "+candidate.pattern+"; "+candidate.departureAtr.toFixed(1)+" ATR displacement; "+(candidate.flowAligned?"candle-pressure proxy aligned":candidate.flowOpposed?"pressure proxy opposed":"pressure mixed")+".",departure_atr:Number(candidate.departureAtr.toFixed(2)),retest_count:candidate.touches})),reasons:[reason,flowReason,z.recentSweep?"A recent liquidity-sweep candidate supports the zone narrative.":"No recent matching sweep confirmation is present.",z.currentTouch?"Current live candle is interacting with the zone.":"Price is approaching the validated zone; the planned entry is anchored to its proximal edge.",structureAligned?"Current timeframe structure does not oppose the zone direction.":"Current timeframe structure conflicts with the proposed direction; keep the plan blocked until structure improves.",validRisk?"Precomputed conditional levels: stop beyond distal edge, TP1 at 2R and TP2 at 3R.":"Risk geometry is invalid; no levels should be traded.",actionable?"A rejection candle has closed and the 2R plan is risk-valid.":"No confirmed rejection close yet; the complete plan is conditional and is not an entry instruction."],summary:actionable?side+" confirmed from live OHLC at a validated "+z.type+" zone.": "A "+side+" "+status.toLowerCase().replaceAll("_"," ")+" setup is being monitored. A conditional entry, stop and targets are shown for planning; wait for the confirmation rule before considering entry.",market_data_source:"Verified server-side live OHLC",execution:"ANALYSIS_ONLY — no order was placed.",signal_generated_at:new Date().toISOString(),strategy:"Advanced OHLC Structure + Supply & Demand — swing BOS/CHOCH, premium/discount and liquidity proxies",signal_is_live:true};
+ const reason=z.type==="demand"?"Institutional-style demand: "+z.pattern+" base, "+z.departureAtr.toFixed(2)+" ATR bullish departure.":"Institutional-style supply: "+z.pattern+" base, "+z.departureAtr.toFixed(2)+" ATR bearish departure.";
+ const flowReason=z.flowAligned?"Recent OHLC pressure proxy supports this zone direction.":z.flowOpposed?"Recent OHLC pressure proxy conflicts with this zone; the zone score is reduced.":"Recent candle pressure is mixed; it is not being treated as order-flow confirmation.";
+ const confirmationRule=z.type==="demand"?"Wait for a fully closed candle to retest demand and close bullish back above the proximal boundary, with H4/H1 not opposing. A forming candle is only an early warning.":"Wait for a fully closed candle to retest supply and close bearish back below the proximal boundary, with H4/H1 not opposing. A forming candle is only an early warning.";
+ const invalidationRule=z.type==="demand"?"A decisive closed-candle break below "+(z.distal-buffer).toFixed(5)+" invalidates the demand thesis.":"A decisive closed-candle break above "+(z.distal+buffer).toFixed(5)+" invalidates the supply thesis.";
+ const planExplanation="Conditional "+side+" plan from institutional-style "+z.type+" "+z.pattern+". The entry is the proximal boundary; the stop is 0.20 ATR beyond the distal boundary. TP1/TP2 are capped before the nearest opposing validated zone. This is analysis only: account for spread, slippage and contract size.";
+ marketStory.push(reason);
+ marketStory.push(z.preZoneSweep?"Liquidity was swept before the zone formed, strengthening the reversal narrative.":"No nearby pre-formation sweep was verified; the zone is judged primarily by base quality and displacement.");
+ marketStory.push(z.fvgAfterDeparture?"A matching fair-value-gap candidate followed the departure, supporting an imbalance narrative.":"No matching post-departure imbalance was detected.");
+ marketStory.push(z.volumeExpansion?"Departure volume/tick-volume expanded versus the preceding sample.":"Volume expansion is unavailable or not pronounced; candle pressure remains a proxy.");
+ marketStory.push(confirmedRejection?"The latest fully closed candle rejected the zone.":formingRejection?"The forming candle currently resembles a rejection, but it is not confirmed until close.":z.currentTouch?"Price is interacting with the zone; wait for a closed-candle response.":"Price has not completed a retest; do not chase.");
+ marketStory.push(structureAligned?"H4/H1 context and entry structure support the candidate.":"Structure alignment is incomplete or conflicting; the setup remains WAIT.");
+ marketStory.push(validRisk?"Risk geometry clears the 1:1.5 minimum and targets respect the nearest opposing zone.":"The nearest opposing zone leaves insufficient reward/risk or levels are invalid; no trade is qualified.");
+ return {signal:actionable?side:"WAIT",setup_signal:side,setup_status:status,entry_status,setup_type:z.type.toUpperCase()+" • "+z.pattern+" • INSTITUTIONAL S&D",invalidation_rule:invalidationRule,confirmation_rule:confirmationRule,plan_explanation:planExplanation,symbol,timeframe:tf,current_price:price,market_structure:structure.bias,market_structure_evidence:structure,liquidity_evidence:liquidity,structure_alignment:{aligned:z.aligned,opposed:z.opposed,premium_discount_aligned:z.pdAligned,pre_formation_sweep:!!z.preZoneSweep,post_departure_imbalance:z.fvgAfterDeparture,flow_aligned:z.flowAligned,flow_opposed:z.flowOpposed,volume_expansion:z.volumeExpansion,higher_timeframes_aligned:z.htfAligned,higher_timeframes_conflicting:htfConflict},higher_timeframe_structure:mtf,advanced_market_intelligence:intelligence,forming_candle:formingTouch,bias:actionable?(side==="BUY"?"Long (Institutional Demand)":"Short (Institutional Supply)"):"Wait for Pullback",confidence:z.score,evidence_score:z.score,entry_price:plannedEntry,entry_zone:z.lo.toFixed(5)+" – "+z.hi.toFixed(5),stop_loss:stop,tp1,tp2,risk_reward:validRisk?"1:"+rr.toFixed(2):"Plan invalid — opposing zone / risk geometry",plan_status:actionable?"CONFIRMED — CLOSED-CANDLE VALIDATION PASSED":qualityGate&&validRisk?"CONDITIONAL PLAN — WAIT FOR CLOSED-CANDLE CONFIRMATION":"WAIT — ZONE QUALITY OR RISK GATE FAILED",zones:candidates.slice(0,6).map((c:any)=>({id:"INST-"+c.start+"-"+c.end,type:c.type,pattern:c.pattern,freshness:c.priorTouches===0?"Fresh before current retest":c.priorTouches===1?"Tested Once":"Mitigated",strength_score:c.score,proximal_price:c.proximal,distal_price:c.distal,start_bar_ratio:c.start/(bars.length-1),end_bar_ratio:c.end/(bars.length-1),reason:c.type+" "+c.pattern+"; "+c.departureAtr.toFixed(2)+" ATR displacement; "+c.evidence.join("; ")+".",departure_atr:Number(c.departureAtr.toFixed(2)),zone_width_atr:Number(c.widthAtr.toFixed(2)),retest_count:c.priorTouches+(c.lastClosedTouch?1:0),pre_formation_sweep:!!c.preZoneSweep,post_departure_imbalance:c.fvgAfterDeparture,volume_ratio:c.volumeRatio===null?null:Number(c.volumeRatio.toFixed(2)),evidence:c.evidence})),reasons:[reason,flowReason,z.preZoneSweep?"A liquidity-sweep candidate occurred shortly before the base formed.":"No nearby pre-formation sweep was confirmed.",z.fvgAfterDeparture?"A directional FVG candidate appeared after departure.":"No matching post-departure FVG candidate.",confirmedRejection?"A fully closed candle rejected the zone.":formingRejection?"The live candle is showing a developing rejection; wait for close.":"No closed-candle rejection has been confirmed.",structureAligned?"H4/H1 and entry structure are directionally supportive.":"Higher-timeframe alignment is incomplete or conflicting.",validRisk?"Targets are capped before the nearest opposing zone and pass the 1:1.5 minimum.":"Risk/reward fails the minimum or opposing-zone constraint.",actionable?"The institutional-style zone, closed-candle confirmation, structure and risk gates all passed.":"The setup remains conditional; no entry is approved."],market_story:marketStory,summary:actionable?side+" confirmed after a closed-candle reaction at a high-quality institutional-style "+z.type+" zone.":"A "+side+" "+status.toLowerCase().replaceAll("_"," ")+" candidate is being monitored. The strongest zone is identified, but closed-candle, structure or risk gates are not all satisfied.",market_data_source:"Verified server-side closed OHLC + live quote",execution:"ANALYSIS_ONLY — no order was placed.",signal_generated_at:new Date().toISOString(),strategy:"Institutional-style Supply & Demand: RBR/DBR/RBD/DBD, displacement, sweep-before-origin, imbalance, structure, premium/discount, optional volume proxy and multi-timeframe validation",signal_is_live:true};
 }
 async function runHistoricalBacktest(req:Request,env:Env){
  const b:any=await req.json().catch(()=>null);if(!b||typeof b!=="object")return json({error:"JSON backtest settings required."},400);

@@ -312,6 +312,12 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
               <p id="setup-event-narrative" class="text-xs leading-5 text-slate-300">The analyzer will explain the latest candle, pressure shift, displacement and sweep evidence.</p>
               <div id="setup-event-list" class="space-y-1 text-[11px] text-slate-400">No detected events yet.</div>
               <div id="setup-market-story" class="space-y-1 border-t border-slate-700/70 pt-2 text-[11px] text-slate-300" aria-live="polite">The analyzer will explain the market sequence step by step.</div>
+              <div class="rounded-lg border border-cyan-500/20 bg-slate-950/60 p-2 space-y-1">
+                <p class="text-[10px] uppercase tracking-wider text-cyan-300 font-bold">Secondary live bid/ask • biquote</p>
+                <p id="setup-biquote-status" class="text-[11px] text-slate-300">Waiting for secondary feed verification.</p>
+                <p id="setup-biquote-quote" class="text-[11px] text-slate-400">Bid — • Ask — • Spread —</p>
+                <p id="setup-biquote-pressure" class="text-[11px] text-slate-400">Quote movement pressure —</p>
+              </div>
               <p class="text-[10px] text-slate-500">Order-flow pressure is inferred from OHLC and available volume. True bid/ask delta, footprint and depth-of-market require a separate broker/exchange data feed.</p>
             </div>
             <div class="rounded-xl bg-slate-900/70 border border-emerald-500/20 p-3 space-y-2">
@@ -1282,6 +1288,11 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
     const allReasons=(d.reasons||d.why_we_take_trade||[]).join(' ').toLowerCase();
     setText('sd-sweep',d.liquidity_evidence?.entry_timeframe?.sweeps?.length?'OHLC sweep candidate detected':'Not confirmed');
     const liq=d.liquidity_evidence?.entry_timeframe;const structure=d.market_structure_evidence?.entry_timeframe;const gate=d.market_structure_evidence||{};setText('setup-liquidity',liq?('Swing structure: '+(structure?.bias||'unknown')+' • BOS: '+(structure?.bos?.direction||'none')+' • Recent sweep: '+(gate.confirmed_recent_sweep?'CONFIRMED':'NO')+' • Post-sweep displacement: '+(gate.post_sweep_displacement?'CONFIRMED':'NO')+' • Equal highs: '+(liq.equal_highs||[]).length+' • Equal lows: '+(liq.equal_lows||[]).length+' • FVG candidates: '+(liq.fair_value_gaps||[]).length):'Liquidity evidence unavailable');
+
+    const bq=d.biquote_confirmation||{};
+    setText('setup-biquote-status',bq.status==='live'?'LIVE • '+(bq.cross_feed_status||'reference check')+' • quote age '+(bq.quote_age_seconds??'—')+'s':bq.status==='unavailable'?'UNAVAILABLE • '+(bq.error||'No secondary quote'):'Not checked');
+    setText('setup-biquote-quote',bq.status==='live'?'Bid '+bq.bid+' • Ask '+bq.ask+' • Spread '+bq.spread+' • Mid '+bq.mid:'Bid — • Ask — • Spread —');
+    setText('setup-biquote-pressure',bq.status==='live'?'Quote movement: '+(bq.quote_momentum_proxy||'mixed')+' ('+(bq.quote_momentum_score??'—')+'/100) • '+(bq.history_ticks??0)+' history quotes':'Quote movement pressure unavailable');
     if(d.reasons?.length)appendChat('Eric',d.reasons.join(' '));
   }
   async function refreshEricJournal(){

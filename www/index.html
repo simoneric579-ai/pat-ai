@@ -1391,24 +1391,33 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
     setText('scan-summary','Live data received by the Worker. Validating structure, zones, confirmation and risk gates…');
     const d=await request('/api/supply-demand/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:selectedSymbol,timeframe,analysisMode:mode})});
     // Record the Worker-verified OHLC and quote snapshot separately for the dashboard readiness state.
-    const candleAge=Number(d.feed_age_seconds),quoteAge=marketAgeSeconds(d.quote_timestamp_utc);
-    const symbolMatches=String(d.symbol||'').toUpperCase()===String(selectedSymbol).toUpperCase();
+    // Normalize provider/Worker response aliases before applying the strict evidence gates.
+    // XAU/USD and XAUUSD are the same instrument; punctuation must not create a false mismatch.
+    const responseSymbol=String(d.symbol||d.pair||d.instrument||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+    const requestedSymbol=String(selectedSymbol||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+    const verifiedPriceRaw=d.current_price??d.price??d.quote?.price??d.market_price;
+    const verifiedPrice=Number(typeof verifiedPriceRaw==='string'?verifiedPriceRaw.replace(/,/g,''):verifiedPriceRaw);
+    const quoteTimestamp=d.quote_timestamp_utc||d.quote_timestamp||d.market_data_timestamp_utc||d.timestamp||null;
+    const quoteSource=d.quote_source||d.market_data_source||d.source||null;
+    const candleAge=Number(d.feed_age_seconds),reportedQuoteAge=Number(d.quote_age_seconds);
+    const quoteAge=quoteTimestamp?marketAgeSeconds(quoteTimestamp):(Number.isFinite(reportedQuoteAge)?reportedQuoteAge:null);
+    const symbolMatches=!!responseSymbol&&responseSymbol===requestedSymbol;
     const timeframeMatches=String(d.timeframe||'').toUpperCase()===String(timeframe).toUpperCase();
-    const quoteChecks={price:Number(d.current_price)>0,timestamp:!!d.quote_timestamp_utc,age:quoteAge!==null&&quoteAge<=90,source:!!d.quote_source};
+    const quoteChecks={price:Number.isFinite(verifiedPrice)&&verifiedPrice>0,timestamp:!!quoteTimestamp,age:quoteAge!==null&&Number.isFinite(quoteAge)&&quoteAge>=0&&quoteAge<=90,source:!!quoteSource};
     const ohlcChecks={status:d.feed_status==='live',notStale:d.feed_stale!==true,age:Number.isFinite(candleAge)&&candleAge<=90,source:!!d.candle_source,candleTime:!!d.latest_candle_time,symbol:symbolMatches,timeframe:timeframeMatches};
     const quoteVerified=Object.values(quoteChecks).every(Boolean);
     const ohlcVerified=Object.values(ohlcChecks).every(Boolean);
     const failedQuote=Object.entries(quoteChecks).filter(([,ok])=>!ok).map(([key])=>key);
     const failedOhlc=Object.entries(ohlcChecks).filter(([,ok])=>!ok).map(([key])=>key);
     const verificationDetail=(!quoteVerified?'Quote checks failed: '+failedQuote.join(', ')+'. ':'')+(!ohlcVerified?'OHLC checks failed: '+failedOhlc.join(', ')+'. ':'')+'Worker metadata: '+JSON.stringify({symbol:d.symbol,timeframe:d.timeframe,feed_status:d.feed_status,feed_stale:d.feed_stale,feed_age_seconds:d.feed_age_seconds,quote_age_seconds:quoteAge,quote_source:d.quote_source,candle_source:d.candle_source,latest_candle_time:d.latest_candle_time});
-    updateMarketReadiness({quote:quoteVerified,ohlc:ohlcVerified,quoteTime:d.quote_timestamp_utc||null,quoteSource:d.quote_source||null,ohlcAge:Number.isFinite(candleAge)?candleAge:null,ohlcSource:d.candle_source||d.market_data_source||null,detail:verificationDetail});
+    updateMarketReadiness({quote:quoteVerified,ohlc:ohlcVerified,quoteTime:quoteTimestamp,quoteSource:quoteSource,ohlcAge:Number.isFinite(candleAge)?candleAge:null,ohlcSource:d.candle_source||d.market_data_source||null,detail:verificationDetail});
     if(!quoteVerified||!ohlcVerified)throw new Error(verificationDetail);
     // Display the exact price snapshot used by the Worker analysis, not a separately fetched quote.
-    const verifiedPrice=Number(d.current_price);
+    // verifiedPrice was normalized above from the Worker quote snapshot.
     if(Number.isFinite(verifiedPrice)&&verifiedPrice>0){
       const formatted=verifiedPrice.toLocaleString(undefined,{maximumFractionDigits:6});
       setText('selected-live-price',formatted);setText('live-price',formatted);
-      const source=$('price-source');if(source)source.textContent='Analysis snapshot • '+(d.quote_source||d.market_data_source||'verified feed')+' • '+(d.market_data_timestamp_utc?new Date(d.market_data_timestamp_utc).toLocaleTimeString():'timestamp unavailable');
+      const source=$('price-source');if(source)source.textContent='Analysis snapshot • '+(quoteSource||'verified feed')+' • '+(quoteTimestamp?new Date(quoteTimestamp).toLocaleTimeString():'timestamp unavailable');
     }
     // The strict institutional signal engine and seven-agent council remain separate,
     // explicitly requested research tools. Do not call a second four-timeframe feed scan

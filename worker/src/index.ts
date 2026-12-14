@@ -643,7 +643,7 @@ function scanLiveSupplyDemand(rows:LiveCandle[],price:number,symbol:string,tf:st
  const formingRejection=!!forming&&z.formingTouches&&(z.type==="demand"?forming.close>forming.open&&forming.close>z.proximal&&forming.close>=forming.low+(forming.high-forming.low)*.68:forming.close<forming.open&&forming.close<z.proximal&&forming.close<=forming.low+(forming.high-forming.low)*.32);
  const htfConflict=z.htfConflict,htfAlignmentCount=z.htfAligned.length;
  const structureAligned=z.aligned&&!z.opposed&&htfConflict.length===0&&higherBiases.length>=2&&htfAlignmentCount>=1;
- const qualityGate=z.score>=70&&z.departureAtr>=1.2&&z.widthAtr<=1.35&&z.priorTouches<=1;
+ const qualityGate=z.score>=70&&z.departureAtr>=1.2&&z.widthAtr<=1.35&&z.priorTouches===0;
  const buffer=atr*.20,plannedEntry=z.proximal,stop=z.type==="demand"?z.distal-buffer:z.distal+buffer,risk=Math.abs(plannedEntry-stop);
  const opposing=candidates.filter((c:any)=>c.type!==z.type).sort((a:any,b:any)=>Math.abs((z.type==="demand"?a.lo-plannedEntry:plannedEntry-a.hi))-Math.abs((z.type==="demand"?b.lo-plannedEntry:plannedEntry-b.hi)))[0];
  const rawTp1=z.type==="demand"?plannedEntry+risk*2:plannedEntry-risk*2,rawTp2=z.type==="demand"?plannedEntry+risk*3:plannedEntry-risk*3;

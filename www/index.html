@@ -1361,6 +1361,13 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
     setText('setup-signal-status','ANALYZING VERIFIED CLOSED CANDLES');
     setText('scan-summary','Live data received by the Worker. Validating structure, zones, confirmation and risk gates…');
     const d=await request('/api/supply-demand/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:selectedSymbol,timeframe,analysisMode:mode})});
+    // Display the exact price snapshot used by the Worker analysis, not a separately fetched quote.
+    const verifiedPrice=Number(d.current_price);
+    if(Number.isFinite(verifiedPrice)&&verifiedPrice>0){
+      const formatted=verifiedPrice.toLocaleString(undefined,{maximumFractionDigits:6});
+      setText('selected-live-price',formatted);setText('live-price',formatted);
+      const source=$('price-source');if(source)source.textContent='Analysis snapshot • '+(d.quote_source||d.market_data_source||'verified feed')+' • '+(d.market_data_timestamp_utc?new Date(d.market_data_timestamp_utc).toLocaleTimeString():'timestamp unavailable');
+    }
     // The strict institutional signal engine and seven-agent council remain separate,
     // explicitly requested research tools. Do not call a second four-timeframe feed scan
     // during every S&D refresh; it duplicates provider requests and can exhaust quotas.

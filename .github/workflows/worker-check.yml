@@ -62,20 +62,49 @@ jobs:
         run: npm run typecheck
       - name: Wrangler dry run
         run: npx wrangler deploy --dry-run
-      - name: Start local Worker for endpoint smoke tests
+      - name: Start local Worker and authenticate private test session
         run: |
-          npx wrangler dev --local --port 8787 > /tmp/patwin-worker.log 2>&1 &
+          npx wrangler dev --local --port 8787 \
+            --var PATWIN_SITE_PASSWORD:ci-private-test-password \
+            --var PATWIN_SESSION_SECRET:ci-private-test-session-secret-at-least-32-bytes \
+            > /tmp/patwin-worker.log 2>&1 &
           echo $! > /tmp/patwin-worker.pid
+          ready=0
           for attempt in $(seq 1 30); do
-            if curl --silent --fail http://127.0.0.1:8787/health > /tmp/patwin-health.json; then
-              break
+            if curl --silent http://127.0.0.1:8787/access/login -o /tmp/patwin-login.html; then
+              if grep -q 'Private development access' /tmp/patwin-login.html; then ready=1; break; fi
             fi
             sleep 2
           done
-          test -s /tmp/patwin-health.json
-          grep -q '"status":"ok"' /tmp/patwin-health.json
+          if [ "$ready" -ne 1 ]; then cat /tmp/patwin-worker.log; exit 1; fi
+          code=$(curl --silent --dump-header /tmp/patwin-login.headers --output /tmp/patwin-login.json --write-out '%{http_code}' \
+            -H 'Content-Type: application/json' \
+            --data '{"password":"ci-private-test-password"}' \
+            http://127.0.0.1:8787/access/login)
+          if [ "$code" != "200" ]; then echo "Private login returned HTTP $code"; cat /tmp/patwin-login.json; cat /tmp/patwin-worker.log; exit 1; fi
+          grep -qi '^set-cookie: __Host-patwin_session=' /tmp/patwin-login.headers
+          cookie=$(grep -i '^set-cookie: __Host-patwin_session=' /tmp/patwin-login.headers | head -n1 | sed 's/^[^:]*: *//' | cut -d';' -f1 | tr -d '\r')
+          test -n "$cookie"
+          echo "PATWIN_TEST_COOKIE=$cookie" >> "$GITHUB_ENV"
+          health_code=$(curl --silent --output /tmp/patwin-health.json --write-out '%{http_code}' -H "Cookie: $cookie" http://127.0.0.1:8787/health)
+          if [ "$health_code" != "200" ] || ! grep -q '"status":"ok"' /tmp/patwin-health.json; then
+            echo "Authenticated health check failed with HTTP $health_code"
+            cat /tmp/patwin-health.json
+            cat /tmp/patwin-worker.log
+            exit 1
+          fi
+      - name: Test OANDA and MT5 provider configuration guards
+        run: |
+          curl() { command curl --silent -H "Cookie: $PATWIN_TEST_COOKIE" "$@"; }
+          code=$(curl --output /tmp/patwin-oanda-status.json --write-out '%{http_code}' http://127.0.0.1:8787/api/market/oanda/status)
+          test "$code" = "503"
+          grep -q '"configured":false' /tmp/patwin-oanda-status.json
+          code=$(curl --output /tmp/patwin-mt5-status.json --write-out '%{http_code}' http://127.0.0.1:8787/api/market/mt5/status)
+          test "$code" = "503"
+          grep -q '"configured":false' /tmp/patwin-mt5-status.json
       - name: Test Eric AI council route and validation
         run: |
+          curl() { command curl --silent -H "Cookie: $PATWIN_TEST_COOKIE" "$@"; }
           code=$(curl --silent --output /tmp/patwin-council.json --write-out '%{http_code}' \
             -H 'Content-Type: application/json' \
             --data '{"symbol":"XAUUSD","timeframe":"INVALID"}' \
@@ -87,6 +116,7 @@ jobs:
           test "$options" = "204"
       - name: Test Eric multi-pair scan input guards
         run: |
+          curl() { command curl --silent -H "Cookie: $PATWIN_TEST_COOKIE" "$@"; }
           code=$(curl --silent --output /tmp/patwin-scan.json --write-out '%{http_code}' \
             -H 'Content-Type: application/json' \
             --data '{"symbols":["NOT_A_SUPPORTED_MARKET"]}' \
@@ -101,6 +131,7 @@ jobs:
           grep -q 'up to 8 symbols' /tmp/patwin-scan-limit.json
       - name: Test Eric setup monitor input validation
         run: |
+          curl() { command curl --silent -H "Cookie: $PATWIN_TEST_COOKIE" "$@"; }
           code=$(curl --silent --output /tmp/patwin-monitor-invalid.json --write-out '%{http_code}' \
             -H 'Content-Type: application/json' \
             --data '{}' \
@@ -109,6 +140,7 @@ jobs:
           grep -q 'Valid owner_id is required' /tmp/patwin-monitor-invalid.json
       - name: Test Eric V15 risk sizing guardrails
         run: |
+          curl() { command curl --silent -H "Cookie: $PATWIN_TEST_COOKIE" "$@"; }
           code=$(curl --silent --output /tmp/patwin-risk-invalid.json --write-out '%{http_code}' \
             -H 'Content-Type: application/json' \
             --data '{"equity":100,"risk_pct":4,"side":"BUY","entry":1.1,"stop_loss":1.099,"tick_size":0.00001,"tick_value_per_lot":1,"lot_step":0.01,"min_lot":0.01,"max_lot":50}' \

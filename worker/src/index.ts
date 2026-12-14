@@ -125,7 +125,8 @@ async function sd(req:Request,env:Env){
   liveRows=rows;quote=priceResponse;primaryQuoteSource=String(quote.source||"Twelve Data");
   candleAgeSeconds=Math.max(0,(Date.now()-Date.parse(String(liveRows.feedTimestamp||"")))/1000);
   if(!Number.isFinite(Number(quote.price))||Number(quote.price)<=0||quote.stale||liveRows.feedStale)throw new Error("Fresh verified live candles and quote are required.");
-  if(!Number.isFinite(candleAgeSeconds)||candleAgeSeconds>90)throw new Error("OHLC snapshot is "+(Number.isFinite(candleAgeSeconds)?Math.round(candleAgeSeconds):"unknown")+" seconds old; refresh is required before publishing a signal.");
+  const candleSnapshotMaxAge=cacheTtl(intervalMap[tf]!)*1.5+30;
+  if(!Number.isFinite(candleAgeSeconds)||candleAgeSeconds>candleSnapshotMaxAge)throw new Error("OHLC snapshot is "+(Number.isFinite(candleAgeSeconds)?Math.round(candleAgeSeconds):"unknown")+" seconds old; allowed cache age for "+tf+" is "+Math.round(candleSnapshotMaxAge)+" seconds.");
   if(primaryQuoteSource!==liveRows.feedSource)throw new Error("Live quote source ("+primaryQuoteSource+") does not match OHLC source ("+liveRows.feedSource+"). Cross-feed prices cannot validate one trade plan.");
   const latestBarTime=Date.parse(String(liveRows.at(-1)?.datetime||""));
   latestCandleAgeSeconds=(Date.now()-latestBarTime)/1000;
@@ -147,7 +148,9 @@ async function sd(req:Request,env:Env){
     const candleTime=Date.parse(String(rows.at(-1)?.datetime||"").replace(" ","T")+"Z");
     const candleAge=(Date.now()-candleTime)/1000;
     const seconds:Record<string,number>={H4:14400,H1:3600,M15:900,M5:300};
-    const invalid=rows.feedStale||rows.length<20||!Number.isFinite(snapshotAge)||snapshotAge>90||!Number.isFinite(candleAge)||candleAge< -30||candleAge>seconds[name]!*2.5;
+    const intervalByName:Record<string,string>={H4:"4h",H1:"1h",M15:"15min",M5:"5min"};
+    const snapshotMaxAge=cacheTtl(intervalByName[name]!)*1.5+30;
+    const invalid=rows.feedStale||rows.length<20||!Number.isFinite(snapshotAge)||snapshotAge>snapshotMaxAge||!Number.isFinite(candleAge)||candleAge< -30||candleAge>seconds[name]!*2.5;
     return [name,invalid?[]:rows.slice(-100),invalid?"stale_or_invalid_snapshot":null] as const;
    }catch(e){return [name,[],e instanceof Error?e.message:"provider_request_failed"] as const;}
   }));
@@ -555,7 +558,12 @@ type QuoteResult={price:number;source:string;timestamp:string;stale?:boolean};
 const providerDataCache=new Map<string,{expires:number;storedAt:number;value:any}>();
 const providerInflight=new Map<string,Promise<any>>();
 function intervalSeconds(i:string){const m:Record<string,number>={"1min":60,"5min":300,"15min":900,"30min":1800,"45min":2700,"1h":3600,"2h":7200,"4h":14400,"1day":86400};return m[i]||900;}
-function cacheTtl(i:string){return 60;}
+function cacheTtl(i:string){
+ // Cache completed OHLC snapshots close to their natural candle cadence.
+ // Quote freshness is checked separately; cached candles never make an old quote valid.
+ const seconds:Record<string,number>={"1min":30,"5min":90,"15min":180,"30min":300,"45min":450,"1h":600,"2h":900,"4h":1800,"1day":3600};
+ return seconds[i]||90;
+}
 async function providerCached(env:Env,key:string,ttl:number,loader:()=>Promise<any>){
  const now=Date.now(),mem=providerDataCache.get(key);if(mem&&mem.expires>now)return {...mem.value,__cached:true,__stale:false,__storedAt:mem.storedAt};
  const pending=providerInflight.get(key);if(pending)return await pending;
@@ -612,7 +620,7 @@ async function fetchFinnhubQuote(env:Env,symbol:string):Promise<QuoteResult>{
  if(!r.ok||!Number.isFinite(price)||price<=0)throw Error(d.error||"Finnhub backup quote unavailable.");return {price,source:"Finnhub backup",timestamp:new Date().toISOString()};
 }
 async function fetchLiveQuote(env:Env,symbol:string):Promise<QuoteResult>{
- const p=await providerCached(env,"quote_"+symbol,10,async()=>{let primaryError="Twelve Data key is not configured.";if(env.TWELVE_DATA_API_KEY){try{const u="https://api.twelvedata.com/price?symbol="+encodeURIComponent(providerSymbol(symbol))+"&apikey="+encodeURIComponent(env.TWELVE_DATA_API_KEY),r=await fetch(u),d:any=await r.json().catch(()=>({})),price=Number(d.price);if(r.ok&&d.status!=="error"&&Number.isFinite(price)&&price>0)return {price,source:"Twelve Data",timestamp:new Date().toISOString()};primaryError=d.message||"Twelve Data quote unavailable.";}catch(e){primaryError=e instanceof Error?e.message:"Twelve Data quote failed.";}}
+ const p=await providerCached(env,"quote_"+symbol,30,async()=>{let primaryError="Twelve Data key is not configured.";if(env.TWELVE_DATA_API_KEY){try{const u="https://api.twelvedata.com/price?symbol="+encodeURIComponent(providerSymbol(symbol))+"&apikey="+encodeURIComponent(env.TWELVE_DATA_API_KEY),r=await fetch(u),d:any=await r.json().catch(()=>({})),price=Number(d.price);if(r.ok&&d.status!=="error"&&Number.isFinite(price)&&price>0)return {price,source:"Twelve Data",timestamp:new Date().toISOString()};primaryError=d.message||"Twelve Data quote unavailable.";}catch(e){primaryError=e instanceof Error?e.message:"Twelve Data quote failed.";}}
   if(CRYPTO_BINANCE[symbol]){try{return await fetchBinanceQuote(symbol);}catch(e){primaryError+=" Binance fallback: "+(e instanceof Error?e.message:"unavailable");}}
   try{return await fetchFinnhubQuote(env,symbol);}catch(e){throw Error(primaryError+" Finnhub fallback: "+(e instanceof Error?e.message:"unavailable"));}
  });return {price:Number(p.price),source:p.source,timestamp:p.timestamp||new Date(Number(p.__storedAt)||Date.now()).toISOString(),stale:!!p.__stale};

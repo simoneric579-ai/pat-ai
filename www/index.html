@@ -311,6 +311,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs"><div><p class="text-slate-500">Pressure proxy</p><p id="setup-flow-pressure" class="font-bold text-white">Waiting</p></div><div><p class="text-slate-500">Pressure score</p><p id="setup-flow-score" class="font-bold text-white">—</p></div><div><p class="text-slate-500">Candle anatomy</p><p id="setup-candle-reading" class="font-bold text-white">—</p></div><div><p class="text-slate-500">Relative volume</p><p id="setup-relative-volume" class="font-bold text-white">Unavailable</p></div></div>
               <p id="setup-event-narrative" class="text-xs leading-5 text-slate-300">The analyzer will explain the latest candle, pressure shift, displacement and sweep evidence.</p>
               <div id="setup-event-list" class="space-y-1 text-[11px] text-slate-400">No detected events yet.</div>
+              <div id="setup-market-story" class="space-y-1 border-t border-slate-700/70 pt-2 text-[11px] text-slate-300" aria-live="polite">The analyzer will explain the market sequence step by step.</div>
               <p class="text-[10px] text-slate-500">Order-flow pressure is inferred from OHLC and available volume. True bid/ask delta, footprint and depth-of-market require a separate broker/exchange data feed.</p>
             </div>
             <div class="rounded-xl bg-slate-900/70 border border-emerald-500/20 p-3 space-y-2">
@@ -1227,7 +1228,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
     const pending=d.entry_status==='PENDING_ZONE_RETEST'||d.setup_status==='PENDING_RETEST'||d.setup_status==='ZONE_TOUCHED_AWAITING_REJECTION';
     const reasons=Array.isArray(d.reasons)?d.reasons:(Array.isArray(d.why_we_take_trade)?d.why_we_take_trade:[]);
     setText('setup-signal-subtitle',symbol().replace(/([A-Z]{3})([A-Z]{3})/,'$1/$2')+' • '+tf()+' • '+new Date().toLocaleString());
-    setText('setup-signal-status',pending?(d.setup_status==='ZONE_TOUCHED_AWAITING_REJECTION'?'ZONE TOUCHED • WATCH REJECTION':'LIVE SETUP • PENDING RETEST'):side==='WAIT'?'NO VALID SETUP':d.entry_status==='ENTRY_ZONE_ACTIVE'?'ENTRY ZONE ACTIVE':'LIVE SIGNAL');
+    const developing=String(d.setup_status||'').startsWith('FORMING_');
+    setText('setup-signal-status',developing?'FORMING CANDLE • WAIT FOR CLOSE':pending?(d.setup_status==='ZONE_TOUCHED_AWAITING_CONFIRMATION'?'ZONE TOUCHED • WAIT FOR CONFIRMATION':'LIVE SETUP • PENDING RETEST'):side==='WAIT'?'NO VALID SETUP':d.entry_status==='ENTRY_ZONE_ACTIVE'?'ENTRY ZONE ACTIVE':'LIVE SIGNAL');
     setText('setup-direction',side);setText('setup-type',d.setup_type||d.market_structure||'Not confirmed');
     setText('setup-entry',d.entry_zone||d.entry_price||researchPlan?.entry||'—');setText('setup-strength',String(d.confidence??'—')+(d.confidence==null?'':'/100 evidence'));
     setText('setup-stop',d.stop_loss??researchPlan?.stop_loss??'—');setText('setup-target1',d.tp1??researchPlan?.tp1??'—');setText('setup-target2',d.tp2??researchPlan?.tp2??'—');setText('setup-rr',d.risk_reward||researchPlan?.risk_reward||'—');
@@ -1239,8 +1241,10 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
     setText('setup-flow-score',flow.score==null?'—':String(flow.score)+'/100 proxy');
     setText('setup-candle-reading',candle.label||'—');
     setText('setup-relative-volume',flow.relative_volume==null?'Unavailable':String(flow.relative_volume)+'× average');
-    setText('setup-event-narrative',intelligence.narrative||'No advanced candle interpretation returned.');
-    const eventBox=$('setup-event-list');if(eventBox){eventBox.replaceChildren();const events=Array.isArray(intelligence.events)?intelligence.events.slice(-6):[];if(!events.length)eventBox.textContent='No recent sweep or displacement event detected.';else events.forEach(e=>{const p=document.createElement('p');p.textContent='• '+String(e.type||'event').replaceAll('_',' ')+' '+(e.direction?'— '+e.direction:'')+(e.level!=null?' @ '+Number(e.level).toPrecision(6):'')+(e.body_atr!=null?' • '+e.body_atr+' ATR':'');eventBox.append(p);});}
+    const forming=d.forming_candle||null;
+    setText('setup-event-narrative',(intelligence.narrative||'No advanced candle interpretation returned.')+(forming?' Live candle is still forming: '+forming.direction+'; body '+forming.body_pct+'% of range. This is an early observation, not a confirmed close.':''));
+    const eventBox=$('setup-event-list');if(eventBox){eventBox.replaceChildren();const events=Array.isArray(intelligence.events)?intelligence.events.slice(-8):[];if(!events.length)eventBox.textContent='No recent sweep, displacement or candle-pattern event detected.';else events.forEach(e=>{const p=document.createElement('p');p.textContent='• '+String(e.type||'event').replaceAll('_',' ')+' '+(e.direction?'— '+e.direction:'')+(e.level!=null?' @ '+Number(e.level).toPrecision(6):'')+(e.body_atr!=null?' • '+e.body_atr+' ATR':'')+(e.relative_volume!=null?' • '+e.relative_volume+'× volume':'');eventBox.append(p);});}
+    const storyBox=$('setup-market-story');if(storyBox){storyBox.replaceChildren();const story=Array.isArray(d.market_story)?d.market_story:[];if(!story.length)storyBox.textContent='Market sequence explanation will appear after analysis.';else story.forEach((line,i)=>{const p=document.createElement('p');p.className='leading-5';p.textContent=(i+1)+'. '+String(line);storyBox.append(p);});}
     const explainButton=$('btn-explain-market');if(explainButton)explainButton.onclick=()=>{const input=$('trish-input');if(input)input.value='Explain the latest OHLC candle, order-flow pressure proxy, liquidity sweeps, displacement, strongest supply and demand zones, and exactly what must happen next. Separate facts from interpretations.';askEric();};
     const ms=d.market_structure_evidence||{};
     setText('setup-structure-bias',ms.trend||ms.bias||'Unknown');

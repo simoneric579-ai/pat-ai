@@ -1,0 +1,1 @@
+fastapi==0.115.12\nuvicorn[standard]==0.34.2\nMetaTrader5==5.0.4874\n

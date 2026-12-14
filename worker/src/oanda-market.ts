@@ -24,7 +24,7 @@ export async function oandaMarket(request:Request,env:OandaEnv){
   if(path.endsWith("/candles")){
    const tf=(url.searchParams.get("timeframe")||"M15").toUpperCase(),granularity=granularities[tf];if(!granularity)return json({error:"Unsupported timeframe. Use M1, M5, M15, M30, H1, H4 or D1."},400);
    const count=Math.max(20,Math.min(500,Number(url.searchParams.get("count")||200)||200));
-   const data=await callOanda(env,"/v3/instruments/"+encodeURIComponent(instrument)+"/candles?price=M&granularity="+granularity+"&count="+count);
+   const data=await callOanda(env,"/v3/accounts/"+encodeURIComponent(env.OANDA_ACCOUNT_ID!)+"/instruments/"+encodeURIComponent(instrument)+"/candles?price=M&granularity="+granularity+"&count="+count);
    const values=(data.candles||[]).filter((c:any)=>c.complete&&c.mid).map((c:any)=>({datetime:c.time,open:Number(c.mid.o),high:Number(c.mid.h),low:Number(c.mid.l),close:Number(c.mid.c),volume:Number(c.volume||0),complete:!!c.complete})).filter((c:any)=>[c.open,c.high,c.low,c.close].every(Number.isFinite)&&c.high>=Math.max(c.open,c.close,c.low)&&c.low<=Math.min(c.open,c.close,c.high));
    if(values.length<20)return json({symbol,instrument,timeframe:tf,source:"OANDA v20",feed_status:"insufficient_data",values,error:"Fewer than 20 valid completed candles returned."},502);
    return json({symbol,instrument,timeframe:tf,source:"OANDA v20",environment:env.OANDA_ENVIRONMENT?.toLowerCase()==="live"?"live":"practice",feed_status:"live",as_of:values[values.length-1]?.datetime,values});

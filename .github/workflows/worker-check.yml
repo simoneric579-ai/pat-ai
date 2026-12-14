@@ -76,7 +76,10 @@ jobs:
             sleep 2
           done
           if [ "$ready" -ne 1 ]; then cat /tmp/patwin-worker.log; exit 1; fi
-          code=$(curl --silent --dump-header /tmp/patwin-login.headers --output /tmp/patwin-login.json --write-out '%{http_code}'             -H 'Content-Type: application/json'             --data '{"password":"ci-private-test-password"}'             http://127.0.0.1:8787/access/login)
+          code=$(curl --silent --dump-header /tmp/patwin-login.headers --output /tmp/patwin-login.json --write-out '%{http_code}' \
+            -H 'Content-Type: application/json' \
+            --data '{"password":"ci-private-test-password"}' \
+            http://127.0.0.1:8787/access/login)
           test "$code" = "200"
           grep -qi '^set-cookie: __Host-patwin_session=' /tmp/patwin-login.headers
           cookie=$(grep -i '^set-cookie: __Host-patwin_session=' /tmp/patwin-login.headers | head -n1 | sed 's/^[^:]*: *//' | cut -d';' -f1 | tr -d '\r')
@@ -102,7 +105,6 @@ jobs:
           code=$(curl --silent --output /tmp/patwin-scan.json --write-out '%{http_code}' \
             -H 'Content-Type: application/json' \
             --data '{"symbols":["NOT_A_SUPPORTED_MARKET"]}' \
-
             http://127.0.0.1:8787/api/eric/scan)
           test "$code" = "400"
           grep -q 'Unsupported symbols' /tmp/patwin-scan.json
@@ -118,7 +120,6 @@ jobs:
           code=$(curl --silent --output /tmp/patwin-monitor-invalid.json --write-out '%{http_code}' \
             -H 'Content-Type: application/json' \
             --data '{}' \
-            -H "Cookie: $PATWIN_TEST_COOKIE" \\
             http://127.0.0.1:8787/api/eric/setups/monitor)
           test "$code" = "400"
           grep -q 'Valid owner_id is required' /tmp/patwin-monitor-invalid.json
@@ -128,7 +129,7 @@ jobs:
           code=$(curl --silent --output /tmp/patwin-risk-invalid.json --write-out '%{http_code}' \
             -H 'Content-Type: application/json' \
             --data '{"equity":100,"risk_pct":4,"side":"BUY","entry":1.1,"stop_loss":1.099,"tick_size":0.00001,"tick_value_per_lot":1,"lot_step":0.01,"min_lot":0.01,"max_lot":50}' \
-            -H "Cookie: $PATWIN_TEST_COOKIE" \\
+
             http://127.0.0.1:8787/api/eric/risk-check)
           test "$code" = "400"
           code=$(curl --silent --output /tmp/patwin-risk-valid.json --write-out '%{http_code}' \

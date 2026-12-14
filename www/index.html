@@ -1440,7 +1440,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
       d.invalidation?'INVALIDATION: '+d.invalidation:'',
       (d.evidence_gaps||[]).length?'EVIDENCE GAPS: '+d.evidence_gaps.join(' • '):'',
       (d.quality_gate?.blockers||[]).length?'WHY NO TRADE: '+d.quality_gate.blockers.join(' • '):''
-    ].filter(Boolean).join('\\n\\n'):(d.summary||(d.reasons||[]).join(' ')||'No additional notes.');
+    ].filter(Boolean).join(String.fromCharCode(10,10)):(d.summary||(d.reasons||[]).join(' ')||'No additional notes.');
     setText('lens-notes',screenshotNotes);
     setText('sd-total-score',String(d.confidence??0)+'/100 evidence score');
     const bestZone=(d.zones||[])[0]||null;

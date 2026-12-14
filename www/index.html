@@ -1504,7 +1504,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
     setText('niq-tone',d.overall_risk_tier||'Unverified');
     setText('niq-usd',d.trading_guidance||'No verified guidance');
     setText('niq-xau',d.overall_volatility_score==null?'Unscored':String(d.overall_volatility_score)+'/100 event risk');
-    setText('niq-spike',d.source==='finnhub_live'?'Verified Finnhub macro calendar':'UNVERIFIED • No live macro calendar — BUY/SELL blocked');
+    setText('niq-spike',d.source==='finnhub_live'?'Verified Finnhub live macro calendar':d.source==='helious_free_delayed'?'Verified Helious calendar • delayed / daily cached':'UNVERIFIED • No verified macro calendar — BUY/SELL blocked');
     setText('niq-thesis',d.eric_briefing||'No AI briefing returned.');
     const lines=(d.events||[]).map(e=>[e.time_utc?new Date(e.time_utc).toLocaleString():'Time unavailable',e.currency||'',e.title||'Economic event',e.impact||'Unknown impact','Actual: '+(e.actual??'—'),'Forecast: '+(e.estimate??'—'),'Previous: '+(e.previous??'—')].join(' • '));
     const msg=lines.length?lines.join('\n'):(d.source==='finnhub_live'?'No relevant events returned for the selected currencies and time window.':'No verified live macro calendar. Twelve Data corporate earnings calendars are not a substitute for forex macro releases. Configure a working Finnhub macro-calendar key; Eric will keep directional signals blocked until then.');

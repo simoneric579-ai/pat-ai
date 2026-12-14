@@ -64,8 +64,10 @@ jobs:
         run: npx wrangler deploy --dry-run
       - name: Start local Worker and authenticate private test session
         run: |
-          export PATWIN_SITE_PASSWORD='ci-private-test-password'
-          export PATWIN_SESSION_SECRET='ci-private-test-session-secret-at-least-32-bytes'
+          cat > .dev.vars <<'EOF'
+          PATWIN_SITE_PASSWORD=ci-private-test-password
+          PATWIN_SESSION_SECRET=ci-private-test-session-secret-at-least-32-bytes
+          EOF
           npx wrangler dev --local --port 8787 > /tmp/patwin-worker.log 2>&1 &
           echo $! > /tmp/patwin-worker.pid
           ready=0
@@ -80,7 +82,7 @@ jobs:
             -H 'Content-Type: application/json' \
             --data '{"password":"ci-private-test-password"}' \
             http://127.0.0.1:8787/access/login)
-          test "$code" = "200"
+          if [ "$code" != "200" ]; then echo "Private login returned HTTP $code"; cat /tmp/patwin-login.json; cat /tmp/patwin-worker.log; exit 1; fi
           grep -qi '^set-cookie: __Host-patwin_session=' /tmp/patwin-login.headers
           cookie=$(grep -i '^set-cookie: __Host-patwin_session=' /tmp/patwin-login.headers | head -n1 | sed 's/^[^:]*: *//' | cut -d';' -f1 | tr -d '\r')
           test -n "$cookie"

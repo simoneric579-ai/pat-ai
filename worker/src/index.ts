@@ -607,7 +607,10 @@ function scanLiveSupplyDemand(rows:LiveCandle[],price:number,symbol:string,tf:st
    const opposed=z.type==="demand"?structure.bias==="bearish":structure.bias==="bullish";
    const pdAligned=structure.premium_discount==="unknown"||(z.type==="demand"?structure.premium_discount==="discount":structure.premium_discount==="premium");
    const sweep=liquidityEvidence(bars).sweeps?.some((x:any)=>z.type==="demand"?x.side==="sell_side_sweep_candidate":x.side==="buy_side_sweep_candidate");
-   const score=Math.max(0,Math.min(96,Math.round(35+Math.min(18,departureAtr*6)+Math.max(0,12-widthAtr*12)+(touches===0?12:touches===1?5:0)+(aligned?15:opposed?-20:0)+(pdAligned?5:0)+(sweep?6:0))));
+   const flowAligned=z.type==="demand"?intelligence.order_flow.pressure==="buying_pressure_proxy":intelligence.order_flow.pressure==="selling_pressure_proxy";
+   const flowOpposed=z.type==="demand"?intelligence.order_flow.pressure==="selling_pressure_proxy":intelligence.order_flow.pressure==="buying_pressure_proxy";
+   const recentSweep=intelligence.events.some((e:any)=>e.confirmed_on_close&&(z.type==="demand"?e.type==="sell_side_liquidity_sweep_candidate":e.type==="buy_side_liquidity_sweep_candidate"));
+   const score=Math.max(0,Math.min(98,Math.round(35+Math.min(18,departureAtr*6)+Math.max(0,12-widthAtr*12)+(touches===0?12:touches===1?5:0)+(aligned?15:opposed?-20:0)+(pdAligned?5:0)+(sweep?6:0)+(flowAligned?7:flowOpposed?-8:0)+(recentSweep?5:0))));
    candidates.push({...z,lo,hi,start,end,departEnd,touches,currentTouch,proximity,departureAtr,widthAtr,score,atr:baseAtr,aligned,opposed,pdAligned,sweep,flowAligned,flowOpposed,recentSweep});
   }
  }

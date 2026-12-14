@@ -550,7 +550,7 @@ async function marketWatch(url:URL,env:Env){
  const results:any[]=[];let cursor=0;
  async function worker(){while(cursor<symbols.length){const s=symbols[cursor++];if(!s)continue;try{const q=await fetchLiveQuote(env,s);results.push({symbol:s,price:q.price,status:q.stale?"stale":"live",source:q.source});}catch(e){results.push({symbol:s,price:null,status:"unavailable",error:e instanceof Error?e.message:"Feed error"});}}}
  await Promise.all(Array.from({length:4},()=>worker()));
- return json({generated_at:new Date().toISOString(),source:"Twelve Data primary / Finnhub backup",results:results.sort((a,b)=>symbols.indexOf(a.symbol)-symbols.indexOf(b.symbol))});
+ return json({generated_at:new Date().toISOString(),source:"MT5 broker terminal / OANDA v20 / Twelve Data / Finnhub",results:results.sort((a,b)=>symbols.indexOf(a.symbol)-symbols.indexOf(b.symbol))});
 }
 
 
@@ -654,7 +654,7 @@ async function liveCurrencyHeatmap(env:Env){
  if(!averages.length)return json({error:"No live FX candle data was returned; heatmap cannot be calculated.",unavailable},503);
  const min=Math.min(...averages.map(x=>x.changePct)),max=Math.max(...averages.map(x=>x.changePct)),span=max-min||1;
  const currencies=averages.map(x=>({...x,strength:Math.round(50+((x.changePct-min)/span-0.5)*100)})).sort((a,b)=>b.strength-a.strength);
- return json({source:"Twelve Data live 1-hour candles",generated_at_utc:new Date().toISOString(),method:"Average percentage move across available major/minor FX pairs; base currency gets pair return and quote currency gets inverse return.",pairs_requested:pairs.length,pairs_covered:changes.length,partial:unavailable.length>0,currencies,pair_changes:changes,unavailable});
+ return json({source:"Selected live provider 1-hour candles",generated_at_utc:new Date().toISOString(),method:"Average percentage move across available major/minor FX pairs; base currency gets pair return and quote currency gets inverse return.",pairs_requested:pairs.length,pairs_covered:changes.length,partial:unavailable.length>0,currencies,pair_changes:changes,unavailable});
 }
 function atrAt(rows:LiveCandle[],end:number,period=14){const start=Math.max(1,end-period+1);let sum=0,n=0;for(let i=start;i<=end;i++){const c=rows[i]!,p=rows[i-1]!;sum+=Math.max(c.high-c.low,Math.abs(c.high-p.close),Math.abs(c.low-p.close));n++;}return n?sum/n:0;}
 function detectHistoricalZone(rows:LiveCandle[],signalIndex:number){
@@ -963,7 +963,7 @@ async function institutionalSignal(req:Request,env:Env){
  const symbol=String(b.symbol||"XAUUSD").toUpperCase();
  if(!/^[A-Z0-9._-]{3,24}$/.test(symbol))return json({error:"Invalid symbol."},400);
  const names=["H4","H1","M15","M5"],data:any={};
- if(!env.TWELVE_DATA_API_KEY&&!env.FINNHUB_API_KEY)return json({engine:"Patwin Institutional Signal Engine",symbol,decision:"WAIT",score:0,blocked:true,reason:"No live provider is configured; no client-supplied candle data was accepted."},503);
+ if(!env.TWELVE_DATA_API_KEY&&!env.FINNHUB_API_KEY&&!(env.OANDA_API_TOKEN&&env.OANDA_ACCOUNT_ID)&&!(env.MT5_BRIDGE_URL&&env.MT5_BRIDGE_SECRET))return json({engine:"Patwin Institutional Signal Engine",symbol,decision:"WAIT",score:0,blocked:true,reason:"No live provider is configured; no client-supplied candle data was accepted."},503);
  const intervals:Record<string,string>={H4:"4h",H1:"1h",M15:"15min",M5:"5min"};
  const liveSets=await Promise.all(names.map(async name=>{try{return [name,await fetchLiveCandles(env,symbol,intervals[name]!,80)] as const;}catch(e){return [name,[]] as const;}}));
  for(const [name,rows] of liveSets)data[name]=rows;

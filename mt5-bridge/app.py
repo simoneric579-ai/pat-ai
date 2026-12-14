@@ -24,6 +24,23 @@ def terminal():
         raise HTTPException(status_code=503, detail=f"MT5 terminal unavailable: {mt5.last_error()}")
     return mt5
 
+def resolve_symbol(t, requested: str) -> str:
+    """Resolve common broker suffixes only when the match is unambiguous."""
+    requested = requested.strip()
+    info = t.symbol_info(requested)
+    if info is not None:
+        return requested
+    available = t.symbols_get()
+    names = [item.name for item in available or []]
+    matches = [name for name in names if name.upper().startswith(requested.upper())]
+    if not matches and requested.upper() == "XAUUSD" and "GOLD" in names:
+        matches = ["GOLD"]
+    if len(matches) == 1:
+        return matches[0]
+    if len(matches) > 1:
+        raise HTTPException(status_code=409, detail="Ambiguous broker symbol. Specify the exact Market Watch symbol: " + ", ".join(matches[:8]))
+    raise HTTPException(status_code=404, detail=f"Symbol {requested} is unavailable in broker Market Watch")
+
 @app.get("/health")
 def health(x_bridge_secret: Optional[str] = Header(default=None)):
     authorize(x_bridge_secret)

@@ -1394,10 +1394,15 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
     const candleAge=Number(d.feed_age_seconds),quoteAge=marketAgeSeconds(d.quote_timestamp_utc);
     const symbolMatches=String(d.symbol||'').toUpperCase()===String(selectedSymbol).toUpperCase();
     const timeframeMatches=String(d.timeframe||'').toUpperCase()===String(timeframe).toUpperCase();
-    const quoteVerified=Number(d.current_price)>0&&!!d.quote_timestamp_utc&&quoteAge!==null&&quoteAge<=90&&!!d.quote_source;
-    const ohlcVerified=d.feed_status==='live'&&d.feed_stale!==true&&Number.isFinite(candleAge)&&candleAge<=90&&!!d.candle_source&&!!d.latest_candle_time&&symbolMatches&&timeframeMatches;
-    updateMarketReadiness({quote:quoteVerified,ohlc:ohlcVerified,quoteTime:d.quote_timestamp_utc||null,quoteSource:d.quote_source||null,ohlcAge:Number.isFinite(candleAge)?candleAge:null,ohlcSource:d.candle_source||d.market_data_source||null,detail:!symbolMatches||!timeframeMatches?'Market response did not match the selected symbol/timeframe.':!ohlcVerified?'OHLC freshness or source verification failed.':!quoteVerified?'Quote timestamp or source verification failed.':marketReadiness.detail});
-    if(!quoteVerified||!ohlcVerified)throw new Error('Market evidence did not pass dashboard quote/OHLC verification.');
+    const quoteChecks={price:Number(d.current_price)>0,timestamp:!!d.quote_timestamp_utc,age:quoteAge!==null&&quoteAge<=90,source:!!d.quote_source};
+    const ohlcChecks={status:d.feed_status==='live',notStale:d.feed_stale!==true,age:Number.isFinite(candleAge)&&candleAge<=90,source:!!d.candle_source,candleTime:!!d.latest_candle_time,symbol:symbolMatches,timeframe:timeframeMatches};
+    const quoteVerified=Object.values(quoteChecks).every(Boolean);
+    const ohlcVerified=Object.values(ohlcChecks).every(Boolean);
+    const failedQuote=Object.entries(quoteChecks).filter(([,ok])=>!ok).map(([key])=>key);
+    const failedOhlc=Object.entries(ohlcChecks).filter(([,ok])=>!ok).map(([key])=>key);
+    const verificationDetail=(!quoteVerified?'Quote checks failed: '+failedQuote.join(', ')+'. ':'')+(!ohlcVerified?'OHLC checks failed: '+failedOhlc.join(', ')+'. ':'')+'Worker metadata: '+JSON.stringify({symbol:d.symbol,timeframe:d.timeframe,feed_status:d.feed_status,feed_stale:d.feed_stale,feed_age_seconds:d.feed_age_seconds,quote_age_seconds:quoteAge,quote_source:d.quote_source,candle_source:d.candle_source,latest_candle_time:d.latest_candle_time});
+    updateMarketReadiness({quote:quoteVerified,ohlc:ohlcVerified,quoteTime:d.quote_timestamp_utc||null,quoteSource:d.quote_source||null,ohlcAge:Number.isFinite(candleAge)?candleAge:null,ohlcSource:d.candle_source||d.market_data_source||null,detail:verificationDetail});
+    if(!quoteVerified||!ohlcVerified)throw new Error(verificationDetail);
     // Display the exact price snapshot used by the Worker analysis, not a separately fetched quote.
     const verifiedPrice=Number(d.current_price);
     if(Number.isFinite(verifiedPrice)&&verifiedPrice>0){
@@ -1427,7 +1432,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
     catch(error){
       if(symbol()===requestedSymbol&&tf()===requestedTimeframe){
         lastAnalysis=null;
-        updateMarketReadiness({ohlc:false,detail:'OHLC verification failed: '+error.message});
+        updateMarketReadiness({ohlc:false,detail:marketReadiness.detail&&marketReadiness.detail!=='Quote and OHLC freshness are checked independently.'?marketReadiness.detail:'OHLC verification failed: '+error.message});
         clearStructuredPlanEvidence('No current analysis is available. Previous market evidence has been cleared.');
         setText('setup-direction','WAIT');setText('setup-signal-status','NO LIVE SIGNAL • FEED UNVERIFIED');
         setText('setup-signal-subtitle',requestedSymbol+' • '+requestedTimeframe+' • '+error.message);

@@ -349,7 +349,7 @@ $('runNewsIQ')?.addEventListener('click',async()=>{
  const b=$('runNewsIQ'),out=$('newsResult');b.disabled=true;out.textContent='Loading verified economic calendar events…';
  try{const d=await api('/api/news-iq',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol,activeSetup:lastPlan,currencies:['USD','EUR','GBP','JPY']})});
  const events=(d.events||[]).slice(0,8).map(x=>(x.time||x.datetime||'Time unavailable')+' · '+(x.currency||'')+' · '+(x.title||x.name||'Economic event')+' · '+(x.volatility||x.impact||'Impact not rated'));
- const lines=['Calendar source: '+(d.source||'Not reported'),'Volatility: '+(d.overall_volatility_score??'—')+'/100 · '+(d.overall_risk_tier||'Unknown'),'Guidance: '+(d.trading_guidance||'No guidance'),'Eric briefing: '+(d.eric_briefing||'No briefing returned.'),'Upcoming events:',...(events.length?events:['No verified events returned.'])];
+ const sourceLabel=d.source==='helious_free_delayed'?'Helious free calendar (delayed / daily cached)':d.source==='finnhub_live'?'Finnhub live calendar':(d.source||'Not reported');const lines=['Calendar source: '+sourceLabel,d.calendar_freshness||'','Volatility: '+(d.overall_volatility_score??'—')+'/100 · '+(d.overall_risk_tier||'Unknown'),'Guidance: '+(d.trading_guidance||'No guidance'),'Eric briefing: '+(d.eric_briefing||'No briefing returned.'),'Upcoming events:',...(events.length?events:['No verified events returned.'])].filter(Boolean);
  out.textContent=lines.join('\n');speakEric(lines.join('. '));
  }catch(err){out.textContent='News IQ unavailable: '+err.message;}finally{b.disabled=false;}
 });

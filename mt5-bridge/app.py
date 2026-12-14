@@ -57,6 +57,7 @@ def health(x_bridge_secret: Optional[str] = Header(default=None)):
 def market_data(symbol: str = Query(..., min_length=3, max_length=24), x_bridge_secret: Optional[str] = Header(default=None)):
     authorize(x_bridge_secret)
     t = terminal()
+    symbol = resolve_symbol(t, symbol)
     if not t.symbol_select(symbol, True):
         raise HTTPException(status_code=404, detail=f"Symbol {symbol} is unavailable in broker Market Watch")
     tick = t.symbol_info_tick(symbol)
@@ -75,6 +76,7 @@ def market_candles(symbol: str = Query(..., min_length=3, max_length=24), timefr
     if timeframe not in TIMEFRAMES:
         raise HTTPException(status_code=400, detail="Unsupported timeframe")
     t = terminal()
+    symbol = resolve_symbol(t, symbol)
     if not t.symbol_select(symbol, True):
         raise HTTPException(status_code=404, detail=f"Symbol {symbol} is unavailable in broker Market Watch")
     rates = t.copy_rates_from_pos(symbol, TIMEFRAMES[timeframe], 0, count)

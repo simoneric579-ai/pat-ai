@@ -48,13 +48,14 @@ bool SendSnapshot(string symbol,string tfName)
    int copied=CopyRates(symbol,tf,0,MathMax(20,MathMin(500,CandleCount)),rates);
    if(copied<20) { Print("Insufficient chart history for ",symbol," ",tfName,": ",copied); return false; }
 
+   long serverUtcOffset=(long)(TimeTradeServer()-TimeGMT());
    string payload="{\"symbol\":\""+JsonEscape(symbol)+"\",\"interval\":\""+tfName+"\",";
    payload+="\"quote\":{\"bid\":"+DoubleToString(tick.bid,(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS));
    payload+=",\"ask\":"+DoubleToString(tick.ask,(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS));
    payload+=",\"time\":\""+IsoUtc(TimeGMT())+"\"},\"candles\":[";
    for(int i=0;i<copied;i++) {
       if(i>0) payload+=",";
-      payload+="{\"time\":"+IntegerToString((long)rates[i].time);
+      payload+="{\"time\":"+IntegerToString((long)rates[i].time-serverUtcOffset);
       payload+=",\"open\":"+DoubleToString(rates[i].open,(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS));
       payload+=",\"high\":"+DoubleToString(rates[i].high,(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS));
       payload+=",\"low\":"+DoubleToString(rates[i].low,(int)SymbolInfoInteger(symbol,SYMBOL_DIGITS));

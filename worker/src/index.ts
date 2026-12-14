@@ -104,7 +104,7 @@ async function sd(req:Request,env:Env){
   const timeframeSeconds:Record<string,number>={M5:300,M15:900,M30:1800,H1:3600,H4:14400,D1:86400};
   if(!Number.isFinite(latestCandleAgeSeconds)||latestCandleAgeSeconds<0||latestCandleAgeSeconds>timeframeSeconds[tf]!*2.5)throw new Error("Latest "+tf+" candle is too old to represent the current market ("+(Number.isFinite(latestCandleAgeSeconds)?Math.round(latestCandleAgeSeconds):"unknown")+" seconds old). No signal was published.");
   candles=liveRows.slice(-100);price=Number(quote.price);
- }catch(e){return json({error:"Live market verification failed for "+symbol+" "+tf+": "+(e instanceof Error?e.message:"feed unavailable")+". No browser-supplied candles were used."},503);}
+ }catch(e){const diagnostics={quote_source:quote?.source||null,quote_stale:quote?.stale??null,quote_timestamp_utc:quote?.timestamp||null,candle_source:liveRows?.feedSource||null,candle_stale:liveRows?.feedStale??null,candle_count:liveRows?.length??0,candle_snapshot_age_seconds:Number.isFinite(candleAgeSeconds)?Number(candleAgeSeconds.toFixed(1)):null,latest_candle_time:liveRows?.at(-1)?.datetime||null,candle_fetch_error:liveRows?.feedError||null};return json({error:"Live market verification failed for "+symbol+" "+tf+": "+(e instanceof Error?e.message:"feed unavailable")+". No browser-supplied candles were used.",diagnostics},503);}
  if(candles.feedStale)return json({symbol,timeframe:tf,signal:"WAIT",bias:"Wait for Pullback",confidence:0,entry_price:0,stop_loss:0,tp1:0,tp2:0,risk_reward:"—",zones:[],reasons:["Cached candles are available for display only. Stale data cannot generate a trade signal."],summary:"WAIT — stale market data.",execution:"ANALYSIS_ONLY",market_data_source:candles.feedSource,feed_status:"stale"},200);
  if(candles.length<30)return json({symbol,timeframe:tf,signal:"WAIT",bias:"Wait for Pullback",confidence:0,entry_price:0,stop_loss:0,tp1:0,tp2:0,risk_reward:"—",zones:[],reasons:["Twelve Data returned fewer than 30 valid live candles. No setup was generated."],summary:"WAIT — insufficient verified live OHLC data.",execution:"ANALYSIS_ONLY",market_data_source:"Twelve Data"},200);
  const mtf:any={};const mtfIntervals:[string,string][]=[["H4","4h"],["H1","1h"]];
@@ -508,7 +508,7 @@ async function marketWatch(url:URL,env:Env){
 
 
 type LiveCandle={datetime:string;open:number;high:number;low:number;close:number;volume?:number};
-type LiveCandleSet=LiveCandle[]&{feedSource?:string;feedCached?:boolean;feedStale?:boolean;feedTimestamp?:string};
+type LiveCandleSet=LiveCandle[]&{feedSource?:string;feedCached?:boolean;feedStale?:boolean;feedTimestamp?:string;feedError?:string};
 type QuoteResult={price:number;source:string;timestamp:string;stale?:boolean};
 const providerDataCache=new Map<string,{expires:number;storedAt:number;value:any}>();
 const providerInflight=new Map<string,Promise<any>>();
@@ -520,7 +520,7 @@ async function providerCached(env:Env,key:string,ttl:number,loader:()=>Promise<a
  const task=(async()=>{let stored:any=null;if(env.EQUITY_STATE){try{const raw=await env.EQUITY_STATE.get("market_cache_v2_"+key);if(raw)stored=JSON.parse(raw);}catch{}}
   if(stored&&Number(stored.expires)>now){providerDataCache.set(key,{expires:Number(stored.expires),storedAt:Number(stored.storedAt),value:stored.value});return {...stored.value,__cached:true,__stale:false,__storedAt:stored.storedAt};}
   try{const value=await loader(),entry={expires:now+ttl*1000,storedAt:Date.now(),value};providerDataCache.set(key,{...entry});if(env.EQUITY_STATE){try{await env.EQUITY_STATE.put("market_cache_v2_"+key,JSON.stringify(entry),{expirationTtl:86400});}catch{}}return {...value,__cached:false,__stale:false,__storedAt:entry.storedAt};}
-  catch(err){const stale=mem||stored;if(stale?.value)return {...stale.value,__cached:true,__stale:true,__storedAt:stale.storedAt};throw err;}
+  catch(err){const stale=mem||stored;if(stale?.value)return {...stale.value,__cached:true,__stale:true,__storedAt:stale.storedAt,__staleReason:err instanceof Error?err.message:String(err)};throw err;}
  })();providerInflight.set(key,task);try{return await task;}finally{providerInflight.delete(key);}
 }
 function finnhubSymbol(s:string):{kind:"forex"|"crypto";symbol:string}|null{
@@ -562,7 +562,7 @@ async function fetchLiveCandles(env:Env,symbol:string,interval:string,outputsize
   if(CRYPTO_BINANCE[symbol]){try{return {rows:await fetchBinanceCandles(symbol,interval,bucket),source:"Binance Spot "+CRYPTO_BINANCE[symbol]};}catch(e){primaryError+=" Binance fallback: "+(e instanceof Error?e.message:"unavailable");}}
   try{return {rows:await fetchFinnhubCandles(env,symbol,interval,bucket),source:"Finnhub backup"};}catch(e){throw Error(primaryError+" Finnhub fallback: "+(e instanceof Error?e.message:"unavailable"));}
  });
- const rows=(payload.rows||[]).slice(-outputsize) as LiveCandleSet;rows.feedSource=payload.source||"unknown";rows.feedCached=!!payload.__cached;rows.feedStale=!!payload.__stale;rows.feedTimestamp=new Date(Number(payload.__storedAt)||Date.now()).toISOString();return rows;
+ const rows=(payload.rows||[]).slice(-outputsize) as LiveCandleSet;rows.feedSource=payload.source||"unknown";rows.feedCached=!!payload.__cached;rows.feedStale=!!payload.__stale;rows.feedTimestamp=new Date(Number(payload.__storedAt)||Date.now()).toISOString();rows.feedError=payload.__staleReason?String(payload.__staleReason):undefined;return rows;
 }
 async function fetchFinnhubQuote(env:Env,symbol:string):Promise<QuoteResult>{
  if(!env.FINNHUB_API_KEY)throw Error("Finnhub backup is not configured.");const m=finnhubSymbol(symbol);if(!m)throw Error("Finnhub backup does not support "+symbol+".");

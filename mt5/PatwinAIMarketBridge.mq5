@@ -84,8 +84,8 @@ int OnInit()
       Print("Set a strong BridgeSecret (at least 24 characters) in EA inputs.");
       return INIT_PARAMETERS_INCORRECT;
    }
-   if(TimerSeconds<5) TimerSeconds=5;
-   EventSetTimer(TimerSeconds);
+   int timerPeriod=(int)MathMax(5,TimerSeconds);
+   EventSetTimer(timerPeriod);
    Print("Patwin AI MT5 bridge started in READ-ONLY mode. No order functions are present.");
    OnTimer();
    return INIT_SUCCEEDED;

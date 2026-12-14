@@ -11,7 +11,7 @@ export interface FeedEnv {
   MT5_BRIDGE_SECRET?:string;
 }
 export type FeedCandle={datetime:string;open:number;high:number;low:number;close:number;volume?:number};
-const intervals:Record<string,string>={"1min":"M1","5min":"M5","15min":"M15","30min":"M30","45min":"M30","1h":"H1","2h":"H2","4h":"H4","1day":"D"};
+const intervals:Record<string,string>={"1min":"M1","5min":"M5","15min":"M15","30min":"M30","1h":"H1","2h":"H2","4h":"H4","1day":"D"};
 const seconds:Record<string,number>={"1min":60,"5min":300,"15min":900,"30min":1800,"45min":2700,"1h":3600,"2h":7200,"4h":14400,"1day":86400};
 export function oandaInstrument(symbol:string){
   const s=String(symbol||"").toUpperCase().replace("/","");
@@ -55,7 +55,7 @@ export async function ingestMt5Bridge(request:Request,env:FeedEnv){
   const q=body.quote||{},bid=Number(q.bid),ask=Number(q.ask),quoteTime=Date.parse(String(q.time||body.timestamp_utc||""));
   if(!(bid>0&&ask>=bid&&Number.isFinite(ask))||!Number.isFinite(quoteTime)||Math.abs(Date.now()-quoteTime)>120000)return Response.json({error:"Quote must contain a valid bid/ask and timestamp within 120 seconds."},{status:400});
   if(!Array.isArray(body.candles)||body.candles.length<20||body.candles.length>500)return Response.json({error:"Provide between 20 and 500 OHLC candles."},{status:400});
-  const candles:FeedCandle[]=body.candles.map((c:any)=>({datetime:new Date(Number(c.time)>0?Number(c.time)*1000:Date.parse(String(c.datetime||c.time||""))).toISOString(),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close),volume:Number(c.volume||0)}));
+  const candles:FeedCandle[]=[];for(const c of body.candles){const rawTime=Number(c.time)>0?Number(c.time)*1000:Date.parse(String(c.datetime||c.time||""));if(!Number.isFinite(rawTime))return Response.json({error:"MT5 candle timestamp is invalid."},{status:400});candles.push({datetime:new Date(rawTime).toISOString(),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close),volume:Number(c.volume||0)});}
   if(candles.some(c=>![c.open,c.high,c.low,c.close].every(Number.isFinite)||c.open<=0||c.high<Math.max(c.open,c.close,c.low)||c.low>Math.min(c.open,c.close,c.high)))return Response.json({error:"One or more MT5 candles have invalid OHLC geometry."},{status:400});
   for(let i=1;i<candles.length;i++)if(Date.parse(candles[i]!.datetime)<=Date.parse(candles[i-1]!.datetime))return Response.json({error:"MT5 candles must be strictly chronological."},{status:400});
   const now=Date.now(),last=Date.parse(candles[candles.length-1]!.datetime);

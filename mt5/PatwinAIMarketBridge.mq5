@@ -32,7 +32,8 @@ string IsoUtc(datetime value)
 {
    string out=TimeToString(value,TIME_DATE|TIME_SECONDS);
    StringReplace(out,".","-");
-   return out;
+   StringReplace(out," ","T");
+   return out+"Z";
 }
 bool SendSnapshot(string symbol,string tfName)
 {

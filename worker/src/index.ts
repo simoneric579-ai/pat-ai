@@ -419,14 +419,14 @@ function scoreEventVolatility(impact:EventImpact,mins:number,actual?:string|null
  else if(ev!==null&&pv!==null&&ev!==pv)score+=5;
  score=Math.max(0,Math.min(100,score));return {volatility_score:score,risk_tier:score>=80?"Extreme":score>=58?"High":score>=32?"Moderate":"Low"};
 }
-async function fetchLiveEconomicEvents(env:Env,currencies:string[]):Promise<{events:CalendarEvent[];source:"finnhub_live"|"unavailable"}>{
- if(!env.FINNHUB_API_KEY)return {events:[],source:"unavailable"};
+async function fetchLiveEconomicEvents(env:Env,currencies:string[]):Promise<{events:CalendarEvent[];source:"finnhub_live"|"unavailable";error?:string}>{
+ if(!env.FINNHUB_API_KEY)return {events:[],source:"unavailable",error:"FINNHUB_API_KEY is not configured. Twelve Data does not provide a verified FX macroeconomic release calendar."};
  const now=new Date(),lookahead=Math.max(1,Math.min(168,Number(env.NEWS_LOOKAHEAD_HOURS||"24")||24));
  const from=new Date(now.getTime()-2*60*60*1000).toISOString().slice(0,10),to=new Date(now.getTime()+lookahead*3600000).toISOString().slice(0,10);
  const url="https://finnhub.io/api/v1/calendar/economic?from="+from+"&to="+to+"&token="+encodeURIComponent(env.FINNHUB_API_KEY);
  try{
-  const resp=await fetch(url);if(!resp.ok)return {events:[],source:"unavailable"};
-  const payload:any=await resp.json();const raw=Array.isArray(payload.economicCalendar)?payload.economicCalendar:[];
+  const resp=await fetch(url);if(!resp.ok)return {events:[],source:"unavailable",error:"Finnhub economic calendar request failed ("+resp.status+")."};
+  const payload:any=await resp.json();if(payload.error)return {events:[],source:"unavailable",error:String(payload.error).slice(0,240)};const raw=Array.isArray(payload.economicCalendar)?payload.economicCalendar:[];
   const countryCurrency:Record<string,string>={US:"USD",GB:"GBP",UK:"GBP",EU:"EUR",DE:"EUR",FR:"EUR",IT:"EUR",ES:"EUR",JP:"JPY",CA:"CAD",AU:"AUD",NZ:"NZD",CH:"CHF"};
   const allowed=new Set(currencies.map(c=>c.toUpperCase()));
   const events:CalendarEvent[]=raw.map((it:any,i:number)=>{
@@ -439,11 +439,11 @@ async function fetchLiveEconomicEvents(env:Env,currencies:string[]):Promise<{eve
   }).filter((e:any)=>e&&e.minutes_from_now>=-120&&e.minutes_from_now<=lookahead*60&&(!allowed.size||allowed.has(e.currency)))
    .sort((a:CalendarEvent,b:CalendarEvent)=>Math.abs(a.minutes_from_now)-Math.abs(b.minutes_from_now)).slice(0,20);
   return {events,source:"finnhub_live"};
- }catch{return {events:[],source:"unavailable"};}
+ }catch(e){return {events:[],source:"unavailable",error:e instanceof Error?e.message:"Finnhub calendar request failed."};}
 }
 async function news(req:Request,env:Env){
  const b:any=await req.json().catch(()=>({}));const symbol=String(b?.symbol||"XAUUSD").toUpperCase();const map:Record<string,string[]>={XAUUSD:["USD"],XAGUSD:["USD"],EURUSD:["EUR","USD"],GBPUSD:["GBP","USD"],USDJPY:["USD","JPY"],USDCHF:["USD","CHF"],USDCAD:["USD","CAD"],AUDUSD:["AUD","USD"],NZDUSD:["NZD","USD"],GBPJPY:["GBP","JPY"],EURJPY:["EUR","JPY"],EURGBP:["EUR","GBP"],BTCUSD:["USD"],ETHUSD:["USD"]};const currencies=map[symbol]||(["USD"]);
- const {events,source}=await fetchLiveEconomicEvents(env,currencies);
+ const {events,source,error:calendarError}=await fetchLiveEconomicEvents(env,currencies);
  const overallScore:number|null=events.length?Math.max(...events.map(e=>e.volatility_score)):null;
  const overallTier=overallScore===null?"Unverified":overallScore>=80?"Extreme":overallScore>=58?"High":overallScore>=32?"Moderate":"Low";
  const tradingGuidance=overallScore===null?"Calendar Unverified — Wait":overallScore>=80?"Stand Aside Around Release":overallScore>=55?"Tighten Risk / Await Sweep":"Trade Zones Normally";
@@ -457,8 +457,10 @@ async function news(req:Request,env:Env){
   b?.activeSetup?"Active S&D setup: "+JSON.stringify(b.activeSetup).slice(0,2500):"",
   "If a user-supplied headline is present, analyze its conditional implications but label it unverified; do not treat it as a confirmed release. Explain the actual/forecast/previous values only when the live calendar supplies them. Describe possible bullish and bearish surprise scenarios, market transmission to USD, EUR, GBP, JPY and gold, supply/demand liquidity-sweep risks, and what price confirmation is needed. Do not output a guaranteed direction, exact pip spike, or automatic trade instruction."
  ].filter(Boolean).join("\n");
- const briefing=await ai(env,[{role:"user",parts:[{text:prompt}]}],"You are Eric running News IQ inside Patwin AI. Translate verified economic calendar data into practical Supply & Demand risk rules. Never invent events, prices, outcomes or guarantees.");
- const report={source,calendar_status:source==="finnhub_live"?"verified_macro_calendar":"unavailable_no_verified_macro_calendar",data_scope:"Twelve Data supplies market OHLC and corporate earnings calendars; it is not used as a forex macroeconomic release calendar. Macro event times/actual/forecast/previous values are sourced from Finnhub only when a valid live response is received.",generated_at_utc:new Date().toISOString(),overall_volatility_score:overallScore,overall_risk_tier:overallTier,trading_guidance:tradingGuidance,events,eric_briefing:briefing};
+ let briefing="AI briefing unavailable. ";let aiStatus="unavailable";
+ try{briefing=await ai(env,[{role:"user",parts:[{text:prompt}]}],"You are Eric running News IQ inside Patwin AI. Translate verified economic calendar data into practical Supply & Demand risk rules. Never invent events, prices, outcomes or guarantees.");aiStatus="available";}
+ catch(e){briefing+="Calendar and risk data are still shown below without an AI-generated interpretation. "+(e instanceof Error?e.message:"Gemini request failed.");}
+ const report={source,calendar_status:source==="finnhub_live"?"verified_macro_calendar":"unavailable_no_verified_macro_calendar",calendar_error:calendarError||null,ai_status:aiStatus,data_scope:"Twelve Data supplies market OHLC and corporate earnings calendars; it is not used as a forex macroeconomic release calendar. Macro event times/actual/forecast/previous values are sourced from Finnhub only when a valid live response is received.",generated_at_utc:new Date().toISOString(),overall_volatility_score:overallScore,overall_risk_tier:overallTier,trading_guidance:tradingGuidance,events,eric_briefing:briefing};
  return json(report);
 }
 
@@ -860,8 +862,12 @@ async function executeMetaApiTrade(req:Request,env:Env){
  // Bind execution to the account configured by the server; never trust a client accountId.
  const accountId=String(env.METAAPI_ACCOUNT_ID);
  if(!/^[A-Z0-9._-]{3,24}$/.test(symbol)||!["BUY","SELL"].includes(side)||!Number.isFinite(lots)||lots<=0||lots>50)return json({error:"symbol, BUY/SELL side and lot_size between 0 and 50 are required."},400);
+ const entry=Number(body.entry_price);
+ if(!Number.isFinite(entry)||entry<=0)return json({error:"A verified positive entry_price is required."},400);
  if(!Number.isFinite(sl)||sl<=0)return json({error:"A valid stop_loss is required for every order."},400);
- if(tp!==null&&(!Number.isFinite(tp)||tp<=0))return json({error:"Invalid take_profit."},400);
+ if(tp===null||!Number.isFinite(tp)||tp<=0)return json({error:"A valid take_profit is required for every order."},400);
+ if(side==="BUY"&&!(sl<entry&&tp>entry))return json({error:"BUY orders require stop_loss < entry_price < take_profit."},400);
+ if(side==="SELL"&&!(tp<entry&&sl>entry))return json({error:"SELL orders require take_profit < entry_price < stop_loss."},400);
  if(body.confirmed!==true)return json({error:"Explicit trade confirmation is required."},400);
  const maxDaily=Number(env.MAX_DAILY_DD_PCT||"5"),maxTotal=Number(env.MAX_TOTAL_DD_PCT||"10");
  if(!(maxDaily>0)||!(maxTotal>0))return json({error:"Worker drawdown limits are not configured correctly."},503);
@@ -871,13 +877,13 @@ async function executeMetaApiTrade(req:Request,env:Env){
  if(metrics.totalDrawdownPct>=maxTotal)return json({error:`Blocked by PropPass monitor: server total drawdown ${metrics.totalDrawdownPct.toFixed(2)}% >= ${maxTotal.toFixed(2)}%.`,metrics},403);
  const base=(env.METAAPI_REGION_URL||"https://mt-client-api-v1.new-york.agiliumtrade.ai").replace(/\/+$/,"");
  const tradePayload:Record<string,unknown>={actionType:side==="BUY"?"ORDER_TYPE_BUY":"ORDER_TYPE_SELL",symbol,volume:lots,clientId:(`pw_${Date.now().toString(36)}`).slice(0,20),comment:String(body.comment||"PatwinAI").slice(0,25),stopLoss:sl};
- if(tp!==null)tradePayload.takeProfit=tp;
+ tradePayload.takeProfit=tp;
  const response=await fetch(`${base}/users/current/accounts/${encodeURIComponent(accountId)}/trade`,{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json","auth-token":env.METAAPI_TOKEN},body:JSON.stringify(tradePayload)});
  const brokerResult:any=await response.json().catch(()=>({}));
  if(!response.ok)return json({error:`MetaApi trade failed (${response.status}).`,broker_response:brokerResult},502);
  return json({status:"executed",symbol,side,lot_size:lots,trusted_metrics:{balance:metrics.balance,equity:metrics.equity,daily_drawdown_pct:Number(metrics.dailyDrawdownPct.toFixed(2)),total_drawdown_pct:Number(metrics.totalDrawdownPct.toFixed(2))},broker_response:brokerResult});
 }
-async function mt5(req:Request,env:Env){const o:any=await req.json().catch(()=>null);if(!o)return json({error:"JSON order required."},400);const symbol=String(o.symbol||"").toUpperCase(),side=String(o.side||"").toUpperCase(),lots=Number(o.lots??o.lot_size),sl=Number(o.stop_loss),dd=Number(o.current_daily_dd_pct??o.daily_dd_pct??0),max=Number(o.max_daily_dd_pct??5);if(!/^[A-Z0-9._-]{3,24}$/.test(symbol)||!["BUY","SELL"].includes(side)||!Number.isFinite(lots)||lots<=0||lots>50)return json({error:"Invalid order fields."},400);if(!Number.isFinite(sl)||sl<=0)return json({error:"Valid stop loss required."},400);if(!Number.isFinite(dd)||!Number.isFinite(max)||dd<0||max<=0||dd>=max)return json({error:"Blocked by PropPass drawdown guardrail."},403);if(!env.MT5_BRIDGE_URL||!env.MT5_BRIDGE_SECRET)return json({status:"validated_not_executed",bridge_ready:false,message:"Validation passed. No order placed: authenticated MT5 bridge is not configured."},503);const r=await fetch(env.MT5_BRIDGE_URL.replace(/\/$/,"")+"/api/mt5/execute",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+env.MT5_BRIDGE_SECRET},body:JSON.stringify({symbol,side,lot_size:lots,stop_loss:sl,take_profit:o.take_profit??null,entry_price:o.entry_price??null,comment:"PatwinAI"})});return json(await r.json().catch(()=>({})),r.status);}
+async function mt5(_req:Request,_env:Env){return json({error:"Legacy MT5 execution route is disabled. Client-supplied drawdown values are not trusted. Use /api/mt5/execute, which requires server-verified MetaApi equity and drawdown controls."},410);}
 
 type SignalCandle={datetime?:string;open:number;high:number;low:number;close:number};
 function signalStats(rows:SignalCandle[]){

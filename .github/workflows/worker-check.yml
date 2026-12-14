@@ -79,15 +79,17 @@ jobs:
           code=$(curl --silent --dump-header /tmp/patwin-login.headers --output /tmp/patwin-login.json --write-out '%{http_code}'             -H 'Content-Type: application/json'             --data '{"password":"ci-private-test-password"}'             http://127.0.0.1:8787/access/login)
           test "$code" = "200"
           grep -qi '^set-cookie: __Host-patwin_session=' /tmp/patwin-login.headers
-          echo "PATWIN_TEST_COOKIE=$(grep -i '^set-cookie: __Host-patwin_session=' /tmp/patwin-login.headers | head -n1 | sed 's/^[^:]*: *//' | cut -d';' -f1 | tr -d '\r')" >> "$GITHUB_ENV"
-          curl --silent --fail -H "Cookie: $(grep -i '^set-cookie: __Host-patwin_session=' /tmp/patwin-login.headers | head -n1 | sed 's/^[^:]*: *//' | cut -d';' -f1 | tr -d '\r')"             http://127.0.0.1:8787/health > /tmp/patwin-health.json
+          cookie=$(grep -i '^set-cookie: __Host-patwin_session=' /tmp/patwin-login.headers | head -n1 | sed 's/^[^:]*: *//' | cut -d';' -f1 | tr -d '\r')
+          test -n "$cookie"
+          echo "PATWIN_TEST_COOKIE=$cookie" >> "$GITHUB_ENV"
+          curl --silent --fail -H "Cookie: $cookie" http://127.0.0.1:8787/health > /tmp/patwin-health.json
           grep -q '"status":"ok"' /tmp/patwin-health.json
       - name: Test Eric AI council route and validation
         run: |
+          curl() { command curl --silent -H "Cookie: $PATWIN_TEST_COOKIE" "$@"; }
           code=$(curl --silent --output /tmp/patwin-council.json --write-out '%{http_code}' \
             -H 'Content-Type: application/json' \
             --data '{"symbol":"XAUUSD","timeframe":"INVALID"}' \
-            -H "Cookie: $PATWIN_TEST_COOKIE" \\
             http://127.0.0.1:8787/api/eric/council)
           test "$code" = "400"
           grep -q 'Invalid symbol or timeframe' /tmp/patwin-council.json
@@ -96,10 +98,11 @@ jobs:
           test "$options" = "204"
       - name: Test Eric multi-pair scan input guards
         run: |
+          curl() { command curl --silent -H "Cookie: $PATWIN_TEST_COOKIE" "$@"; }
           code=$(curl --silent --output /tmp/patwin-scan.json --write-out '%{http_code}' \
             -H 'Content-Type: application/json' \
             --data '{"symbols":["NOT_A_SUPPORTED_MARKET"]}' \
-            -H "Cookie: $PATWIN_TEST_COOKIE" \\
+
             http://127.0.0.1:8787/api/eric/scan)
           test "$code" = "400"
           grep -q 'Unsupported symbols' /tmp/patwin-scan.json
@@ -111,6 +114,7 @@ jobs:
           grep -q 'up to 8 symbols' /tmp/patwin-scan-limit.json
       - name: Test Eric setup monitor input validation
         run: |
+          curl() { command curl --silent -H "Cookie: $PATWIN_TEST_COOKIE" "$@"; }
           code=$(curl --silent --output /tmp/patwin-monitor-invalid.json --write-out '%{http_code}' \
             -H 'Content-Type: application/json' \
             --data '{}' \
@@ -120,6 +124,7 @@ jobs:
           grep -q 'Valid owner_id is required' /tmp/patwin-monitor-invalid.json
       - name: Test Eric V15 risk sizing guardrails
         run: |
+          curl() { command curl --silent -H "Cookie: $PATWIN_TEST_COOKIE" "$@"; }
           code=$(curl --silent --output /tmp/patwin-risk-invalid.json --write-out '%{http_code}' \
             -H 'Content-Type: application/json' \
             --data '{"equity":100,"risk_pct":4,"side":"BUY","entry":1.1,"stop_loss":1.099,"tick_size":0.00001,"tick_value_per_lot":1,"lot_step":0.01,"min_lot":0.01,"max_lot":50}' \

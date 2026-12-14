@@ -1029,7 +1029,7 @@ async function institutionalSignal(req:Request,env:Env){
  const currencies=currencyMap[symbol]||["USD"];
  const calendar=await fetchLiveEconomicEvents(env,currencies);
  const blockers=calendar.events.filter(e=>e.impact==="High"&&Math.abs(e.minutes_from_now)<=30);
- const newsVerified=calendar.source==="finnhub_live";
+ const newsVerified=calendar.source==="finnhub_live"||calendar.source==="helious_free_delayed";
  const newsBlocked=blockers.length>0;
  const aligned=side!=="WAIT"&&trigger&&sweep&&zoneNear;
  let decision: "BUY"|"SELL"|"WAIT"="WAIT";

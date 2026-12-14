@@ -970,7 +970,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
       const quality = data.trade_quality || 'NO_SETUP';
       const parts = [
         `Eric AI screenshot analysis for ${pair}, ${timeframe} timeframe.`,
-        `Decision: ${signal}. Trade quality: ${quality}. Confidence score: ${data.confidence ?? 'not established'} out of 100.`,
+        `Decision: ${data.setup_status==='PENDING'?'WAIT — CONDITIONAL '+(data.setup_direction||'')+' SETUP':signal}. Trade quality: ${quality}. Confidence score: ${data.confidence ?? 'not established'} out of 100.`,
+        data.setup_status==='PENDING' ? `This is not an active trade. Conditional order type: ${data.pending_order_type||'not specified'}. Planned entry: ${data.entry_price||'not verified'}. Stop: ${data.stop_price||'not verified'}. Target one: ${data.tp1_price||'not verified'}. Target two: ${data.tp2_price||'not verified'}. Activation: ${data.pending_trigger||'not specified'}. Expiry: ${data.pending_expiry||'not specified'}.` : '',
         `Observable chart facts: ${list(data.observable_facts)}.`,
         `Candle sequence: ${list(data.candle_sequence)}.`,
         `Market structure: ${data.structure_summary || data.bias || 'The visible structure is unclear'}.`,
@@ -994,9 +995,11 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
         `Chart readability: ${data.chart_readability || 'Some details may not be legible'}.`,
         `Visible chart tools: ${list(data.visible_tools)}. Visible drawings: ${list(data.visible_drawings)}.`,
         `Final assessment: ${data.decision_explanation || data.summary || 'There is not enough visible evidence to justify a trade.'}`,
-        signal === 'WAIT' || signal === 'NO TRADE'
-          ? 'No trade is recommended. Do not force an entry. Wait for the missing confirmation and a fresh analysis.'
-          : 'This is a screenshot-based chart interpretation, not a verified live multi-timeframe feed or an order instruction. Confirm current price and risk on your broker before considering any trade.'
+        data.setup_status==='PENDING'
+          ? 'This is a conditional pending plan, not an active trade or an instruction to place an order now. Recheck live broker prices, spread and the activation condition before considering it.'
+          : signal === 'WAIT' || signal === 'NO TRADE'
+            ? 'No qualified active or pending setup is available. Do not force an entry.'
+            : 'This is a screenshot-based chart interpretation, not a verified live multi-timeframe feed or an order instruction. Confirm current price and risk on your broker before considering any trade.'
       ];
       return parts.join(' ');
     }
@@ -1422,14 +1425,18 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
     setText('zone-score-pill',d.zone_validation||'Live candle validation complete');
     setText('lens-badge','Live Worker Analysis');
     const screenshotOnly=d.screenshot_only===true;
+    const pending=d.setup_status==='PENDING'&&['BUY','SELL'].includes(d.setup_direction);
+    setText('lens-badge',pending?'CONDITIONAL PENDING SETUP':(d.setup_status==='ACTIVE'?'ACTIVE SETUP':'SCREENSHOT ANALYSIS'));
     setText('lens-structure',screenshotOnly?(d.structure_summary||d.structure_break||d.interpretation?.join(' ')||'Structure not established from screenshot'):(d.setup_type||d.market_structure||'Supply & Demand'));
-    setText('lens-bias',screenshotOnly?((d.bias&&d.bias!=='Range'?d.bias+' • ':'')+(d.signal||'WAIT')):(d.signal||d.bias||'WAIT'));
+    setText('lens-bias',screenshotOnly?(pending?((d.bias&&d.bias!=='Range'?d.bias+' • ':'')+'PENDING '+d.setup_direction):((d.bias&&d.bias!=='Range'?d.bias+' • ':'')+(d.signal||'WAIT'))):(d.signal||d.bias||'WAIT'));
     setText('lens-entry',d.entry_zone||d.entry_price||'—');
     setText('lens-sl',d.stop_loss||'—');
     setText('lens-tp',[d.tp1,d.tp2].filter(Boolean).join(' / ')||'—');
     setText('lens-rr',d.risk_reward||'—');
     const screenshotNotes=screenshotOnly?[
       d.summary,
+      pending?'CONDITIONAL SETUP: '+d.setup_direction+' • '+(d.pending_order_type||'conditional entry')+' • '+(d.pending_expiry||'expiry not specified'):'',
+      pending?'ACTIVATION CONDITION: '+(d.pending_trigger||d.entry_trigger||'Wait for the specified trigger'):'',
       (d.observable_facts||[]).length?'VISIBLE FACTS: '+d.observable_facts.join(' • '):'',
       (d.candle_sequence||[]).length?'CANDLE SEQUENCE: '+d.candle_sequence.join(' • '):'',
       (d.interpretation||[]).length?'BUYER / SELLER READ: '+d.interpretation.join(' • '):'',

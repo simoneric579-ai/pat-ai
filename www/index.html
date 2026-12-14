@@ -1229,15 +1229,25 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
   }
   function updateMarketReadiness(patch){Object.assign(marketReadiness,patch);renderMarketReadiness();}
   async function livePrice(sym=symbol()){
-    const d=await request('/market-data?symbol='+encodeURIComponent(sym));
-    const price=Number(d.price),age=marketAgeSeconds(d.timestamp),fresh=price>0&&d.feed_status==='live'&&age!==null&&age<=90;
-    if(!fresh)throw new Error(d.error||('Quote is stale or unverified for '+sym));
-    setText('selected-pair-label',sym.replace(/([A-Z]{3})([A-Z]{3})/,'$1/$2'));
-    setText('selected-live-price',price.toLocaleString(undefined,{maximumFractionDigits:6}));
-    setText('live-price',price.toLocaleString(undefined,{maximumFractionDigits:6}));
-    const source=$('price-source');if(source)source.textContent='Verified • '+(d.source||'Market feed')+' • '+new Date(d.timestamp).toLocaleTimeString();
-    updateMarketReadiness({quote:true,quoteTime:d.timestamp,quoteSource:d.source||'market feed'});
-    return price;
+    try{
+      const d=await request('/market-data?symbol='+encodeURIComponent(sym));
+      const price=Number(d.price),age=marketAgeSeconds(d.timestamp),fresh=price>0&&d.feed_status==='live'&&age!==null&&age<=90;
+      if(!fresh)throw new Error(d.error||('Quote is stale or unverified for '+sym));
+      if(symbol()===sym){
+        setText('selected-pair-label',sym.replace(/([A-Z]{3})([A-Z]{3})/,'$1/$2'));
+        setText('selected-live-price',price.toLocaleString(undefined,{maximumFractionDigits:6}));
+        setText('live-price',price.toLocaleString(undefined,{maximumFractionDigits:6}));
+        const source=$('price-source');if(source)source.textContent='Verified • '+(d.source||'Market feed')+' • '+new Date(d.timestamp).toLocaleTimeString();
+        updateMarketReadiness({quote:true,quoteTime:d.timestamp,quoteSource:d.source||'market feed'});
+      }
+      return price;
+    }catch(error){
+      if(symbol()===sym){
+        updateMarketReadiness({quote:false,quoteTime:null,quoteSource:null,detail:'Live quote verification failed: '+(error instanceof Error?error.message:'feed unavailable')});
+        setText('price-source','Quote unavailable / stale');
+      }
+      throw error;
+    }
   }
   async function liveCandles(sym=symbol(),timeframe=tf()){
     const d=await request('/market-candles?symbol='+encodeURIComponent(sym)+'&interval='+encodeURIComponent(intervals[timeframe]||'1h'));
@@ -1370,6 +1380,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
       throw new Error('Institutional Scalping requires M5 or M15 entry timeframe. Select M5 or M15 first.');
     }
     clearStructuredPlanEvidence('Refreshing: previous evidence is hidden until the new response is verified.');
+    updateMarketReadiness({quote:null,ohlc:null,quoteTime:null,quoteSource:null,ohlcAge:null,ohlcSource:null,detail:'Verifying '+selectedSymbol+' '+timeframe+' quote and OHLC evidence…'});
     setText('setup-signal-status','REFRESHING • PREVIOUS PLAN HIDDEN');
     setText('setup-signal-subtitle',selectedSymbol+' • '+timeframe+' • verifying live market data…');
     setText('scan-summary','Worker is fetching the authoritative live quote and closed OHLC candles…');

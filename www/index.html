@@ -1155,7 +1155,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
     if(method==='GET'&&workerGetInflight.has(cacheKey))return workerGetInflight.get(cacheKey);
     const work=(async()=>{
       const controller=new AbortController();
-      const timeoutMs=method==='GET'?12000:45000;
+      const timeoutMs=method==='GET'?12000:60000;
       const timer=setTimeout(()=>controller.abort(),timeoutMs);
       try{
         const r=await fetch(url,{...options,signal:controller.signal,headers:{...(options.headers||{})}});
@@ -1338,20 +1338,29 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
       return d;
     }catch(error){if(out)out.textContent='BLOCKED • '+error.message;notify('Risk calculation unavailable: '+error.message);return null;}
   }
+  function clearStructuredPlanEvidence(message='Waiting for fresh verified analysis…'){
+    const fields=['setup-type','setup-strength','setup-invalidation','setup-confirmation','setup-plan-explanation','setup-flow-pressure','setup-flow-score','setup-candle-reading','setup-relative-volume','setup-event-narrative','setup-structure-bias','setup-structure-bos','setup-structure-choch','setup-structure-pd','setup-structure-detail','setup-liquidity','setup-biquote-status','setup-biquote-quote','setup-biquote-pressure'];
+    fields.forEach(id=>setText(id,'—'));
+    setText('setup-direction','WAIT');setText('setup-entry','—');setText('setup-stop','—');setText('setup-target1','—');setText('setup-target2','—');setText('setup-rr','—');setText('setup-strength','—');
+    setText('setup-event-narrative',message);setText('setup-market-story',message);
+    ['setup-event-list','setup-zones','setup-reasons'].forEach(id=>{const box=$(id);if(box){box.replaceChildren();box.textContent=message;}});
+  }
   async function runSupplyDemandImpl(selectedSymbol=symbol()){
     const mode='standard';
     const timeframe=tf();
     if(mode==='scalping'&&!['M5','M15'].includes(timeframe)){
       throw new Error('Institutional Scalping requires M5 or M15 entry timeframe. Select M5 or M15 first.');
     }
-    setText('setup-signal-status','REFRESHING • PREVIOUS PLAN NOT CURRENT');
-    setText('setup-direction','WAIT');setText('setup-entry','—');setText('setup-stop','—');setText('setup-target1','—');setText('setup-target2','—');setText('setup-rr','—');
+    clearStructuredPlanEvidence('Refreshing: previous evidence is hidden until the new response is verified.');
+    setText('setup-signal-status','REFRESHING • PREVIOUS PLAN HIDDEN');
     setText('setup-signal-subtitle',selectedSymbol+' • '+timeframe+' • verifying live market data…');
-    setText('scan-summary','Fetching verified live price, entry candles and institutional context…');
-    const [price,rows]=await Promise.all([livePrice(selectedSymbol),liveCandles(selectedSymbol,timeframe)]);
-    // The Worker owns OHLC retrieval and timeframe verification. Avoid duplicate browser
-    // requests that consume provider quota and can disagree with the authoritative feed.
-    const d=await request('/api/supply-demand/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:selectedSymbol,timeframe,currentPrice:price,candles:rows,analysisMode:mode,learningProfileId:(()=>{let id=localStorage.getItem("patwin_eric_learning_id");if(!id){id=crypto.randomUUID?crypto.randomUUID():("local-"+Date.now()+"-"+Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>x.toString(16).padStart(2,"0")).join(""));localStorage.setItem("patwin_eric_learning_id",id);}return id;})()})});
+    setText('scan-summary','Worker is fetching the authoritative live quote and closed OHLC candles…');
+    // The Worker is the sole authority for quote, candles, freshness and analysis.
+    // Do not fetch the same market data in the browser first: that duplicated requests
+    // and could make the UI wait on a different snapshot from the analysis engine.
+    setText('setup-signal-status','ANALYZING VERIFIED CLOSED CANDLES');
+    setText('scan-summary','Live data received by the Worker. Validating structure, zones, confirmation and risk gates…');
+    const d=await request('/api/supply-demand/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:selectedSymbol,timeframe,analysisMode:mode})});
     // The strict institutional signal engine and seven-agent council remain separate,
     // explicitly requested research tools. Do not call a second four-timeframe feed scan
     // during every S&D refresh; it duplicates provider requests and can exhaust quotas.
@@ -1374,9 +1383,10 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
     catch(error){
       if(symbol()===requestedSymbol&&tf()===requestedTimeframe){
         lastAnalysis=null;
+        clearStructuredPlanEvidence('No current analysis is available. Previous market evidence has been cleared.');
         setText('setup-direction','WAIT');setText('setup-signal-status','NO LIVE SIGNAL • FEED UNVERIFIED');
-        setText('setup-entry','—');setText('setup-stop','—');setText('setup-target1','—');setText('setup-target2','—');setText('setup-rr','—');
         setText('setup-signal-subtitle',requestedSymbol+' • '+requestedTimeframe+' • '+error.message);
+        setText('scan-summary','Analysis stopped safely: '+error.message);
       }
       throw error;
     }

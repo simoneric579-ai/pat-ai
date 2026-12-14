@@ -88,7 +88,7 @@ async function sd(req:Request,env:Env){
  const mode:string="standard";
  const intervalMap:Record<string,string>={M5:"5min",M15:"15min",M30:"30min",H1:"1h",H4:"4h",D1:"1day"};
  if(!env.TWELVE_DATA_API_KEY&&!env.FINNHUB_API_KEY)return json({error:"No live market-data provider is configured. Eric will not analyze browser-supplied or simulated candles."},503);
- let candles:LiveCandleSet,price:number,primaryQuoteSource="Twelve Data";
+ let candles:LiveCandleSet,price:number,primaryQuoteSource="Twelve Data",latestCandleAgeSeconds=0;
  try{
   const [liveRows,priceResponse]=await Promise.all([
    fetchLiveCandles(env,symbol,intervalMap[tf]!,100),
@@ -99,6 +99,10 @@ async function sd(req:Request,env:Env){
   if(!Number.isFinite(Number(quote.price))||Number(quote.price)<=0||quote.stale||liveRows.feedStale)throw new Error("Fresh verified live candles and quote are required.");
   if(!Number.isFinite(candleAgeSeconds)||candleAgeSeconds>90)throw new Error("OHLC snapshot is "+(Number.isFinite(candleAgeSeconds)?Math.round(candleAgeSeconds):"unknown")+" seconds old; refresh is required before publishing a signal.");
   if(primaryQuoteSource!==liveRows.feedSource)throw new Error("Live quote source ("+primaryQuoteSource+") does not match OHLC source ("+liveRows.feedSource+"). Cross-feed prices cannot validate one trade plan.");
+  const latestBarTime=Date.parse(String(liveRows.at(-1)?.datetime||""));
+  latestCandleAgeSeconds=(Date.now()-latestBarTime)/1000;
+  const timeframeSeconds:Record<string,number>={M5:300,M15:900,M30:1800,H1:3600,H4:14400,D1:86400};
+  if(!Number.isFinite(latestCandleAgeSeconds)||latestCandleAgeSeconds<0||latestCandleAgeSeconds>timeframeSeconds[tf]!*2.5)throw new Error("Latest "+tf+" candle is too old to represent the current market ("+(Number.isFinite(latestCandleAgeSeconds)?Math.round(latestCandleAgeSeconds):"unknown")+" seconds old). No signal was published.");
   candles=liveRows.slice(-100);price=Number(quote.price);
  }catch(e){return json({error:"Live market verification failed for "+symbol+" "+tf+": "+(e instanceof Error?e.message:"feed unavailable")+". No browser-supplied candles were used."},503);}
  if(candles.feedStale)return json({symbol,timeframe:tf,signal:"WAIT",bias:"Wait for Pullback",confidence:0,entry_price:0,stop_loss:0,tp1:0,tp2:0,risk_reward:"—",zones:[],reasons:["Cached candles are available for display only. Stale data cannot generate a trade signal."],summary:"WAIT — stale market data.",execution:"ANALYSIS_ONLY",market_data_source:candles.feedSource,feed_status:"stale"},200);
@@ -109,7 +113,7 @@ async function sd(req:Request,env:Env){
  let biquoteConfirmation:any={status:"not_checked",reason:"Secondary quote check not run."};
  if(["XAUUSD","EURUSD"].includes(symbol)){try{const tick=await fetchBiquoteMarket(symbol);const divergencePct=Math.abs(tick.mid-price)/price*100;biquoteConfirmation={...tick,primary_price_source:primaryQuoteSource||candles.feedSource||"Twelve Data",primary_price:Number(price),primary_mid_divergence_pct:Number(divergencePct.toFixed(5)),cross_feed_status:divergencePct<=0.15?"close_reference":divergencePct<=0.5?"review_difference":"material_difference",signal_policy:"Advisory only during initial validation; biquote does not override the Twelve Data OHLC signal engine."};}catch(e){biquoteConfirmation={status:"unavailable",provider:"biquote",symbol,error:e instanceof Error?e.message:"Secondary quote unavailable",signal_policy:"Twelve Data analysis remains unchanged; no secondary confirmation was applied."};}}
 
- return json({...liveSd,biquote_confirmation:biquoteConfirmation,higher_timeframe_data_status:{H4:mtf.H4?"verified":"unavailable",H1:mtf.H1?"verified":"unavailable"},latest_candle_time:candles.at(-1)?.datetime||null,market_data_timestamp_utc:liveRows.feedTimestamp,market_data_retrieved_at_utc:new Date().toISOString(),quote_timestamp_utc:quote.timestamp||null,feed_age_seconds:Number(candleAgeSeconds.toFixed(1)),feed_cached:!!liveRows.feedCached,quote_source:primaryQuoteSource,candle_source:liveRows.feedSource||"unknown",feed_status:"live",feed_stale:false,signal_is_live:true,market_data_source:candles.feedSource||"Twelve Data",analysis_mode:"standard",timeframe:tf,liquidity_evidence:liquidityEvidence(candles),market_structure_evidence:marketStructureEvidence(candles)});
+ return json({...liveSd,biquote_confirmation:biquoteConfirmation,higher_timeframe_data_status:{H4:mtf.H4?"verified":"unavailable",H1:mtf.H1?"verified":"unavailable"},latest_candle_time:candles.at(-1)?.datetime||null,market_data_timestamp_utc:liveRows.feedTimestamp,market_data_retrieved_at_utc:new Date().toISOString(),quote_timestamp_utc:quote.timestamp||null,feed_age_seconds:Number(candleAgeSeconds.toFixed(1)),latest_candle_age_seconds:Number(latestCandleAgeSeconds.toFixed(1)),feed_cached:!!liveRows.feedCached,quote_source:primaryQuoteSource,candle_source:liveRows.feedSource||"unknown",feed_status:"live",feed_stale:false,signal_is_live:true,market_data_source:candles.feedSource||"Twelve Data",analysis_mode:"standard",timeframe:tf,liquidity_evidence:liquidityEvidence(candles),market_structure_evidence:marketStructureEvidence(candles)});
  const higher:any={},timeframeFetchStatus:any={};
  if(mode!=="standard"){
   const tfRequests:[string,string][]=[["H4","4h"],["H1","1h"],["M15","15min"],["M5","5min"]];

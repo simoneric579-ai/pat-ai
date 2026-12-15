@@ -134,7 +134,7 @@ async function sd(req:Request,env:Env){
   latestCandleAgeSeconds=(Date.now()-latestBarTime)/1000;
   const timeframeSeconds:Record<string,number>={M5:300,M15:900,M30:1800,H1:3600,H4:14400,D1:86400};
   if(!Number.isFinite(latestCandleAgeSeconds)||latestCandleAgeSeconds<0||latestCandleAgeSeconds>timeframeSeconds[tf]!*2.5)throw new Error("Latest "+tf+" candle is too old to represent the current market ("+(Number.isFinite(latestCandleAgeSeconds)?Math.round(latestCandleAgeSeconds):"unknown")+" seconds old). No signal was published.");
-  candles=liveRows.slice(-100);price=Number(quote.price);
+  candles=sliceLiveCandleSet(liveRows,-100);price=Number(quote.price);
  }catch(e){const diagnostics={quote_source:quote?.source||null,quote_stale:quote?.stale??null,quote_timestamp_utc:quote?.timestamp||null,candle_source:liveRows?.feedSource||null,candle_stale:liveRows?.feedStale??null,candle_count:liveRows?.length??0,candle_snapshot_age_seconds:Number.isFinite(candleAgeSeconds)?Number(candleAgeSeconds.toFixed(1)):null,latest_candle_time:liveRows?.at(-1)?.datetime||null,candle_fetch_error:liveRows?.feedError||(e instanceof Error?e.message:"Unknown candle fetch failure"),verification_error:e instanceof Error?e.message:"feed unavailable",requested_interval:intervalMap[tf]};return json({error:"Live market verification failed for "+symbol+" "+tf+": "+(e instanceof Error?e.message:"feed unavailable")+". No browser-supplied candles were used.",diagnostics},503);}
  if(candles.feedStale)return json({symbol,timeframe:tf,signal:"WAIT",bias:"Wait for Pullback",confidence:0,entry_price:0,stop_loss:0,tp1:0,tp2:0,risk_reward:"—",zones:[],reasons:["Cached candles are available for display only. Stale data cannot generate a trade signal."],summary:"WAIT — stale market data.",execution:"ANALYSIS_ONLY",market_data_source:candles.feedSource,feed_status:"stale"},200);
  if(candles.length<30)return json({symbol,timeframe:tf,signal:"WAIT",bias:"Wait for Pullback",confidence:0,entry_price:0,stop_loss:0,tp1:0,tp2:0,risk_reward:"—",zones:[],reasons:["Twelve Data returned fewer than 30 valid live candles. No setup was generated."],summary:"WAIT — insufficient verified live OHLC data.",execution:"ANALYSIS_ONLY",market_data_source:"Twelve Data"},200);
@@ -269,7 +269,7 @@ async function ericCouncil(req:Request,env:Env){
   const [rows,quoteResponse]=await Promise.all([fetchLiveCandles(env,symbol,tfIntervals[tf]||({M30:"30min",D1:"1day"} as any)[tf],80),fetchLiveQuote(env,symbol)]);
   const quote:any=quoteResponse;
   if(!Number.isFinite(Number(quote.price))||Number(quote.price)<=0||quote.stale||rows.feedStale)throw new Error("Fresh verified live candles and quote are required.");
-  candles=rows.slice(-80);verifiedPrice=Number(quote.price);
+  candles=sliceLiveCandleSet(rows,-80);verifiedPrice=Number(quote.price);
  }catch(e){return json({error:"Eric Research Desk live market verification failed: "+(e instanceof Error?e.message:"feed unavailable")},503);}
  if(candles.length<20||!verifiedPrice)return json({error:"Research Desk blocked: fewer than 20 fresh verified candles or no live quote.",decision:"WAIT",feed_status:"insufficient_or_stale",source:candles.feedSource},503);
  const names=["H4","H1","M15","M5"];
@@ -584,6 +584,7 @@ async function marketWatch(url:URL,env:Env){
 
 type LiveCandle={datetime:string;open:number;high:number;low:number;close:number;volume?:number};
 type LiveCandleSet=LiveCandle[]&{feedSource?:string;feedCached?:boolean;feedStale?:boolean;feedTimestamp?:string;feedError?:string};
+function sliceLiveCandleSet(rows:LiveCandleSet,start:number):LiveCandleSet{const sliced=rows.slice(start) as LiveCandleSet;sliced.feedSource=rows.feedSource;sliced.feedCached=rows.feedCached;sliced.feedStale=rows.feedStale;sliced.feedTimestamp=rows.feedTimestamp;sliced.feedError=rows.feedError;return sliced;}
 type QuoteResult={price:number;source:string;timestamp:string;stale?:boolean};
 const providerDataCache=new Map<string,{expires:number;storedAt:number;value:any}>();
 const providerInflight=new Map<string,Promise<any>>();

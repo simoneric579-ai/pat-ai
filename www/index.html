@@ -1550,7 +1550,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
     const timeframeMatches=String(d.timeframe||'').toUpperCase()===String(timeframe).toUpperCase();
     const quoteChecks={price:Number.isFinite(verifiedPrice)&&verifiedPrice>0,timestamp:!!quoteTimestamp,age:quoteAge!==null&&Number.isFinite(quoteAge)&&quoteAge>=0&&quoteAge<=90,source:!!quoteSource};
     const ohlcMaxAgeByTimeframe={M5:165,M15:300,M30:480,H1:930,H4:2730,D1:5430},ohlcMaxAge=ohlcMaxAgeByTimeframe[timeframe]||930;
-    const ohlcSource=d.candle_source||d.market_data_source||null;\n    const ohlcChecks={status:d.feed_status==='live',notStale:d.feed_stale!==true,age:candleAge!==null&&Number.isFinite(candleAge)&&candleAge>=0&&candleAge<=ohlcMaxAge,source:!!ohlcSource,candleTime:!!d.latest_candle_time,symbol:symbolMatches,timeframe:timeframeMatches};
+    const ohlcSource=d.candle_source||d.market_data_source||null;
+    const ohlcChecks={status:d.feed_status==='live',notStale:d.feed_stale!==true,age:candleAge!==null&&Number.isFinite(candleAge)&&candleAge>=0&&candleAge<=ohlcMaxAge,source:!!ohlcSource,candleTime:!!d.latest_candle_time,symbol:symbolMatches,timeframe:timeframeMatches};
     const quoteVerified=Object.values(quoteChecks).every(Boolean);
     const ohlcVerified=Object.values(ohlcChecks).every(Boolean);
     const failedQuote=Object.entries(quoteChecks).filter(([,ok])=>!ok).map(([key])=>key);

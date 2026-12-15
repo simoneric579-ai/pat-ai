@@ -203,7 +203,7 @@ async function sd(req:Request,env:Env){
  const directionValid=side==="BUY"?stop>0&&stop<entry&&tp>entry:side==="SELL"?stop>entry&&tp<entry:false;
  const rr=directionValid&&Math.abs(entry-stop)>0?Math.abs(tp-entry)/Math.abs(entry-stop):0;
  const entryInsideZone=!!alignedZone&&entry>=zlo-atrNow*.15&&entry<=zhi+atrNow*.15;
- const htfTrend=(rows:any[])=>{if(!Array.isArray(rows)||rows.length<20)return "unknown";const x=rows.slice(-20),early=x.slice(0,5).reduce((s:number,c:any)=>s+Number(c.close),0)/5,late=x.slice(-5).reduce((s:number,c:any)=>s+Number(c.close),0)/5;return late>early?"bullish":late<early?"bearish":"flat";};
+ const htfTrend=(rows:any[])=>marketStructureEvidence(rows).bias;
  const h1Bias=htfTrend(higher.H1),h4Bias=htfTrend(higher.H4),m15Bias=htfTrend(higher.M15),m5Bias=htfTrend(higher.M5);
  const institutionalTimeframesReady=["H4","H1","M15","M5"].every(name=>timeframeFetchStatus[name]?.status==="verified");
  const timeframeContext:any={H4:h4Bias,H1:h1Bias,M15:m15Bias,M5:m5Bias,entry_timeframe:tf,all_four_verified:institutionalTimeframesReady,alignment:h1Bias===h4Bias&&h1Bias!=="unknown"?"H4/H1 aligned":"Mixed or incomplete"};

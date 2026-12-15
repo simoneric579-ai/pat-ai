@@ -35,7 +35,24 @@ async function privateAccess(request:Request,env:Env):Promise<Response|null>{
 const json=(d:unknown,s=200)=>new Response(JSON.stringify(d),{status:s,headers:{"Content-Type":"application/json; charset=utf-8",...CORS}});
 function timingSafeEqualStr(a:string,b:string):boolean{const x=new TextEncoder().encode(a),y=new TextEncoder().encode(b);if(x.length!==y.length)return false;let diff=0;for(let i=0;i<x.length;i++)diff|=x[i]^y[i];return diff===0;}
 const enc=(b:Uint8Array)=>{let s="";for(let i=0;i<b.length;i+=32768)s+=String.fromCharCode(...b.subarray(i,i+32768));return btoa(s)};
-async function ai(env:Env,contents:unknown[],system:string,schema?:any){if(!env.GEMINI_API_KEY)throw Error("GEMINI_API_KEY is not configured.");const cfg:any={temperature:.25};if(schema){cfg.responseMimeType="application/json";cfg.responseSchema=schema;}const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(env.GEMINI_MODEL||"gemini-2.5-flash")+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents,generationConfig:cfg})});const d:any=await r.json().catch(()=>({}));if(!r.ok)throw Error("Gemini "+r.status+": "+(d.error?.message||"request failed"));const t=d.candidates?.[0]?.content?.parts?.map((p:any)=>p.text||"").join("").trim();if(!t)throw Error("Gemini returned an empty response.");return t;}
+async function ai(env:Env,contents:unknown[],system:string,schema?:any){
+ if(!env.GEMINI_API_KEY)throw Error("AI_PROVIDER_UNAVAILABLE: GEMINI_API_KEY is not configured.");
+ const cfg:any={temperature:.25};if(schema){cfg.responseMimeType="application/json";cfg.responseSchema=schema;}
+ const model=env.GEMINI_MODEL||"gemini-2.5-flash";
+ let lastError="request failed";
+ for(let attempt=0;attempt<3;attempt++){
+  try{
+   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);
+   let r:Response,d:any;
+   try{r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents,generationConfig:cfg}),signal:controller.signal});d=await r.json().catch(()=>({}));}
+   finally{clearTimeout(timer);}
+   if(!r.ok){lastError="Gemini "+r.status+": "+(d.error?.message||"request failed");if(![408,429,500,502,503,504].includes(r.status))break;}
+   else{const t=d.candidates?.[0]?.content?.parts?.map((p:any)=>p.text||"").join("").trim();if(t)return t;lastError="Gemini returned an empty response.";}
+  }catch(e){lastError=e instanceof Error?e.message:"network request failed";}
+  if(attempt<2)await new Promise(resolve=>setTimeout(resolve,500*(attempt+1)));
+ }
+ throw Error("AI_PROVIDER_UNAVAILABLE: "+lastError+". Live market-feed verification is a separate service and has not been changed by this AI error.");
+}
 function liquidityEvidence(rows:any[]){
  const bars=Array.isArray(rows)?rows.slice(-100):[];if(bars.length<20)return {status:"insufficient_data",equal_highs:[],equal_lows:[],sweeps:[],displacement:[],fair_value_gaps:[],note:"OHLC-derived proxies only; not actual resting orders or order-book liquidity."};
  const tr=bars.map((c:any,i:number)=>{const prev=bars[Math.max(0,i-1)];return Math.max(c.high-c.low,Math.abs(c.high-prev.close),Math.abs(c.low-prev.close));});
@@ -1290,4 +1307,4 @@ try{
  result.quality_gate={passed:activePass, pending_qualified:pendingPass,setup_status:result.setup_status,minimum_reward_risk:1.5,zone_validated:zoneGrade,structure_retest:structureRetest,trigger_visible:result.trigger_visible===true,price_levels_readable:result.price_levels_readable===true,price_geometry_verified:geometry,calculated_tp1_rr:rr===null?null:Number(rr.toFixed(2)),blockers};
  result.confidence=Math.max(0,Math.min(100,Number(result.confidence)||0));
  return json(result);
-}catch{return json({error:"Invalid chart analysis JSON."},502)}}if(u.pathname.startsWith("/api/"))return json({error:"Not found"},404);return env.ASSETS.fetch(request)}catch(e){return json({error:e instanceof Error?e.message:"Worker error"},500)}},async scheduled(_controller:any,env:Env,ctx:any){ctx.waitUntil(monitorAllEricSetups(env));}};
+}catch{return json({error:"Invalid chart analysis JSON."},502)}}if(u.pathname.startsWith("/api/"))return json({error:"Not found"},404);return env.ASSETS.fetch(request)}catch(e){const message=e instanceof Error?e.message:"Worker error";const aiUnavailable=message.startsWith("AI_PROVIDER_UNAVAILABLE:");return json({error:message,error_code:aiUnavailable?"AI_PROVIDER_UNAVAILABLE":"WORKER_ERROR",service:aiUnavailable?"gemini":"worker",market_feed_affected:false},aiUnavailable?503:500)}},async scheduled(_controller:any,env:Env,ctx:any){ctx.waitUntil(monitorAllEricSetups(env));}};

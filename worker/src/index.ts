@@ -156,7 +156,7 @@ async function sd(req:Request,env:Env){
  let candles:LiveCandleSet,price:number,primaryQuoteSource="Twelve Data",latestCandleAgeSeconds=0,candleAgeSeconds=0,quote:any,liveRows!:LiveCandleSet;
  try{
   const [rows,priceResponse]=await Promise.all([
-   fetchLiveCandles(env,symbol,intervalMap[tf]!,100),
+   fetchLiveCandles(env,symbol,intervalMap[tf]!,100,true),
    fetchLiveQuote(env,symbol)
   ]);
   liveRows=rows;quote=priceResponse;primaryQuoteSource=String(quote.source||"Twelve Data");
@@ -665,7 +665,13 @@ function cacheTtl(i:string){
  const seconds:Record<string,number>={"1min":30,"5min":90,"15min":180,"30min":300,"45min":450,"1h":600,"2h":900,"4h":1800,"1day":3600};
  return seconds[i]||90;
 }
-async function providerCached(env:Env,key:string,ttl:number,loader:()=>Promise<any>){
+async function providerCached(env:Env,key:string,ttl:number,loader:()=>Promise<any>,forceRefresh=false){
+ if(forceRefresh){
+  const value=await loader(),now=Date.now(),entry={expires:now+ttl*1000,storedAt:now,value};
+  providerDataCache.set(key,{...entry});
+  if(env.EQUITY_STATE){try{await env.EQUITY_STATE.put("market_cache_v2_"+key,JSON.stringify(entry),{expirationTtl:86400});}catch{}}
+  return {...value,__cached:false,__stale:false,__storedAt:now};
+ }
  const now=Date.now(),mem=providerDataCache.get(key);if(mem&&mem.expires>now)return {...mem.value,__cached:true,__stale:false,__storedAt:mem.storedAt};
  const pending=providerInflight.get(key);if(pending)return await pending;
  const task=(async()=>{let stored:any=null;if(env.EQUITY_STATE){try{const raw=await env.EQUITY_STATE.get("market_cache_v2_"+key);if(raw)stored=JSON.parse(raw);}catch{}}
@@ -707,7 +713,7 @@ async function fetchMt5Quote(env:Env,symbol:string):Promise<QuoteResult>{const r
 async function fetchOandaQuote(env:Env,symbol:string):Promise<QuoteResult>{const r=await oandaMarket(new Request("https://internal/api/market/oanda/quote?symbol="+encodeURIComponent(symbol)),env);const d=await optionalProviderJson(r);const price=Number(d.price);if(!Number.isFinite(price)||price<=0||d.stale===true)throw new Error(d.error||"OANDA quote is stale or invalid.");return {price,source:"OANDA v20",timestamp:String(d.timestamp||"")};}
 async function fetchMt5Candles(env:Env,symbol:string,interval:string,count:number){const tf:Record<string,string>={"1min":"M1","5min":"M5","15min":"M15","30min":"M30","1h":"H1","4h":"H4","1day":"D1"};if(!tf[interval])throw new Error("MT5 bridge does not support "+interval);const r=await mt5BridgeMarket(new Request("https://internal/api/market/mt5/candles?symbol="+encodeURIComponent(symbol)+"&timeframe="+(tf[interval]||"M15")+"&count="+Math.max(20,Math.min(500,count))),env);const d=await optionalProviderJson(r);const rows=Array.isArray(d.values)?d.values:[];if(rows.length<20)throw new Error("MT5 bridge returned fewer than 20 candles.");return rows.map((c:any)=>({datetime:String(c.datetime||""),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close),volume:Number(c.volume||0)})).filter((c:any)=>[c.open,c.high,c.low,c.close].every(Number.isFinite)&&c.high>=Math.max(c.open,c.close,c.low)&&c.low<=Math.min(c.open,c.close,c.high));}
 async function fetchOandaCandles(env:Env,symbol:string,interval:string,count:number){const tf:Record<string,string>={"1min":"M1","5min":"M5","15min":"M15","30min":"M30","1h":"H1","4h":"H4","1day":"D1"};if(!tf[interval])throw new Error("OANDA does not support "+interval);const r=await oandaMarket(new Request("https://internal/api/market/oanda/candles?symbol="+encodeURIComponent(symbol)+"&timeframe="+(tf[interval]||"M15")+"&count="+Math.max(20,Math.min(500,count))),env);const d=await optionalProviderJson(r);const rows=Array.isArray(d.values)?d.values:[];if(rows.length<20)throw new Error("OANDA returned fewer than 20 candles.");return rows.map((c:any)=>({datetime:String(c.datetime||""),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close),volume:Number(c.volume||0)})).filter((c:any)=>[c.open,c.high,c.low,c.close].every(Number.isFinite)&&c.high>=Math.max(c.open,c.close,c.low)&&c.low<=Math.min(c.open,c.close,c.high));}
-async function fetchLiveCandles(env:Env,symbol:string,interval:string,outputsize=200):Promise<LiveCandleSet>{
+async function fetchLiveCandles(env:Env,symbol:string,interval:string,outputsize=200,forceRefresh=false):Promise<LiveCandleSet>{
  const bucket=Math.min(500,Math.max(100,Math.ceil(outputsize/100)*100));
  const payload=await providerCached(env,"ohlc_"+symbol+"_"+interval+"_"+bucket,cacheTtl(interval),async()=>{
   let errors:string[]=[];
@@ -717,7 +723,7 @@ async function fetchLiveCandles(env:Env,symbol:string,interval:string,outputsize
   if(CRYPTO_BINANCE[symbol]){try{return {rows:await fetchBinanceCandles(symbol,interval,bucket),source:"Binance Spot "+CRYPTO_BINANCE[symbol]};}catch(e){errors.push("Binance: "+(e instanceof Error?e.message:"unavailable"));}}
   try{return {rows:await fetchFinnhubCandles(env,symbol,interval,bucket),source:"Finnhub backup"};}catch(e){errors.push("Finnhub: "+(e instanceof Error?e.message:"unavailable"));}
   throw Error(errors.join(" | ")||"No market-data provider is configured.");
- });
+ },forceRefresh);
  const rows=(payload.rows||[]).slice(-outputsize) as LiveCandleSet;rows.feedSource=payload.source||"unknown";rows.feedCached=!!payload.__cached;rows.feedStale=!!payload.__stale;rows.feedTimestamp=new Date(Number(payload.__storedAt)||Date.now()).toISOString();rows.feedError=payload.__staleReason?String(payload.__staleReason):undefined;return rows;
 }
 async function fetchFinnhubQuote(env:Env,symbol:string):Promise<QuoteResult>{

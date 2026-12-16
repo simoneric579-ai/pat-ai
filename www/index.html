@@ -121,18 +121,6 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
  #eric-institutional-research{padding:12px!important}
 }
 
-/* PATWIN COMMAND CENTRE — Pipnex-inspired information architecture; values mirror verified app outputs */
-#pw-pipnex-dashboard{display:grid;gap:14px}.pw-command-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.pw-kicker{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:#d9b76b;font-weight:800}
-.pw-watch-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
-.pw-watch{min-width:0;text-align:left;padding:12px;border:1px solid #30333b;border-radius:12px;background:linear-gradient(145deg,#171a20,#101217);transition:.15s}
-.pw-watch.active{border-color:rgba(217,183,107,.7);box-shadow:inset 0 0 0 1px rgba(217,183,107,.12);background:linear-gradient(145deg,#242117,#121419)}
-.pw-watch .pw-symbol{font-size:12px;font-weight:800;color:#f3f0e8}.pw-watch .pw-price{font-size:17px;font-weight:800;letter-spacing:-.03em;color:#fff;margin-top:7px;overflow:hidden;text-overflow:ellipsis}
-.pw-watch .pw-meta{font-size:10px;color:#8f96a2;margin-top:3px}.pw-command-grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(260px,.85fr);gap:12px}
-.pw-command-card{background:linear-gradient(145deg,#15181e,#0f1116);border:1px solid #2d3038;border-radius:14px;padding:15px;min-width:0}
-.pw-command-stat{background:#0b0e13;border:1px solid #292d35;border-radius:10px;padding:10px;min-width:0}.pw-command-stat small{display:block;color:#89909d;font-size:9px;text-transform:uppercase;letter-spacing:.1em}
-.pw-command-stat strong{display:block;color:#f0f1f3;font-size:14px;margin-top:5px;overflow-wrap:anywhere}.pw-command-action{border:1px solid rgba(217,183,107,.34);background:rgba(217,183,107,.1);color:#f0d99f;border-radius:9px;padding:9px 12px;font-size:11px;font-weight:800}
-.pw-command-action.primary{background:linear-gradient(135deg,#e2c477,#b28b43);color:#14120c}@media(max-width:760px){.pw-watch-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.pw-command-grid{grid-template-columns:1fr}.pw-watch{padding:10px}.pw-watch .pw-price{font-size:15px}}
 </style>
 </head>
 <body class="antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
@@ -218,20 +206,6 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
         </div>
       </div>
 
-      <!-- Pipnex-inspired market command centre: live fields mirror Eric verified outputs -->
-      <section id="pw-pipnex-dashboard" aria-label="Patwin AI market command centre">
-        <div class="pw-command-head"><div><p class="pw-kicker">Patwin AI • Eric Market Command Centre</p><h2 class="text-xl sm:text-2xl font-extrabold text-white mt-1">Market Overview</h2><p class="text-xs text-slate-400 mt-1">Live watchlist, structured setups and market intelligence in one workspace.</p></div><div class="flex gap-2 flex-wrap"><button type="button" id="pw-run-analysis" class="pw-command-action primary">Run Eric Analysis</button><button type="button" id="pw-open-lens" class="pw-command-action">Open Trade Lens ↗</button></div></div>
-        <div class="pw-watch-grid" aria-label="Market watchlist">
-          <button type="button" class="pw-watch active" data-pw-pair="XAU/USD"><span class="pw-symbol">XAU/USD <span class="text-amber-300">• GOLD</span></span><span class="pw-price" data-pw-price="XAU/USD">Select to load</span><span class="pw-meta" data-pw-meta="XAU/USD">Live quote not loaded</span></button>
-          <button type="button" class="pw-watch" data-pw-pair="EUR/USD"><span class="pw-symbol">EUR/USD</span><span class="pw-price" data-pw-price="EUR/USD">Select to load</span><span class="pw-meta" data-pw-meta="EUR/USD">Live quote not loaded</span></button>
-          <button type="button" class="pw-watch" data-pw-pair="GBP/USD"><span class="pw-symbol">GBP/USD</span><span class="pw-price" data-pw-price="GBP/USD">Select to load</span><span class="pw-meta" data-pw-meta="GBP/USD">Live quote not loaded</span></button>
-          <button type="button" class="pw-watch" data-pw-pair="USD/JPY"><span class="pw-symbol">USD/JPY</span><span class="pw-price" data-pw-price="USD/JPY">Select to load</span><span class="pw-meta" data-pw-meta="USD/JPY">Live quote not loaded</span></button></div>
-        <div class="pw-command-grid"><div class="pw-command-card space-y-3">
-          <div class="flex items-center justify-between gap-2"><div><p class="pw-kicker">Eric AI • Setup Radar</p><p class="text-sm font-extrabold text-white mt-1">Structured Trade Plan</p></div><span id="pw-radar-status" class="text-[10px] rounded-full px-2.5 py-1 bg-slate-800 text-slate-300">Awaiting verified data</span></div>
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2"><div class="pw-command-stat"><small>Direction</small><strong id="pw-radar-direction">WAIT</strong></div><div class="pw-command-stat"><small>Setup quality</small><strong id="pw-radar-strength">Not scored</strong></div><div class="pw-command-stat"><small>Entry zone</small><strong id="pw-radar-entry">—</strong></div><div class="pw-command-stat"><small>Risk / Reward</small><strong id="pw-radar-rr">—</strong></div></div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2"><div class="pw-command-stat"><small>Eric market read</small><strong id="pw-radar-reason" class="!text-xs !font-medium !leading-5">Run a fresh analysis. Eric will report only evidence returned by the live analysis engine.</strong></div><div class="pw-command-stat"><small>Next action</small><strong id="pw-radar-next" class="!text-xs !font-medium !leading-5">No entry until live candles, zone quality and risk geometry are validated.</strong></div></div>
-        </div><aside class="pw-command-card space-y-3"><div><p class="pw-kicker">Market Integrity</p><p class="text-sm font-extrabold text-white mt-1">Feed &amp; session status</p></div><div class="pw-command-stat"><small>Market data readiness</small><strong id="pw-feed-state">Checking provider…</strong></div><div class="pw-command-stat"><small>Selected market quote</small><strong id="pw-feed-price">—</strong><span id="pw-feed-source" class="text-[10px] text-slate-500">Waiting for source confirmation</span></div><div class="pw-command-stat"><small>TradingView chart</small><strong id="pw-tv-state">Loading chart…</strong></div><p class="text-[10px] text-slate-500 leading-4">A displayed quote is not a trade signal. Eric keeps WAIT when the feed is stale, incomplete or unverified.</p></aside></div>
-      </section>
           <!-- Eric AI assistant console — markup and all voice control IDs preserved -->
           <section id="eric-voice-console" aria-label="Eric AI voice assistant" class="p-4 rounded-xl bg-slate-950/70 border border-violet-500/30 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -2059,26 +2033,6 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
   setInterval(()=>refreshHeatmap().catch(()=>{}),120000);
   setInterval(()=>runNewsIQ().catch(()=>{}),300000);
   setInterval(()=>runSupplyDemand().catch(e=>setText('scan-summary','Live analysis unavailable: '+e.message)),60000);
-})();
-</script>
-<!-- Patwin command-centre bindings: mirrors existing verified app state; no synthetic prices or signals -->
-<script>
-(() => {
-  const $ = id => document.getElementById(id);
-  const mirror = (from,to,fallback) => { const a=$(from),b=$(to); if(a&&b){const v=(a.textContent||'').trim();b.textContent=v||fallback||'—';} };
-  const update = () => {
-    mirror('eric-market-readiness','pw-feed-state','Checking provider…'); mirror('selected-live-price','pw-feed-price'); mirror('price-source','pw-feed-source','Waiting for source confirmation');
-    mirror('setup-direction','pw-radar-direction','WAIT'); mirror('setup-strength','pw-radar-strength','Not scored'); mirror('setup-entry','pw-radar-entry'); mirror('setup-rr','pw-radar-rr');
-    mirror('eric-brief-reasoning','pw-radar-reason','Awaiting Eric analysis'); mirror('eric-brief-next-step','pw-radar-next','No entry until validation'); mirror('setup-signal-status','pw-radar-status','Awaiting verified data');
-    const tv=$('tradingview-chart-status'); if(tv&&$('pw-tv-state')) $('pw-tv-state').textContent=(tv.textContent||'').trim()||'Loading chart…';
-    const pair=$('pair-select')?.value||'XAU/USD'; document.querySelectorAll('[data-pw-pair]').forEach(el=>el.classList.toggle('active',el.dataset.pwPair===pair));
-    const price=$('selected-live-price')?.textContent?.trim()||'--', source=$('price-source')?.textContent?.trim()||'';
-    const p=document.querySelector('[data-pw-price="'+pair+'"]'),m=document.querySelector('[data-pw-meta="'+pair+'"]'); if(p)p.textContent=price==='--'?'Quote unavailable':price; if(m)m.textContent=source||'Source not confirmed';
-  };
-  document.querySelectorAll('[data-pw-pair]').forEach(el=>el.addEventListener('click',()=>{const pair=el.dataset.pwPair,sel=$('pair-select');if(sel){sel.value=pair;sel.dispatchEvent(new Event('change',{bubbles:true}));}const plan=$('trade-plan-pair');if(plan){plan.value=pair.replace('/','');plan.dispatchEvent(new Event('change',{bubbles:true}));}update();}));
-  $('pw-run-analysis')?.addEventListener('click',()=>$('btn-scan-market')?.click()); $('pw-open-lens')?.addEventListener('click',()=>document.querySelector('[data-tab="lens"]')?.click());
-  ['eric-market-readiness','selected-live-price','price-source','setup-direction','setup-strength','setup-entry','setup-rr','eric-brief-reasoning','eric-brief-next-step','setup-signal-status','tradingview-chart-status'].forEach(id=>{const el=$(id);if(el)new MutationObserver(update).observe(el,{childList:true,subtree:true,characterData:true});});
-  $('pair-select')?.addEventListener('change',update); setTimeout(update,400); setInterval(update,3000);
 })();
 </script>
 <script type="module" src="./tradingview-chart.js"></script>

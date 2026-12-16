@@ -263,14 +263,20 @@ async function sd(req:Request,env:Env){
  const qualified=setupQualified&&nearZone;
  d.analysis_mode=mode;
  const aiTradeReasons=Array.isArray(d.why_we_take_trade)?d.why_we_take_trade.filter((x:any)=>typeof x==="string"):[];
+ // Preserve Eric's candle-based research narrative separately from the deterministic execution verdict.
+ // These are interpretations, not verified order-book facts or permission to trade.
+ d.ai_reasoning=aiTradeReasons;
+ d.ai_reasoning_label="ERIC AI RESEARCH READ — OHLC-based interpretation; not an execution confirmation";
  const reasons:string[]=[];
  if(mode==="scalping"&&!htfAligned)reasons.push("H1 and H4 directional context do not both align with the proposed scalp. Wait for alignment.");if(!institutionalTimeframesReady)reasons.push("Institutional analysis requires fresh, verified H4, H1, M15 and M5 candles; at least one timeframe is missing, stale or invalid.");if(!m15Aligned)reasons.push("M15 structure conflicts with the proposed direction or is unavailable.");if(mode!=="standard"&&!m5TriggerConfirmed)reasons.push("M5 has no verified same-direction sweep/reclaim followed by displacement; wait for a closed-candle trigger.");
  if(!alignedZone&&!(deterministicZoneScan.zones||[]).length)reasons.push("No verified fresh zone of the required direction survived candle-by-candle validation.");else if(!alignedZone)reasons.push("A deterministic OHLC zone candidate was found and shown as a conditional research zone, but it has not passed every execution gate.");if(!localStructureAligned)reasons.push("Entry-timeframe swing structure is mixed or conflicts with the proposed direction.");if(mode!=="standard"&&!recentSweep)reasons.push("No recent same-candle liquidity sweep and reclaim was confirmed on the entry timeframe.");if(mode!=="standard"&&recentSweep&&!postSweepDisplacement)reasons.push("No directional displacement candle after the confirmed sweep was found.");
  if(alignedZone&&!entryInsideZone)reasons.push("The proposed entry is outside the validated zone; no limit setup is published.");
  if(!directionValid)reasons.push("AI entry, stop and target failed directional price validation.");
  if(directionValid&&rr<1.5)reasons.push("Risk-to-reward is below the 1:1.5 minimum.");
- d.why_we_take_trade=setupQualified?aiTradeReasons:["Directional bias is research context only. One or more mandatory validation checks failed; positive setup claims are withheld. See the validation reasons below."];
+ d.why_we_take_trade=aiTradeReasons;
  d.research_bias=side;
+ // Keep the model's richer explanation visible even when the deterministic gates correctly say WAIT.
+ d.ai_market_context={market_structure:d.market_structure,bias:d.bias,entry_timeframe:tf,h1_bias:h1Bias,h4_bias:h4Bias,m15_bias:m15Bias,m5_bias:m5Bias,liquidity_interpretation:"OHLC-derived sweep and displacement candidates only; no direct order-book access.",zone_candidates:validZones.slice(0,3).map((z:any)=>({type:z.type,pattern:z.pattern,freshness:z.freshness,proximal_price:z.proximal_price,distal_price:z.distal_price,strength_score:z.strength_score,reason:z.reason}))};
  const deterministicRR=Number(String(deterministicZoneScan.risk_reward||"").split(":")[1]);
  const deterministicPlanStatus=String(deterministicZoneScan.plan_status||"");
  const deterministicPlanHasLevels=Number(deterministicZoneScan.entry_price)>0&&Number(deterministicZoneScan.stop_loss)>0&&Number(deterministicZoneScan.tp1)>0&&Number.isFinite(deterministicRR)&&deterministicRR>=1.5;

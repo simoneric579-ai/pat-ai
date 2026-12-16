@@ -96,6 +96,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
 @media(max-width:767px){header .max-w-7xl{height:62px!important;padding:0 12px!important}main.max-w-7xl{padding:12px!important;gap:12px!important}#tv-chart-wrap{height:390px!important}#tradeview-toolbar{gap:5px!important}#tradeview-toolbar button{padding:6px 8px!important}#ai-setup-signals{padding:13px!important}#setup-direction{font-size:26px!important}#trish-chat-log{max-height:230px!important}}
 
 /* ERIC INTELLIGENCE TERMINAL — dashboard refresh; existing app logic and voice engine remain untouched */
+#eric-live-brief{border-color:rgba(217,183,107,.3)!important;background:linear-gradient(145deg,rgba(29,29,31,.96),rgba(12,16,23,.98))!important}
+#eric-live-brief #eric-brief-verdict{letter-spacing:.02em}
 #eric-voice-console{display:block!important;position:relative;overflow:hidden;border:1px solid rgba(217,183,107,.38)!important;background:linear-gradient(115deg,rgba(25,27,32,.98),rgba(14,17,23,.98))!important;box-shadow:0 12px 30px rgba(0,0,0,.24)}
 #eric-voice-console:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:linear-gradient(180deg,#e4c77f,#9b793b)}
 #eric-voice-console>div:first-child{align-items:center}
@@ -209,7 +211,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-2">
                 <span class="w-2.5 h-2.5 rounded-full bg-violet-400 animate-pulse"></span>
-                <span class="text-xs font-bold text-white">Eric V15.0 Voice &amp; Trade Mentor</span>
+                <span class="text-xs font-extrabold tracking-wide text-white">ERIC AI <span class="text-amber-300">•</span> PERSONAL TRADING MENTOR</span>
               </div>
               <div class="flex items-center gap-2">
                 <button id="btn-trish-speak" class="px-3 py-1.5 rounded-lg bg-violet-500/20 text-violet-200 border border-violet-500/35 text-xs font-semibold hover:bg-violet-500/30 transition">
@@ -221,6 +223,16 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
                 <button id="btn-stop-eric" type="button" class="px-3 py-1.5 rounded-lg bg-rose-500/15 text-rose-200 border border-rose-500/35 text-xs font-semibold">■ Stop Speaking</button>
               </div>
             </div>
+            <section id="eric-live-brief" class="rounded-xl border border-amber-400/20 bg-slate-900/80 p-3 space-y-2" aria-live="polite">
+              <div class="flex flex-wrap items-center justify-between gap-2"><p class="text-[10px] uppercase tracking-[.18em] font-bold text-amber-300">Eric's live market briefing</p><span id="eric-brief-status" class="text-[10px] rounded-full bg-slate-800 px-2 py-1 text-slate-300">Waiting for verified analysis</span></div>
+              <div class="grid grid-cols-3 gap-2">
+                <div class="rounded-lg bg-slate-950/70 p-2"><p class="text-[9px] uppercase text-slate-500">Verdict</p><p id="eric-brief-verdict" class="text-sm font-extrabold text-white mt-1">WAIT</p></div>
+                <div class="rounded-lg bg-slate-950/70 p-2"><p class="text-[9px] uppercase text-slate-500">Timeframes</p><p id="eric-brief-timeframes" class="text-[11px] font-semibold text-slate-200 mt-1">Not checked</p></div>
+                <div class="rounded-lg bg-slate-950/70 p-2"><p class="text-[9px] uppercase text-slate-500">Market data</p><p id="eric-brief-data" class="text-[11px] font-semibold text-slate-200 mt-1">Unverified</p></div>
+              </div>
+              <div><p class="text-[9px] uppercase tracking-wider text-slate-500 mb-1">Eric's reasoning</p><p id="eric-brief-reasoning" class="text-xs leading-5 text-slate-200">Run a fresh market analysis. Eric will explain the evidence and distinguish confirmed facts from interpretations.</p></div>
+              <div class="border-t border-slate-700/70 pt-2"><p class="text-[9px] uppercase tracking-wider text-amber-300 mb-1">What must happen next</p><p id="eric-brief-next-step" class="text-xs leading-5 text-slate-300">No entry instruction until live candles, structure, zone quality and risk are validated.</p></div>
+            </section>
             <div id="trish-chat-log" class="max-h-36 overflow-y-auto space-y-2 text-xs text-slate-300 bg-slate-900/60 p-3 rounded-xl border border-slate-800">
               <div><span class="font-bold text-cyan-300">Eric:</span> I will explain only verified live market evidence. Select a pair and run an analysis to begin.</div>
             </div>
@@ -1417,6 +1429,19 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
     const showLevel=(primary,fallback)=>{const n=validLevel(primary)??validLevel(fallback);return n===null?'Not established':String(n);};
     const gateReasons=Array.isArray(d.failed_validation_gates)?d.failed_validation_gates.map(g=>typeof g==='string'?g:(g.gate+': '+g.reason)):Array.isArray(d.ohlc_zone_scan?.failed_validation_gates)?d.ohlc_zone_scan.failed_validation_gates.map(g=>typeof g==='string'?g:(g.gate+': '+g.reason)):[];const scanReasons=Array.isArray(d.ohlc_zone_scan?.reasons)?d.ohlc_zone_scan.reasons:[];const reasons=[...(Array.isArray(d.reasons)?d.reasons:(Array.isArray(d.why_we_take_trade)?d.why_we_take_trade:[])),...scanReasons,...gateReasons].filter((v,i,a)=>v&&a.indexOf(v)===i);
     setText('setup-signal-subtitle',symbol().replace(/([A-Z]{3})([A-Z]{3})/,'$1/$2')+' • '+tf()+' • '+(d.market_data_source||'feed unknown')+' • OHLC age '+(d.feed_age_seconds==null?'unverified':Math.round(d.feed_age_seconds)+'s')+' • '+new Date().toLocaleTimeString());
+    const briefStatus=developing?'FORMING CANDLE':conditionalResearch?'CONDITIONAL • NOT VALIDATED':pending?'PENDING SETUP • AWAIT CONFIRMATION':side==='WAIT'?'WAIT • NO QUALIFIED TRADE':side;
+    setText('eric-brief-status',briefStatus);
+    setText('eric-brief-verdict',side==='WAIT'&&['BUY','SELL'].includes(candidateSide)?'WAIT / '+candidateSide:side);
+    const briefMtf=d.higher_timeframe_structure||d.ai_market_context||{};
+    const briefTf=['H4','H1','M15','M5'].map(k=>k+' '+String(briefMtf[k.toLowerCase()]?.bias||briefMtf[k+'_bias']||'—')).join(' · ');
+    setText('eric-brief-timeframes',briefTf);
+    const age=d.feed_age_seconds==null?'age unknown':Math.round(Number(d.feed_age_seconds))+'s OHLC';
+    setText('eric-brief-data',String(d.market_data_source||'source unknown')+' · '+age);
+    const briefReasons=[...(Array.isArray(d.ai_reasoning)?d.ai_reasoning:[]),...(Array.isArray(d.market_story)?d.market_story:[]),...(Array.isArray(d.reasons)?d.reasons:[])].filter(x=>typeof x==='string'&&x.trim()).filter((x,i,a)=>a.indexOf(x)===i);
+    setText('eric-brief-reasoning',briefReasons.slice(0,3).join(' ')||d.plan_explanation||d.summary||'The analysis returned no detailed reasoning. Keep the market on WAIT until evidence is available.');
+    const nextStep=researchPlan?.activation_required||d.confirmation_rule||d.confirmation_needed||d.invalidation_rule||d.invalidation||'Wait for a closed-candle confirmation at the validated zone. Do not enter on an unconfirmed touch.';
+    setText('eric-brief-next-step',nextStep);
+
     const developing=String(d.setup_status||'').startsWith('FORMING_');
     setText('setup-signal-status',developing?'FORMING CANDLE • WAIT FOR CLOSE':conditionalResearch?'CONDITIONAL LEVELS • NOT VALIDATED':pending?'PENDING '+candidateSide+' CANDIDATE • NOT AN ENTRY':side==='WAIT'?'NO VALID TRADE SIGNAL':d.entry_status==='ENTRY_ZONE_ACTIVE'?'ENTRY ZONE ACTIVE':'CONFIRMED LIVE SIGNAL');
     setText('setup-direction',side==='WAIT'&&['BUY','SELL'].includes(candidateSide)?'WAIT • '+candidateSide+' CANDIDATE':side);setText('setup-type',d.setup_type||d.market_structure||'Not confirmed');

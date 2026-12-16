@@ -853,8 +853,11 @@ function scanLiveSupplyDemand(rows:LiveCandle[],price:number,symbol:string,tf:st
  // A pending limit order is allowed to wait at an untouched zone even when price is farther than 0.75 ATR away.
  // Proximity is an execution/rejection check, not a requirement for displaying a valid unfilled limit plan.
  const pendingOrderUnfilled=z.type==="demand"?price>plannedEntry:price<plannedEntry;
- const planLevelsAvailable=qualityGate&&validRisk&&liveNotInvalidated&&pendingOrderUnfilled&&z.score>=75;
- const pendingQualified=planLevelsAvailable&&!z.opposed&&htfConflict.length===0;
+ // Publish risk-checked research levels when price is approaching OR actively testing the fresh zone.
+ // A zone touch is not an entry: it remains WATCHLIST_ONLY until a closed-candle rejection and structure gates pass.
+ const zoneBeingTested=!!(z.currentTouch||z.formingTouches||z.lastClosedTouch);
+ const planLevelsAvailable=qualityGate&&validRisk&&liveNotInvalidated&&(pendingOrderUnfilled||zoneBeingTested)&&z.score>=75;
+ const pendingQualified=planLevelsAvailable&&pendingOrderUnfilled&&!z.opposed&&htfConflict.length===0;
  const actionable=!!confirmedRejection&&pendingQualified&&stillNearZone;
  const validationGates=[
   {gate:"zone_quality",passed:qualityGate,reason:qualityGate?"Fresh compact zone and displacement quality passed.":"Zone quality requires score ≥70, displacement ≥1.2 ATR, width ≤1.35 ATR and zero prior mitigations."},

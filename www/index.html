@@ -94,6 +94,34 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
 #btn-trish-mic{background:rgba(217,183,107,.12)!important;border-color:rgba(217,183,107,.32)!important;color:#f0d99f!important}
 #btn-stop-eric{background:rgba(239,107,112,.12)!important}
 @media(max-width:767px){header .max-w-7xl{height:62px!important;padding:0 12px!important}main.max-w-7xl{padding:12px!important;gap:12px!important}#tv-chart-wrap{height:390px!important}#tradeview-toolbar{gap:5px!important}#tradeview-toolbar button{padding:6px 8px!important}#ai-setup-signals{padding:13px!important}#setup-direction{font-size:26px!important}#trish-chat-log{max-height:230px!important}}
+
+/* ERIC INTELLIGENCE TERMINAL — dashboard refresh; existing app logic and voice engine remain untouched */
+#eric-institutional-research{display:block!important;visibility:visible!important}
+#eric-voice-console{display:block!important;position:relative;overflow:hidden;border:1px solid rgba(217,183,107,.38)!important;background:linear-gradient(115deg,rgba(25,27,32,.98),rgba(14,17,23,.98))!important;box-shadow:0 12px 30px rgba(0,0,0,.24)}
+#eric-voice-console:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:linear-gradient(180deg,#e4c77f,#9b793b)}
+#eric-voice-console>div:first-child{align-items:center}
+#eric-voice-console #trish-chat-log{min-height:76px;max-height:190px;background:#090c12!important;border-color:#343741!important}
+#eric-voice-console #trish-input{min-height:44px}
+#eric-voice-console #btn-trish-speak,#eric-voice-console #btn-trish-ask{background:linear-gradient(135deg,#e2c477,#b28b43)!important;color:#15130e!important;border-color:#d9b76b!important}
+#eric-voice-console #btn-trish-mic{background:rgba(40,197,140,.13)!important;color:#9be6c8!important;border-color:rgba(40,197,140,.35)!important}
+#eric-voice-console #btn-stop-eric{background:rgba(239,107,112,.12)!important;color:#ffb3b7!important;border-color:rgba(239,107,112,.3)!important}
+#eric-institutional-research{background:#111318!important;border-color:rgba(217,183,107,.26)!important}
+#eric-institutional-research #eric-council-summary{line-height:1.7}
+#ai-setup-signals{scroll-margin-top:90px}
+#setup-plan-explanation,#setup-reasons,#setup-market-story{line-height:1.75!important;white-space:pre-line}
+#setup-zones>div{border-radius:12px!important;padding:12px!important}
+#tab-dashboard>.grid:first-of-type>div{min-height:104px}
+#tab-dashboard #tv-chart-wrap{border-color:#353943!important}
+#tab-dashboard #tradeview-toolbar{background:#0b0d12!important;border-color:#30343d!important}
+#tab-dashboard .tf-btn.bg-cyan-500\/20{background:rgba(217,183,107,.16)!important;color:#f3d99b!important}
+@media(max-width:767px){
+ #eric-voice-console{padding:13px!important}
+ #eric-voice-console>div:first-child{align-items:flex-start}
+ #eric-voice-console #trish-input{min-width:0}
+ #eric-voice-console #btn-trish-ask{padding-left:14px;padding-right:14px}
+ #eric-institutional-research{padding:12px!important}
+}
+
 </style>
 </head>
 <body class="antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
@@ -179,6 +207,32 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
         </div>
       </div>
 
+          <!-- Eric AI assistant console — markup and all voice control IDs preserved -->
+          <section id="eric-voice-console" aria-label="Eric AI voice assistant" class="p-4 rounded-xl bg-slate-950/70 border border-violet-500/30 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-violet-400 animate-pulse"></span>
+                <span class="text-xs font-bold text-white">Eric V15.0 Voice &amp; Trade Mentor</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <button id="btn-trish-speak" class="px-3 py-1.5 rounded-lg bg-violet-500/20 text-violet-200 border border-violet-500/35 text-xs font-semibold hover:bg-violet-500/30 transition">
+                  🔊 Speak Analysis
+                </button>
+                <button id="btn-trish-mic" class="px-3 py-1.5 rounded-lg bg-cyan-500/20 text-cyan-200 border border-cyan-500/35 text-xs font-semibold hover:bg-cyan-500/30 transition">
+                  🎙️ Talk to Eric
+                </button>
+                <button id="btn-stop-eric" type="button" class="px-3 py-1.5 rounded-lg bg-rose-500/15 text-rose-200 border border-rose-500/35 text-xs font-semibold">■ Stop Speaking</button>
+              </div>
+            </div>
+            <div id="trish-chat-log" class="max-h-36 overflow-y-auto space-y-2 text-xs text-slate-300 bg-slate-900/60 p-3 rounded-xl border border-slate-800">
+              <div><span class="font-bold text-cyan-300">Eric:</span> I will explain only verified live market evidence. Select a pair and run an analysis to begin.</div>
+            </div>
+            <div class="flex gap-2">
+              <input id="trish-input" type="text" placeholder="Ask Eric why we're taking this trade, market bias, or risk..." class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400" />
+              <button id="btn-trish-ask" class="px-4 py-2 rounded-xl bg-cyan-400 text-slate-950 font-bold text-xs hover:bg-cyan-300 transition">Ask Eric</button><span class="text-[10px] text-violet-300">Full specialist reports are shown in the Institutional Research Desk panel.</span>
+            </div>
+          </div>
+        </section>
       <!-- Chart + Signals Grid -->
       <div class="grid grid-cols-1 gap-5">
         <!-- Live Market Chart -->
@@ -358,33 +412,6 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
             <div id="eric-active-setups-list" class="space-y-2 text-xs text-slate-300" aria-live="polite">No saved active setups loaded.</div>
             <div class="flex flex-wrap gap-2"><button id="btn-eric-save-setup" class="px-3 py-2 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-200 text-xs font-bold">Save latest Eric setup</button><span id="eric-setups-status" class="text-[10px] text-slate-400">Save a verified BUY/SELL plan with numeric entry, stop and target.</span></div>
           </section>
-
-          <!-- Eric V15.0 Interactive Voice & Reasoning Console -->
-          <div class="p-4 rounded-xl bg-slate-950/70 border border-violet-500/30 space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex items-center gap-2">
-                <span class="w-2.5 h-2.5 rounded-full bg-violet-400 animate-pulse"></span>
-                <span class="text-xs font-bold text-white">Eric V15.0 Voice &amp; Trade Mentor</span>
-              </div>
-              <div class="flex items-center gap-2">
-                <button id="btn-trish-speak" class="px-3 py-1.5 rounded-lg bg-violet-500/20 text-violet-200 border border-violet-500/35 text-xs font-semibold hover:bg-violet-500/30 transition">
-                  🔊 Speak Analysis
-                </button>
-                <button id="btn-trish-mic" class="px-3 py-1.5 rounded-lg bg-cyan-500/20 text-cyan-200 border border-cyan-500/35 text-xs font-semibold hover:bg-cyan-500/30 transition">
-                  🎙️ Talk to Eric
-                </button>
-                <button id="btn-stop-eric" type="button" class="px-3 py-1.5 rounded-lg bg-rose-500/15 text-rose-200 border border-rose-500/35 text-xs font-semibold">■ Stop Speaking</button>
-              </div>
-            </div>
-            <div id="trish-chat-log" class="max-h-36 overflow-y-auto space-y-2 text-xs text-slate-300 bg-slate-900/60 p-3 rounded-xl border border-slate-800">
-              <div><span class="font-bold text-cyan-300">Eric:</span> I will explain only verified live market evidence. Select a pair and run an analysis to begin.</div>
-            </div>
-            <div class="flex gap-2">
-              <input id="trish-input" type="text" placeholder="Ask Eric why we're taking this trade, market bias, or risk..." class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400" />
-              <button id="btn-trish-ask" class="px-4 py-2 rounded-xl bg-cyan-400 text-slate-950 font-bold text-xs hover:bg-cyan-300 transition">Ask Eric</button><span class="text-[10px] text-violet-300">Full specialist reports are shown in the Institutional Research Desk panel.</span>
-            </div>
-          </div>
-        </div>
 
         <!-- PipNex Pulse Signals -->
         <div class="glass rounded-2xl p-5 flex flex-col gap-4">

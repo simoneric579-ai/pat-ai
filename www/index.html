@@ -121,6 +121,23 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
  #eric-institutional-research{padding:12px!important}
 }
 
+
+/* Eric AI mobile chat: keep the composer reachable above Android's soft keyboard. */
+#eric-voice-console{overflow:visible!important;scroll-margin-bottom:24px}
+#eric-voice-console #trish-chat-log{min-height:110px;max-height:280px;overscroll-behavior:contain;overflow-y:auto;scrollbar-gutter:stable}
+#eric-chat-composer{position:sticky;bottom:calc(env(safe-area-inset-bottom,0px) + 6px);z-index:30;padding:8px;background:rgba(12,15,20,.98);border:1px solid rgba(217,183,107,.24);border-radius:13px;box-shadow:0 8px 24px rgba(0,0,0,.42)}
+#eric-chat-composer input{width:1%;min-width:0;min-height:48px;font-size:16px!important;line-height:1.35}
+#eric-chat-composer button{min-height:48px;white-space:nowrap}
+#eric-chat-composer button:disabled{opacity:.55;cursor:wait}
+#eric-chat-status{min-height:14px}
+@media(max-width:767px){
+ #eric-voice-console{padding:12px!important}
+ #eric-voice-console #trish-chat-log{max-height:32vh;min-height:96px;font-size:13px!important}
+ #eric-chat-composer{gap:7px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 4px);margin-top:4px}
+ #eric-chat-composer input{font-size:16px!important;padding:12px 10px!important}
+ #eric-chat-composer button{padding:0 13px!important;font-size:13px!important}
+}
+
 </style>
 </head>
 <body class="antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
@@ -236,10 +253,11 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
             <div id="trish-chat-log" class="max-h-36 overflow-y-auto space-y-2 text-xs text-slate-300 bg-slate-900/60 p-3 rounded-xl border border-slate-800">
               <div><span class="font-bold text-cyan-300">Eric:</span> I will explain only verified live market evidence. Select a pair and run an analysis to begin.</div>
             </div>
-            <div class="flex gap-2">
-              <input id="trish-input" type="text" placeholder="Ask Eric why we're taking this trade, market bias, or risk..." class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400" />
-              <button id="btn-trish-ask" class="px-4 py-2 rounded-xl bg-cyan-400 text-slate-950 font-bold text-xs hover:bg-cyan-300 transition">Ask Eric</button><span class="text-[10px] text-violet-300">Eric's detailed market reasoning appears in the Structured Trade Plan.</span>
+            <div id="eric-chat-composer" class="flex flex-wrap sm:flex-nowrap gap-2 items-stretch">
+              <input id="trish-input" type="text" enterkeyhint="send" autocomplete="off" autocapitalize="sentences" placeholder="Ask Eric about market structure, liquidity, a setup or risk…" class="min-w-0 flex-1 basis-0 bg-slate-900 border border-slate-700 rounded-xl px-3 py-3 text-sm text-white focus:outline-none focus:border-cyan-400" />
+              <button id="btn-trish-ask" type="button" class="shrink-0 px-4 py-3 rounded-xl bg-cyan-400 text-slate-950 font-bold text-sm hover:bg-cyan-300 transition">Send</button>
             </div>
+            <p id="eric-chat-status" class="text-[10px] text-slate-500" aria-live="polite">Eric is ready • Ask a question or request a full market analysis.</p>
         </section>
       <!-- Chart + Signals Grid -->
       <div class="grid grid-cols-1 gap-5">
@@ -1304,7 +1322,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
   const intervals={M5:'5min',M15:'15min',M30:'30min',H1:'1h',H4:'4h',D1:'1day'};
   const history=(()=>{try{const saved=JSON.parse(localStorage.getItem('patwin_eric_history')||'[]');return Array.isArray(saved)?saved.filter(x=>x&&['user','assistant'].includes(x.role)&&typeof x.text==='string').slice(-20):[]}catch{return []}})();
   const saveHistory=()=>{try{localStorage.setItem('patwin_eric_history',JSON.stringify(history.slice(-20)))}catch{}};
-  let lastAnalysis=null,lastNews=null,lastPulse=null;
+  let lastAnalysis=null,lastNews=null,lastPulse=null,lastEricMarketContext=null,ericChatBusy=false;
   const notify=m=>{if(typeof window.showToast==='function')window.showToast(m);else console.info(m)};
   const workerGetCache=new Map(),workerGetInflight=new Map();
   const workerGetTtl=path=>path.startsWith('/market-data')?5000:path.startsWith('/market-candles')?30000:path==='/market-universe'?3600000:path==='/health'?15000:path==='/api/market/heatmap'?90000:path==='/api/mt5/status'?10000:0;
@@ -1720,21 +1738,31 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
     return d;
   }
   async function askEric(){
-    const input=$('trish-input'),message=(input?.value||'').trim();if(!message)return;
-    appendChat('You',message);input.value='';
-    if(/\b(analy[sz]e|analysis|scan|read)\b.*\b(market|chart|gold|forex|pair)\b|\b(full|automatic) market analysis\b/i.test(message)){try{await runFullMarketAnalysis(message);}catch{}return;}
+    const input=$('trish-input'),message=(input?.value||'').trim();if(!message||ericChatBusy)return;
+    input.value='';
+    const fullAnalysis=/\b(analy[sz]e|analysis|scan|read)\b.*\b(market|chart|gold|forex|pair)\b|\b(full|automatic) market analysis\b/i.test(message);
+    if(fullAnalysis){ericChatBusy=true;const send=$('btn-trish-ask');if(send)send.disabled=true;setText('eric-chat-status','Eric is checking verified H4, H1, M15 and M5 evidence…');try{await runFullMarketAnalysis(message);}catch{}finally{ericChatBusy=false;if(send)send.disabled=false;setText('eric-chat-status','Eric is ready • Full market research completed or reported its data limitation.');}return;}
+    ericChatBusy=true;const send=$('btn-trish-ask');if(send)send.disabled=true;
+    appendChat('You',message);setText('eric-chat-status','Eric is thinking…');
     try{
-      const sym=symbol(),timeframe=tf();
-      const [price,rows]=await Promise.all([livePrice(sym),liveCandles(sym,timeframe)]);
-      const map={H4:'4h',H1:'1h',M15:'15min',M5:'5min'};
-      const entries=await Promise.all(Object.entries(map).map(async ([name,iv])=>{
-        const d=await request('/market-candles?symbol='+encodeURIComponent(sym)+'&interval='+iv);
-        return [name,(d.values||[]).map(c=>({datetime:c.datetime,open:+c.open,high:+c.high,low:+c.low,close:+c.close}))];
-      }));
-      const newsContext=lastNews?.events?.length?JSON.stringify(lastNews.events.slice(0,10)):'No verified live news context loaded.';
-      const d=await request('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message,history:history.slice(-8),marketContext:{symbol:sym,timeframe,currentPrice:price,candles:rows,timeframes:Object.fromEntries(entries),activeSetup:lastAnalysis,newsContext}})});
-      const reply=d.reply||'Eric returned no answer.';history.push({role:'user',text:message},{role:'assistant',text:reply});saveHistory();appendChat('Eric',reply);await speak(reply);
-    }catch(e){appendChat('Eric','I cannot complete a verified live analysis right now: '+e.message+'. I will not invent prices or a setup.');}
+      const sym=symbol(),timeframe=tf(),newsContext=lastNews?.events?.length?JSON.stringify(lastNews.events.slice(0,8)):'No verified live news context loaded.';
+      let marketContext=null;
+      const cached=lastEricMarketContext;
+      if(cached&&cached.symbol===sym&&cached.timeframe===timeframe&&Date.now()-cached.capturedAt<120000){
+        const price=await livePrice(sym);
+        marketContext={...cached,currentPrice:price,activeSetup:lastAnalysis,newsContext};
+      }else{
+        const [price,rows]=await Promise.all([livePrice(sym),liveCandles(sym,timeframe)]);
+        const cleanRows=(rows||[]).slice(-60).map(c=>({datetime:c.datetime,open:+c.open,high:+c.high,low:+c.low,close:+c.close,volume:+c.volume||0}));
+        marketContext={symbol:sym,timeframe,currentPrice:price,candles:cleanRows,timeframes:{[timeframe]:cleanRows},activeSetup:lastAnalysis,newsContext};
+      }
+      const d=await request('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message,history:history.slice(-8),marketContext})});
+      const reply=d.reply||'Eric returned no answer.';
+      history.push({role:'user',text:message},{role:'assistant',text:reply});saveHistory();appendChat('Eric',reply);
+      setText('eric-chat-status','Eric is ready • '+sym+' '+timeframe);
+      speak(reply).catch(e=>console.info('Eric voice playback deferred:',e.message));
+    }catch(e){appendChat('Eric','I cannot complete a verified live response right now: '+e.message+'. I will not invent prices or a setup.');setText('eric-chat-status','Response failed • Check connection and retry.');}
+    finally{ericChatBusy=false;if(send)send.disabled=false;}
   }
   let newsBusy=false;
   async function runNewsIQ(){if(newsBusy)return null;newsBusy=true;try{return await runNewsIQImpl();}finally{newsBusy=false;}}
@@ -1760,6 +1788,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
         return [name,rows];
       }));
       const timeframes=Object.fromEntries(entries),selected=timeframes[timeframe]||timeframes.H1;
+      lastEricMarketContext={symbol:sym,timeframe,currentPrice:price,candles:selected,timeframes,activeSetup:lastAnalysis,newsContext:lastNews?.events?.length?JSON.stringify(lastNews.events.slice(0,8)):'No verified live news context loaded.',capturedAt:Date.now()};
       const sd=await request('/api/supply-demand/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:sym,timeframe,currentPrice:price,candles:selected.slice(-100),question:'Explain market structure, fresh supply and demand zones, zone strength, liquidity sweeps, displacement, mitigation, premium/discount, confirmation and invalidation. Return WAIT if evidence is incomplete.'})});
       setAnalysis(sd);
       const council=await request('/api/eric/council',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:sym,timeframe,currentPrice:price,candles:selected,timeframes,newsContext:lastNews?.events?.length?JSON.stringify(lastNews.events.slice(0,12)):'No verified live news context loaded.',question})});
@@ -1947,6 +1976,15 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
 
   intercept('btn-analyze-chart',analyzeUploadedChart);
   intercept('btn-trish-ask',askEric);
+  // Android WebView keyboard/viewport handling: keep the active composer in view.
+  (function(){
+    const field=$('trish-input'),composer=$('eric-chat-composer');if(!field||!composer)return;
+    const keepComposerVisible=()=>{if(document.activeElement===field){requestAnimationFrame(()=>field.scrollIntoView({block:'nearest',inline:'nearest',behavior:'smooth'}));}};
+    field.addEventListener('focus',()=>{setTimeout(keepComposerVisible,80);setTimeout(keepComposerVisible,260);});
+    if(window.visualViewport){window.visualViewport.addEventListener('resize',keepComposerVisible);window.visualViewport.addEventListener('scroll',keepComposerVisible);}
+    window.addEventListener('orientationchange',()=>setTimeout(keepComposerVisible,300));
+  })();
+
   intercept('btn-eric-council',runEricCouncil);
   intercept('btn-new-signal',runPulse);
   intercept('btn-run-backtest',runBacktest);

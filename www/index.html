@@ -1462,7 +1462,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
     if(!root)return;
     const side=String(d.signal||'WAIT').toUpperCase();
     const direction=[d.signal,d.setup_signal,d.research_plan?.direction,d.research_bias,d.bias].map(v=>String(v||'').toUpperCase()).find(v=>v==='BUY'||v==='SELL')||'';
-    const asScore=v=>Number.isFinite(Number(v))?Math.max(0,Math.min(100,Math.round(Number(v)))):null;
+    const asScore=v=>v===null||v===undefined||v===''?null:Number.isFinite(Number(v))?Math.max(0,Math.min(100,Math.round(Number(v)))):null;
     const sameBias=(v)=>String(v?.bias||v?.trend||'').toLowerCase().includes(direction.toLowerCase())&&!!direction;
     const mtf=d.higher_timeframe_structure||{};
     const structure=d.market_structure_evidence||{};

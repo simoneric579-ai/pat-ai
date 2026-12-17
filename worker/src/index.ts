@@ -661,7 +661,6 @@ type LiveCandleSet=LiveCandle[]&{feedSource?:string;feedCached?:boolean;feedStal
 function sliceLiveCandleSet(rows:LiveCandleSet,start:number):LiveCandleSet{const sliced=rows.slice(start) as LiveCandleSet;sliced.feedSource=rows.feedSource;sliced.feedCached=rows.feedCached;sliced.feedStale=rows.feedStale;sliced.feedTimestamp=rows.feedTimestamp;sliced.feedError=rows.feedError;return sliced;}
 type QuoteResult={price:number;source:string;timestamp:string;stale?:boolean};
 const providerDataCache=new Map<string,{expires:number;storedAt:number;value:any}>();
-const providerInflight=new Map<string,Promise<any>>();
 function intervalSeconds(i:string){const m:Record<string,number>={"1min":60,"5min":300,"15min":900,"30min":1800,"45min":2700,"1h":3600,"2h":7200,"4h":14400,"1day":86400};return m[i]||900;}
 function cacheTtl(i:string){
  // Cache completed OHLC snapshots close to their natural candle cadence.
@@ -677,12 +676,14 @@ async function providerCached(env:Env,key:string,ttl:number,loader:()=>Promise<a
   return {...value,__cached:false,__stale:false,__storedAt:now};
  }
  const now=Date.now(),mem=providerDataCache.get(key);if(mem&&mem.expires>now)return {...mem.value,__cached:true,__stale:false,__storedAt:mem.storedAt};
- const pending=providerInflight.get(key);if(pending)return await pending;
- const task=(async()=>{let stored:any=null;if(env.EQUITY_STATE){try{const raw=await env.EQUITY_STATE.get("market_cache_v2_"+key);if(raw)stored=JSON.parse(raw);}catch{}}
+ // Do not share in-flight promises across Worker requests: Cloudflare request-bound
+ // promises may only be settled within the request that created them. Reuse completed
+ // values from the isolate/KV cache instead; concurrent misses may independently load.
+ return await (async()=>{let stored:any=null;if(env.EQUITY_STATE){try{const raw=await env.EQUITY_STATE.get("market_cache_v2_"+key);if(raw)stored=JSON.parse(raw);}catch{}}
   if(stored&&Number(stored.expires)>now){providerDataCache.set(key,{expires:Number(stored.expires),storedAt:Number(stored.storedAt),value:stored.value});return {...stored.value,__cached:true,__stale:false,__storedAt:stored.storedAt};}
   try{const value=await loader(),entry={expires:now+ttl*1000,storedAt:Date.now(),value};providerDataCache.set(key,{...entry});if(env.EQUITY_STATE){try{await env.EQUITY_STATE.put("market_cache_v2_"+key,JSON.stringify(entry),{expirationTtl:86400});}catch{}}return {...value,__cached:false,__stale:false,__storedAt:entry.storedAt};}
   catch(err){const stale=mem||stored;if(stale?.value)return {...stale.value,__cached:true,__stale:true,__storedAt:stale.storedAt,__staleReason:err instanceof Error?err.message:String(err)};throw err;}
- })();providerInflight.set(key,task);try{return await task;}finally{providerInflight.delete(key);}
+ })();
 }
 function finnhubSymbol(s:string):{kind:"forex"|"crypto";symbol:string}|null{
  if(["BTCUSD","ETHUSD","BNBUSD","SOLUSD","XRPUSD","ADAUSD","DOGEUSD","AVAXUSD","DOTUSD","LINKUSD","LTCUSD","BCHUSD","TRXUSD","TONUSD","SHIBUSD","UNIUSD","ATOMUSD","NEARUSD","ETCUSD","XLMUSD"].includes(s))return {kind:"crypto",symbol:"BINANCE:"+s.replace("USD","USDT")};

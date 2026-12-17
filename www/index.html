@@ -338,7 +338,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
           </div>
           <section id="ai-setup-signals" class="rounded-2xl border border-cyan-500/25 bg-gradient-to-br from-slate-900/95 to-slate-950 p-4 sm:p-5 space-y-4 shadow-lg">
             <div class="flex flex-wrap items-center justify-between gap-3">
-              <div class="min-w-0"><p class="text-[10px] uppercase tracking-[.2em] text-cyan-300 font-bold">LIVE OHLC • SUPPLY &amp; DEMAND ENGINE</p><h2 class="text-base sm:text-lg font-extrabold text-white mt-1">Structured Trade Plan</h2><p id="setup-signal-subtitle" class="text-xs text-slate-400 mt-1">Live analysis will publish a conditional plan only when a validated zone exists.</p></div>
+              <div class="min-w-0"><p class="text-[10px] uppercase tracking-[.2em] text-cyan-300 font-bold">LIVE OHLC • SUPPLY &amp; DEMAND ENGINE</p><h2 class="text-base sm:text-lg font-extrabold text-white mt-1">Structured Trade Plan</h2><p id="setup-signal-subtitle" class="text-xs text-slate-400 mt-1">Live analysis shows only fresh, high-quality zones and risk-checked trade plans.</p></div>
               <div class="flex items-center gap-2"><label for="trade-plan-pair" class="text-[10px] uppercase tracking-wider text-slate-400">Market</label><select id="trade-plan-pair" class="rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-bold text-white"><option value="XAUUSD">XAU/USD · Gold</option><option value="EURUSD">EUR/USD</option><option value="GBPUSD">GBP/USD</option><option value="USDJPY">USD/JPY</option></select><span id="setup-signal-status" class="rounded-full px-3 py-1 text-[11px] font-bold bg-slate-800 text-slate-300">Awaiting analysis</span></div>
             </div>
             <section id="eric-institutional-research" class="rounded-xl border border-violet-500/30 bg-violet-950/15 p-3 space-y-3">
@@ -1553,31 +1553,31 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
     const candidateSide=String(d.setup_signal||researchPlan?.direction||d.research_bias||d.bias||'WAIT').toUpperCase();
     const zones=Array.isArray(d.zones)?d.zones:[];
     const conditionalResearch=!!researchPlan&&researchPlan.status==='CONDITIONAL_NOT_VALIDATED';
-    const pending=conditionalResearch||d.entry_status==='PENDING_ZONE_RETEST'||d.setup_status==='PENDING_RETEST'||d.setup_status==='ZONE_TOUCHED_AWAITING_REJECTION';
+    const pending=conditionalResearch||d.entry_status==='PENDING_LIMIT_PLAN'||d.entry_status==='ZONE_TEST_AWAITING_CLOSE'||d.entry_status==='PENDING_ZONE_RETEST'||d.setup_status==='PENDING_LIMIT_PLAN'||d.setup_status==='ZONE_TEST_AWAITING_CLOSE'||d.setup_status==='PENDING_RETEST'||d.setup_status==='ZONE_TOUCHED_AWAITING_REJECTION';
     const validLevel=(value)=>{const n=Number(value);return Number.isFinite(n)&&n>0?n:null;};
     const showLevel=(primary,fallback)=>{const n=validLevel(primary)??validLevel(fallback);return n===null?'Not established':String(n);};
     const gateReasons=Array.isArray(d.failed_validation_gates)?d.failed_validation_gates.map(g=>typeof g==='string'?g:(g.gate+': '+g.reason)):Array.isArray(d.ohlc_zone_scan?.failed_validation_gates)?d.ohlc_zone_scan.failed_validation_gates.map(g=>typeof g==='string'?g:(g.gate+': '+g.reason)):[];const scanReasons=Array.isArray(d.ohlc_zone_scan?.reasons)?d.ohlc_zone_scan.reasons:[];const reasons=[...(Array.isArray(d.reasons)?d.reasons:(Array.isArray(d.why_we_take_trade)?d.why_we_take_trade:[])),...scanReasons,...gateReasons].filter((v,i,a)=>v&&a.indexOf(v)===i);
     setText('setup-signal-subtitle',symbol().replace(/([A-Z]{3})([A-Z]{3})/,'$1/$2')+' • '+tf()+' • '+(d.market_data_source||'feed unknown')+' • OHLC age '+(d.feed_age_seconds==null?'unverified':Math.round(d.feed_age_seconds)+'s')+' • '+new Date().toLocaleTimeString());
     const isFormingCandleNow=String(d.setup_status||'').startsWith('FORMING_');
-    const briefStatus=isFormingCandleNow?'FORMING CANDLE':conditionalResearch?'CONDITIONAL • NOT VALIDATED':pending?'PENDING SETUP • AWAIT CONFIRMATION':side==='WAIT'?'WAIT • NO QUALIFIED TRADE':side;
+    const briefStatus=isFormingCandleNow?'FORMING CANDLE':d.setup_status==='ZONE_TEST_AWAITING_CLOSE'?'ZONE TEST • AWAITING CLOSE':pending?'PENDING '+candidateSide+' PLAN':side==='WAIT'?'NO QUALIFIED SETUP':side;
     setText('eric-brief-status',briefStatus);
-    setText('eric-brief-verdict',side==='WAIT'&&['BUY','SELL'].includes(candidateSide)?'WAIT / '+candidateSide:side);
+    setText('eric-brief-verdict',side==='WAIT'&&['BUY','SELL'].includes(candidateSide)?'PENDING '+candidateSide:side);
     const briefMtf=d.higher_timeframe_structure||d.ai_market_context||{};
     const briefTf=['H4','H1','M15','M5'].map(k=>k+' '+String(briefMtf[k.toLowerCase()]?.bias||briefMtf[k+'_bias']||'—')).join(' · ');
     setText('eric-brief-timeframes',briefTf);
     const age=d.feed_age_seconds==null?'age unknown':Math.round(Number(d.feed_age_seconds))+'s OHLC';
     setText('eric-brief-data',String(d.market_data_source||'source unknown')+' · '+age);
     const briefReasons=[...(Array.isArray(d.ai_reasoning)?d.ai_reasoning:[]),...(Array.isArray(d.market_story)?d.market_story:[]),...(Array.isArray(d.reasons)?d.reasons:[])].filter(x=>typeof x==='string'&&x.trim()).filter((x,i,a)=>a.indexOf(x)===i);
-    setText('eric-brief-reasoning',briefReasons.slice(0,3).join(' ')||d.plan_explanation||d.summary||'The analysis returned no detailed reasoning. Keep the market on WAIT until evidence is available.');
-    const nextStep=researchPlan?.activation_required||d.confirmation_rule||d.confirmation_needed||d.invalidation_rule||d.invalidation||'Wait for a closed-candle confirmation at the validated zone. Do not enter on an unconfirmed touch.';
+    setText('eric-brief-reasoning',briefReasons.slice(0,3).join(' ')||d.plan_explanation||d.summary||'No qualified trade plan was returned from the available evidence.');
+    const nextStep=researchPlan?.activation_required||d.confirmation_rule||d.confirmation_needed||d.invalidation_rule||d.invalidation||'No additional trigger is currently defined.';
     setText('eric-brief-next-step',nextStep);
 
-    setText('setup-signal-status',isFormingCandleNow?'FORMING CANDLE • WAIT FOR CLOSE':conditionalResearch?'CONDITIONAL LEVELS • NOT VALIDATED':pending?'PENDING '+candidateSide+' CANDIDATE • NOT AN ENTRY':side==='WAIT'?'NO VALID TRADE SIGNAL':d.entry_status==='ENTRY_ZONE_ACTIVE'?'ENTRY ZONE ACTIVE':'CONFIRMED LIVE SIGNAL');
-    setText('setup-direction',side==='WAIT'&&['BUY','SELL'].includes(candidateSide)?'WAIT • '+candidateSide+' CANDIDATE':side);setText('setup-type',d.setup_type||d.market_structure||'Not confirmed');
-    setText('setup-entry',showLevel(researchPlan?.entry,d.entry_price));const tradeEvidence=d.ai_execution_evidence_score??d.evidence_score??d.confidence;const bestZoneScore=d.ohlc_zone_scan?.zone_strength_score??d.zone_strength_score;setText('setup-strength',(tradeEvidence==null?'—':String(tradeEvidence)+'/100 trade confluence')+(bestZoneScore==null?'':' • best zone '+bestZoneScore+'/100'));
+    setText('setup-signal-status',isFormingCandleNow?'FORMING CANDLE':d.setup_status==='ZONE_TEST_AWAITING_CLOSE'?'ZONE TEST • AWAITING CLOSE':pending?'PENDING '+candidateSide+' PLAN':side==='WAIT'?'NO QUALIFIED SETUP':d.entry_status==='ENTRY_ZONE_ACTIVE'?'ENTRY ACTIVE':'CONFIRMED SETUP');
+    setText('setup-direction',side==='WAIT'&&['BUY','SELL'].includes(candidateSide)?'PENDING '+candidateSide:side);setText('setup-type',d.setup_type||d.market_structure||'Not confirmed');
+    setText('setup-entry',showLevel(researchPlan?.entry,d.entry_price));const tradeEvidence=d.trade_plan_score??(d.entry_status==='ENTRY_ZONE_ACTIVE'?d.ai_execution_evidence_score:null);setText('setup-strength',tradeEvidence==null?'No qualified setup':String(tradeEvidence)+'/100 validated setup quality');
     setText('setup-stop',showLevel(researchPlan?.stop_loss,d.stop_loss));setText('setup-target1',showLevel(researchPlan?.tp1,d.tp1));setText('setup-target2',showLevel(researchPlan?.tp2,d.tp2));setText('setup-rr',researchPlan?.risk_reward||d.risk_reward||'—');
     setText('setup-invalidation','Invalidation: '+(d.invalidation_rule||d.invalidation||d.invalidation_level||(researchPlan?.zone?'Beyond the '+researchPlan.zone.type+' zone distal boundary; verify exact level from zone data.':'Not established')));
-    setText('setup-confirmation',researchPlan?.activation_required||d.confirmation_rule||d.confirmation_needed||'No confirmation rule returned; keep the setup on WAIT.');
+    setText('setup-confirmation',researchPlan?.activation_required||d.confirmation_rule||d.confirmation_needed||'No extra confirmation condition.');
     const aiReasoning=Array.isArray(d.ai_reasoning)?d.ai_reasoning.filter(Boolean):[];
     const marketContext=d.ai_market_context||{};
     const contextLines=[
@@ -1587,7 +1587,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
       'EXECUTION VERDICT: '+(d.plan_status||d.summary||'Awaiting validation.'),
       (d.failed_validation_gates||[]).length?'GATES STILL BLOCKING: '+d.failed_validation_gates.map(g=>typeof g==='string'?g:(g.gate+': '+g.reason)).join(' • '):''
     ].filter(Boolean);
-    const gateText=gateReasons.length?'\n\nVALIDATION BLOCKERS\n'+gateReasons.join('\n'):(scanReasons.length?'\n\nSCANNER FINDINGS\n'+scanReasons.join('\n'):'');setText('setup-plan-explanation',(conditionalResearch?'RESEARCH LEVELS ONLY — not a qualified pending order. ':'')+(contextLines.length?contextLines.join(String.fromCharCode(10,10)):(d.plan_explanation||d.summary||'No complete conditional plan returned.'))+(researchPlan?.zone?' Zone: '+researchPlan.zone.type+' '+researchPlan.zone.proximal_price+'–'+researchPlan.zone.distal_price+' ('+researchPlan.zone.freshness+').':'')+gateText);
+    const gateText=gateReasons.length?'\n\nVALIDATION BLOCKERS\n'+gateReasons.join('\n'):(scanReasons.length?'\n\nSCANNER FINDINGS\n'+scanReasons.join('\n'):'');setText('setup-plan-explanation',(conditionalResearch?'Research levels only. ':'')+(contextLines.length?contextLines.join(String.fromCharCode(10,10)):(d.plan_explanation||d.summary||'No complete conditional plan returned.'))+(researchPlan?.zone?' Zone: '+researchPlan.zone.type+' '+researchPlan.zone.proximal_price+'–'+researchPlan.zone.distal_price+' ('+researchPlan.zone.freshness+').':'')+gateText);
     const intelligence=d.advanced_market_intelligence||{},flow=intelligence.order_flow||{},candle=intelligence.advanced_ohlc?.latest||{};
     setText('setup-flow-pressure',String(flow.pressure||'unknown').replaceAll('_',' '));
     setText('setup-flow-score',flow.score==null?'—':String(flow.score)+'/100 proxy');

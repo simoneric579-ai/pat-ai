@@ -373,7 +373,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
               <p id="eric-scorecard-footnote" class="text-[10px] text-slate-500">Scores are derived only from returned market evidence. Missing data remains unrated; it is never filled with an assumed score.</p>
             </section>
             <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <div class="rounded-xl bg-slate-800/65 border border-slate-700/70 p-3"><p class="text-[10px] uppercase tracking-wider text-slate-400">Direction</p><p id="setup-direction" class="text-lg font-extrabold text-white mt-1">WAIT</p></div>
+              <div class="rounded-xl bg-slate-800/65 border border-slate-700/70 p-3"><p class="text-[10px] uppercase tracking-wider text-slate-400">Direction</p><p id="setup-direction" class="text-lg font-extrabold text-white mt-1">NO SETUP</p></div>
               <div class="rounded-xl bg-slate-800/65 border border-slate-700/70 p-3"><p class="text-[10px] uppercase tracking-wider text-slate-400">Setup type</p><p id="setup-type" class="text-sm font-bold text-white mt-1">Not confirmed</p></div>
               <div class="rounded-xl bg-slate-800/65 border border-slate-700/70 p-3"><p class="text-[10px] uppercase tracking-wider text-slate-400">Entry zone</p><p id="setup-entry" class="text-sm font-bold text-white mt-1">—</p></div>
               <div class="rounded-xl bg-slate-800/65 border border-slate-700/70 p-3"><p class="text-[10px] uppercase tracking-wider text-slate-400">Evidence strength</p><p id="setup-strength" class="text-sm font-bold text-white mt-1">Not scored</p></div>
@@ -1704,7 +1704,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
   function clearStructuredPlanEvidence(message='Waiting for fresh verified analysis…'){
     const fields=['setup-type','setup-strength','setup-invalidation','setup-confirmation','setup-plan-explanation','setup-flow-pressure','setup-flow-score','setup-candle-reading','setup-relative-volume','setup-event-narrative','setup-structure-bias','setup-structure-bos','setup-structure-choch','setup-structure-pd','setup-structure-detail','setup-liquidity','setup-biquote-status','setup-biquote-quote','setup-biquote-pressure'];
     fields.forEach(id=>setText(id,'—'));
-    setText('setup-direction','WAIT');setText('setup-entry','—');setText('setup-stop','—');setText('setup-target1','—');setText('setup-target2','—');setText('setup-rr','—');setText('setup-strength','—');
+    setText('setup-direction','NO QUALIFIED SETUP');setText('setup-entry','—');setText('setup-stop','—');setText('setup-target1','—');setText('setup-target2','—');setText('setup-rr','—');setText('setup-strength','—');
     setText('setup-event-narrative',message);setText('setup-market-story',message);
     ['setup-event-list','setup-zones','setup-reasons'].forEach(id=>{const box=$(id);if(box){box.replaceChildren();box.textContent=message;}});
   }

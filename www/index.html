@@ -1553,7 +1553,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
     const candidateSide=String(d.setup_signal||researchPlan?.direction||d.research_bias||d.bias||'WAIT').toUpperCase();
     const zones=Array.isArray(d.zones)?d.zones:[];
     const conditionalResearch=!!researchPlan&&researchPlan.status==='CONDITIONAL_NOT_VALIDATED';
-    const pending=conditionalResearch||d.entry_status==='PENDING_ZONE_RETEST'||d.setup_status==='PENDING_RETEST'||d.setup_status==='ZONE_TOUCHED_AWAITING_REJECTION';
+    const pending=conditionalResearch||d.entry_status==='PENDING_LIMIT_PLAN'||d.entry_status==='PENDING_ZONE_RETEST'||d.setup_status==='PENDING_LIMIT_PLAN'||d.setup_status==='PENDING_RETEST'||d.setup_status==='ZONE_TOUCHED_AWAITING_REJECTION';
     const validLevel=(value)=>{const n=Number(value);return Number.isFinite(n)&&n>0?n:null;};
     const showLevel=(primary,fallback)=>{const n=validLevel(primary)??validLevel(fallback);return n===null?'Not established':String(n);};
     const gateReasons=Array.isArray(d.failed_validation_gates)?d.failed_validation_gates.map(g=>typeof g==='string'?g:(g.gate+': '+g.reason)):Array.isArray(d.ohlc_zone_scan?.failed_validation_gates)?d.ohlc_zone_scan.failed_validation_gates.map(g=>typeof g==='string'?g:(g.gate+': '+g.reason)):[];const scanReasons=Array.isArray(d.ohlc_zone_scan?.reasons)?d.ohlc_zone_scan.reasons:[];const reasons=[...(Array.isArray(d.reasons)?d.reasons:(Array.isArray(d.why_we_take_trade)?d.why_we_take_trade:[])),...scanReasons,...gateReasons].filter((v,i,a)=>v&&a.indexOf(v)===i);
@@ -1568,7 +1568,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
     const age=d.feed_age_seconds==null?'age unknown':Math.round(Number(d.feed_age_seconds))+'s OHLC';
     setText('eric-brief-data',String(d.market_data_source||'source unknown')+' · '+age);
     const briefReasons=[...(Array.isArray(d.ai_reasoning)?d.ai_reasoning:[]),...(Array.isArray(d.market_story)?d.market_story:[]),...(Array.isArray(d.reasons)?d.reasons:[])].filter(x=>typeof x==='string'&&x.trim()).filter((x,i,a)=>a.indexOf(x)===i);
-    setText('eric-brief-reasoning',briefReasons.slice(0,3).join(' ')||d.plan_explanation||d.summary||'The analysis returned no detailed reasoning. Keep the market on WAIT until evidence is available.');
+    setText('eric-brief-reasoning',briefReasons.slice(0,3).join(' ')||d.plan_explanation||d.summary||'No qualified trade plan was returned from the available evidence.');
     const nextStep=researchPlan?.activation_required||d.confirmation_rule||d.confirmation_needed||d.invalidation_rule||d.invalidation||'No additional trigger is currently defined.';
     setText('eric-brief-next-step',nextStep);
 

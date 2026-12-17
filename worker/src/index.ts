@@ -856,7 +856,7 @@ function scanLiveSupplyDemand(rows:LiveCandle[],price:number,symbol:string,tf:st
   });
   if(!duplicate)uniqueCandidates.push(candidate);
  }
- const z=uniqueCandidates[0];
+ const z=uniqueCandidates.find((c:any)=>c.score>=80&&c.departureAtr>=1.5&&c.widthAtr<=1.10&&c.priorTouches===0&&c.aligned&&!c.opposed&&c.htfConflict.length===0&&c.htfAligned.some((x:any)=>x.timeframe==="H4")&&c.htfAligned.some((x:any)=>x.timeframe==="H1"))||uniqueCandidates[0];
  const marketStory:string[]=[];
  marketStory.push("Higher-timeframe structure: "+(higherBiases.length?higherBiases.map(x=>x.timeframe+" "+x.bias).join(", "):"not verified")+".");
  marketStory.push("Closed-candle pressure: "+intelligence.order_flow.pressure.replaceAll("_"," ")+" ("+intelligence.order_flow.score+"/100 proxy).");
@@ -880,7 +880,7 @@ function scanLiveSupplyDemand(rows:LiveCandle[],price:number,symbol:string,tf:st
  const formingRejection=!!forming&&z.formingTouches&&(z.type==="demand"?forming.close>forming.open&&forming.close>z.proximal&&forming.close>=forming.low+(forming.high-forming.low)*.68:forming.close<forming.open&&forming.close<z.proximal&&forming.close<=forming.low+(forming.high-forming.low)*.32);
  const htfConflict=z.htfConflict,htfAlignmentCount=z.htfAligned.length;
  const structureAligned=z.aligned&&!z.opposed&&htfConflict.length===0&&higherBiases.length>=2&&htfAlignmentCount>=1;
- const qualityGate=z.score>=80&&z.departureAtr>=1.5&&z.widthAtr<=1.10&&z.priorTouches===0&&!z.opposed&&z.htfConflict.length===0;
+ const qualityGate=z.score>=80&&z.departureAtr>=1.5&&z.widthAtr<=1.10&&z.priorTouches===0&&z.aligned&&!z.opposed&&z.htfConflict.length===0&&z.htfAligned.some((x:any)=>x.timeframe==="H4")&&z.htfAligned.some((x:any)=>x.timeframe==="H1");
  const buffer=atr*.20,plannedEntry=z.proximal,stop=z.type==="demand"?z.distal-buffer:z.distal+buffer,risk=Math.abs(plannedEntry-stop);
  const opposing=candidates.filter((c:any)=>c.type!==z.type).sort((a:any,b:any)=>Math.abs((z.type==="demand"?a.lo-plannedEntry:plannedEntry-a.hi))-Math.abs((z.type==="demand"?b.lo-plannedEntry:plannedEntry-b.hi)))[0];
  const rawTp1=z.type==="demand"?plannedEntry+risk*2:plannedEntry-risk*2,rawTp2=z.type==="demand"?plannedEntry+risk*3:plannedEntry-risk*3;

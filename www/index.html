@@ -138,6 +138,17 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
  #eric-chat-composer button{padding:0 13px!important;font-size:13px!important}
 }
 
+
+/* ERIC HYBRID ANALYSIS SCORECARD — component scores are evidence ratings, never win probabilities */
+#eric-analysis-scorecard{background:linear-gradient(145deg,#15181e,#0d1015)!important;border:1px solid rgba(217,183,107,.28)!important}
+.eric-score-card{background:#0b0e13;border:1px solid #30343d;border-radius:12px;padding:12px;min-width:0}
+.eric-score-track{height:6px;background:#252a33;border-radius:999px;overflow:hidden;margin-top:9px}
+.eric-score-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,#9d7b3f,#e2c477);transition:width .25s ease}
+.eric-score-value{font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.eric-score-note{color:#9ca3af;font-size:10px;line-height:1.45;margin-top:6px}
+#eric-scorecard-overall{font-variant-numeric:tabular-nums}
+@media(max-width:640px){#eric-analysis-scorecard{padding:12px!important}.eric-score-card{padding:10px}.eric-score-value{font-size:22px!important}}
+
 </style>
 </head>
 <body class="antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
@@ -351,6 +362,16 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
               <div id="eric-scan-summary" class="text-xs text-slate-300">No multi-pair scan has been run.</div>
               <div id="eric-scan-results" class="grid grid-cols-1 sm:grid-cols-2 gap-2"><p class="text-xs text-slate-500">Each pair is independently checked. Unsupported or unavailable feeds remain WAIT; one failed pair does not cancel the batch.</p></div>
             </div>
+            <section id="eric-analysis-scorecard" class="rounded-xl p-4 space-y-3">
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div><p class="text-[10px] uppercase tracking-[.18em] text-amber-300 font-bold">Eric AI • Institutional evidence scorecard</p><h3 class="text-sm font-extrabold text-white mt-1">Separate setup quality ratings</h3><p class="text-[10px] text-slate-400 mt-1">Each score measures a different evidence category. None is a probability of winning.</p></div>
+                <div class="text-right"><p class="text-[9px] uppercase tracking-wider text-slate-500">Overall execution evidence</p><p id="eric-scorecard-overall" class="text-xl font-extrabold text-amber-200">Not rated</p></div>
+              </div>
+              <div id="eric-scorecard-grid" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-2" aria-live="polite">
+                <p class="text-xs text-slate-500">Separate ratings will appear after a verified analysis.</p>
+              </div>
+              <p id="eric-scorecard-footnote" class="text-[10px] text-slate-500">Scores are derived only from returned market evidence. Missing data remains unrated; it is never filled with an assumed score.</p>
+            </section>
             <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
               <div class="rounded-xl bg-slate-800/65 border border-slate-700/70 p-3"><p class="text-[10px] uppercase tracking-wider text-slate-400">Direction</p><p id="setup-direction" class="text-lg font-extrabold text-white mt-1">WAIT</p></div>
               <div class="rounded-xl bg-slate-800/65 border border-slate-700/70 p-3"><p class="text-[10px] uppercase tracking-wider text-slate-400">Setup type</p><p id="setup-type" class="text-sm font-bold text-white mt-1">Not confirmed</p></div>
@@ -1436,6 +1457,96 @@ input:focus,select:focus,textarea:focus{border-color:var(--pw-gold)!important;bo
     if(rows.length<30)throw new Error('Only '+rows.length+' valid candles returned. At least 30 are required.');
     return rows;
   }
+  function renderEricScorecard(d){
+    const root=$('eric-scorecard-grid'),overall=$('eric-scorecard-overall'),foot=$('eric-scorecard-footnote');
+    if(!root)return;
+    const side=String(d.signal||d.setup_signal||d.research_plan?.direction||d.research_bias||'').toUpperCase();
+    const direction=['BUY','SELL'].includes(side)?side:String(d.setup_signal||d.research_plan?.direction||'').toUpperCase();
+    const asScore=v=>Number.isFinite(Number(v))?Math.max(0,Math.min(100,Math.round(Number(v)))):null;
+    const sameBias=(v)=>String(v?.bias||v?.trend||'').toLowerCase().includes(direction.toLowerCase())&&!!direction;
+    const mtf=d.higher_timeframe_structure||{};
+    const structure=d.market_structure_evidence||{};
+    const localAligned=typeof structure.local_structure_aligned==='boolean'?structure.local_structure_aligned:null;
+    const h4=mtf.h4||mtf.H4||null,h1=mtf.h1||mtf.H1||null;
+    const htfKnown=!!(h4||h1);
+    let structureScore=null,structureNote='Structure evidence unavailable.';
+    if(localAligned!==null||htfKnown){
+      let points=0,possible=0;
+      if(localAligned!==null){possible+=40;if(localAligned)points+=40;}
+      if(h4){possible+=30;if(sameBias(h4))points+=30;}
+      if(h1){possible+=30;if(sameBias(h1))points+=30;}
+      structureScore=possible?Math.round(points/possible*100):null;
+      structureNote='Local structure '+(localAligned===null?'not returned':localAligned?'aligned':'conflicting')+'; H4 '+(h4?.bias||'unavailable')+'; H1 '+(h1?.bias||'unavailable')+'.';
+    }
+    const zones=Array.isArray(d.zones)?d.zones:[];
+    renderEricScorecard(d);
+    const bestZone=zones.find(z=>Number.isFinite(Number(z.strength_score)))||zones[0]||null;
+    const zoneScore=asScore(bestZone?.strength_score??d.ohlc_zone_scan?.zone_strength_score??d.zone_strength_score);
+    const zoneNote=bestZone?(String(bestZone.type||bestZone.side||'Zone')+' • '+String(bestZone.freshness||'freshness unverified')+'.'):zoneScore===null?'No scored supply/demand zone returned.':'Zone scan score returned; no zone detail supplied.';
+    const entryLiquidity=d.liquidity_evidence?.entry_timeframe||{};
+    const recentSweep=structure.confirmed_recent_sweep===true;
+    const m5Sweep=structure.m5_sweep_confirmed===true;
+    const m5Displacement=structure.m5_displacement_confirmed===true;
+    const flow=d.advanced_market_intelligence?.order_flow||d.order_flow_evidence?.order_flow||{};
+    const pressure=String(flow.pressure||'');
+    const pressureAligned=(direction==='BUY'&&pressure==='buying_pressure_proxy')||(direction==='SELL'&&pressure==='selling_pressure_proxy');
+    let liquidityScore=null,liquidityParts=0,liquidityPoints=0;
+    if(recentSweep||m5Sweep||m5Displacement||flow.score!=null||(entryLiquidity.sweeps||[]).length){
+      if(recentSweep||Array.isArray(entryLiquidity.sweeps)){liquidityParts+=40;if(recentSweep||(entryLiquidity.sweeps||[]).length)liquidityPoints+=40;}
+      if(typeof structure.m5_sweep_confirmed==='boolean'){liquidityParts+=25;if(m5Sweep)liquidityPoints+=25;}
+      if(typeof structure.m5_displacement_confirmed==='boolean'){liquidityParts+=25;if(m5Displacement)liquidityPoints+=25;}
+      if(flow.score!=null){liquidityParts+=10;if(pressureAligned)liquidityPoints+=10;}
+      liquidityScore=liquidityParts?Math.round(liquidityPoints/liquidityParts*100):null;
+    }
+    const liquidityNote='Recent sweep '+(recentSweep?'confirmed':'not confirmed')+'; M5 sweep '+(m5Sweep?'confirmed':'not confirmed')+'; displacement '+(m5Displacement?'confirmed':'not confirmed')+'; candle pressure '+(pressure||'unavailable').replaceAll('_',' ')+'.';
+    const plan=d.research_plan||d.pending_plan||{};
+    const entry=Number(plan.entry??d.entry_price),stop=Number(plan.stop_loss??d.stop_loss),target=Number(plan.tp1??d.tp1);
+    const validLevels=[entry,stop,target].every(Number.isFinite)&&entry>0&&stop>0&&target>0;
+    const correctGeometry=validLevels&&(direction==='BUY'?stop<entry&&target>entry:direction==='SELL'?target<entry&&stop>entry:false);
+    const rr=correctGeometry?Math.abs(target-entry)/Math.abs(entry-stop):null;
+    let riskScore=null,riskNote='Numeric entry, stop and target are not all available.';
+    if(validLevels){
+      if(!correctGeometry){riskScore=0;riskNote='Entry, stop and target geometry conflicts with the proposed direction.';}
+      else{riskScore=rr>=3?100:rr>=2?85:rr>=1.5?70:rr>=1?45:0;riskNote='Verified plan geometry • calculated R:R 1:'+rr.toFixed(2)+'.';}
+    }
+    const status=String(d.entry_status||d.setup_status||'').toUpperCase();
+    const validationGates=d.ohlc_zone_scan?.validation_gates||d.validation_gates||[];
+    let completionScore=null,completionNote='Setup completion status not returned.';
+    if(Array.isArray(validationGates)&&validationGates.length){
+      const passed=validationGates.filter(g=>g&&g.passed===true).length;
+      completionScore=Math.round(passed/validationGates.length*100);
+      completionNote=passed+' of '+validationGates.length+' validation gates passed.';
+    }else if(status==='ENTRY_ZONE_ACTIVE'||d.setup_status==='ACTIVE'){
+      completionScore=100;completionNote='Entry zone is active according to the Worker validation.';
+    }else if(status==='PENDING_ZONE_RETEST'||d.setup_status==='PENDING_RETEST'||d.setup_status==='ZONE_TOUCHED_AWAITING_REJECTION'){
+      completionScore=65;completionNote='Conditional setup is waiting for a retest or rejection confirmation.';
+    }else if(validLevels&&(['BUY','SELL'].includes(direction)||plan.status==='CONDITIONAL_NOT_VALIDATED')){
+      completionScore=45;completionNote='Conditional levels exist, but entry confirmation has not passed.';
+    }else if(d.setup_status||d.entry_status){
+      completionScore=0;completionNote='No executable setup has passed validation.';
+    }
+    const evidence=asScore(d.ai_execution_evidence_score??d.evidence_score??d.confidence);
+    if(overall)overall.textContent=evidence===null?'Not rated':evidence+'/100';
+    const cards=[
+      {name:'Structure alignment',score:structureScore,note:structureNote},
+      {name:'Supply / demand',score:zoneScore,note:zoneNote},
+      {name:'Liquidity confirmation',score:liquidityScore,note:liquidityNote},
+      {name:'Setup completion',score:completionScore,note:completionNote},
+      {name:'Risk geometry',score:riskScore,note:riskNote}
+    ];
+    root.replaceChildren();
+    cards.forEach(card=>{
+      const item=document.createElement('article');item.className='eric-score-card';
+      const label=document.createElement('p');label.className='text-[10px] uppercase tracking-wider text-slate-400';label.textContent=card.name;
+      const value=document.createElement('p');value.className='eric-score-value text-2xl font-extrabold text-white mt-2';value.textContent=card.score===null?'—':card.score+'/100';
+      const track=document.createElement('div');track.className='eric-score-track';
+      const fill=document.createElement('div');fill.className='eric-score-fill';fill.style.width=(card.score===null?0:card.score)+'%';track.append(fill);
+      const note=document.createElement('p');note.className='eric-score-note';note.textContent=card.note;
+      item.append(label,value,track,note);root.append(item);
+    });
+    if(foot)foot.textContent='Component scores are independently calculated from this response: structure uses local/H4/H1 alignment; zone uses the returned zone-strength score; liquidity uses sweep, displacement and OHLC pressure evidence; completion uses validation gates/status; risk uses numeric entry/SL/TP1 geometry and calculated R:R. Unavailable components stay unrated.';
+  }
+
   function renderSetupSignals(d){
     const researchPlan=d.research_plan&&typeof d.research_plan==='object'?d.research_plan:null;
     const side=String(d.signal||'WAIT').toUpperCase();

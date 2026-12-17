@@ -861,7 +861,7 @@ function scanLiveSupplyDemand(rows:LiveCandle[],price:number,symbol:string,tf:st
   });
   if(!duplicate)uniqueCandidates.push(candidate);
  }
- const z=uniqueCandidates.find((c:any)=>c.score>=80&&c.departureAtr>=1.5&&c.widthAtr<=1.10&&c.priorTouches===0&&c.aligned&&!c.opposed&&c.htfConflict.length===0&&c.htfAligned.some((x:any)=>x.timeframe==="H4")&&c.htfAligned.some((x:any)=>x.timeframe==="H1"))||uniqueCandidates[0];
+ const z=uniqueCandidates.find((c:any)=>c.score>=80&&c.departureAtr>=1.5&&c.widthAtr<=1.10&&c.priorTouches===0&&c.aligned&&!c.opposed&&c.htfConflict.length===0&&c.htfAligned.length>=1)||uniqueCandidates[0];
  const marketStory:string[]=[];
  marketStory.push("Higher-timeframe structure: "+(higherBiases.length?higherBiases.map(x=>x.timeframe+" "+x.bias).join(", "):"not verified")+".");
  marketStory.push("Closed-candle pressure: "+intelligence.order_flow.pressure.replaceAll("_"," ")+" ("+intelligence.order_flow.score+"/100 proxy).");
@@ -887,7 +887,7 @@ function scanLiveSupplyDemand(rows:LiveCandle[],price:number,symbol:string,tf:st
  const structureAligned=z.aligned&&!z.opposed&&htfConflict.length===0&&higherBiases.length>=2&&htfAlignmentCount>=1;
  // Separate zone quality from local M15/M5 execution confirmation. A strong fresh
  // zone can produce a conditional plan even while entry-timeframe structure is unconfirmed.
- const zoneQualityGate=z.score>=80&&z.departureAtr>=1.5&&z.widthAtr<=1.10&&z.priorTouches===0&&!z.opposed&&z.htfConflict.length===0&&z.htfAligned.some((x:any)=>x.timeframe==="H4")&&z.htfAligned.some((x:any)=>x.timeframe==="H1");
+ const zoneQualityGate=z.score>=80&&z.departureAtr>=1.5&&z.widthAtr<=1.10&&z.priorTouches===0&&!z.opposed&&z.htfConflict.length===0&&z.htfAligned.length>=1;
  const qualityGate=zoneQualityGate&&z.aligned;
  const buffer=atr*.20,plannedEntry=z.proximal,stop=z.type==="demand"?z.distal-buffer:z.distal+buffer,risk=Math.abs(plannedEntry-stop);
  const opposing=candidates.filter((c:any)=>c.type!==z.type).sort((a:any,b:any)=>Math.abs((z.type==="demand"?a.lo-plannedEntry:plannedEntry-a.hi))-Math.abs((z.type==="demand"?b.lo-plannedEntry:plannedEntry-b.hi)))[0];
@@ -909,7 +909,7 @@ function scanLiveSupplyDemand(rows:LiveCandle[],price:number,symbol:string,tf:st
  const pendingQualified=planLevelsAvailable&&pendingOrderUnfilled&&!z.opposed&&htfConflict.length===0;
  const actionable=!!confirmedRejection&&pendingQualified&&stillNearZone;
  const validationGates=[
-  {gate:"zone_quality",passed:zoneQualityGate,reason:zoneQualityGate?"Fresh compact zone and displacement quality passed.":"Zone quality requires score ≥80, displacement ≥1.5 ATR, width ≤1.10 ATR, zero prior mitigations and no H4/H1 conflict."},
+  {gate:"zone_quality",passed:zoneQualityGate,reason:zoneQualityGate?"Fresh compact zone and displacement quality passed.":"Zone quality requires score ≥80, displacement ≥1.5 ATR, width ≤1.10 ATR, zero prior mitigations, at least one aligned higher timeframe and no opposing H4/H1 conflict."},
   {gate:"higher_timeframe_alignment",passed:structureAligned,reason:structureAligned?"H4/H1 and entry structure are aligned.":"H4/H1 data is missing, conflicting or not aligned with the zone."},
   {gate:"closed_candle_rejection",passed:!!confirmedRejection,reason:confirmedRejection?"A fully closed candle rejected the zone.":"No fully closed retest-and-rejection candle has confirmed the zone."},
   {gate:"risk_reward",passed:validRisk,reason:validRisk?"Risk geometry clears the 1:1.5 minimum.":"Risk geometry or nearest opposing-zone distance fails the 1:1.5 minimum."},

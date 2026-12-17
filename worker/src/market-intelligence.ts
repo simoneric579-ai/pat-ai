@@ -35,3 +35,63 @@ export function analyzeMarketIntelligence(input:FlowCandle[]){
  const narrative=[direction+" (score "+pressureScore+"/100).",latestLabel+".",sweep?"A "+sweep.type.replaceAll("_"," ")+" reclaimed "+Number(sweep.level).toPrecision(7)+".":"No close-confirmed liquidity sweep was found in the latest six closed candles.",displacement.length?"Recent displacement: "+displacement.map(x=>x.direction+" "+x.body_atr+" ATR").join(", ")+".":"No strong displacement in the latest six closed candles.",gaps.length?"Recent imbalance candidates: "+gaps.map(x=>x.type.replaceAll("_"," ")).join(", ")+".":"No new three-candle imbalance in the latest eight candles."].join(" ");
  return {status:"derived_from_closed_ohlc",order_flow:{label:"OHLC / available-volume order-flow proxy",pressure,score:pressureScore,volume_available:hasVolume,relative_volume:volRatio===null?null:Number(volRatio.toFixed(2)),absorption_candidate:absorptionCandidate,disclaimer:"Inference from candle direction, range and optional volume; not bid/ask delta, footprint, DOM, or proof of institutional orders."},advanced_ohlc:{candles_analyzed:bars.length,atr:Number(atr.toPrecision(8)),latest:{datetime:latest.datetime||null,direction:body>0?"bullish":body<0?"bearish":"doji",body_pct:Number((bodyPct*100).toFixed(1)),close_location_pct:Number((closeLocation*100).toFixed(1)),upper_wick_pct:Number((upperWick*100).toFixed(1)),lower_wick_pct:Number((lowerWick*100).toFixed(1)),range_atr:Number((range/Math.max(atr,1e-12)).toFixed(2)),expansion,rejection_candidate:rejection,engulfing,inside_bar:inside,outside_bar:outside,label:latestLabel}},events:events.sort((a,b)=>a.index-b.index).slice(-14),narrative,updated_at:new Date().toISOString()};
 }
+
+
+export function analyzeInstitutionalStructure(input:FlowCandle[]){
+ const bars=(Array.isArray(input)?input:[]).filter(c=>c&&[c.open,c.high,c.low,c.close].every(finite)&&c.high>=Math.max(c.open,c.close,c.low)&&c.low<=Math.min(c.open,c.close,c.high)).slice(-120);
+ if(bars.length<30)return {status:"insufficient_data",bias:"unknown",phase:"unknown",swings:{highs:[],lows:[]},bos:null,choch:null,zones:[],note:"At least 30 valid candles are required; no structure or zone conclusion is inferred."};
+ const tr=bars.map((c,i)=>trueRange(c,bars[i-1])),atr=tr.slice(-14).reduce((a,b)=>a+b,0)/14;
+ if(!(atr>0))return {status:"invalid_range",bias:"unknown",phase:"unknown",swings:{highs:[],lows:[]},bos:null,choch:null,zones:[]};
+ const highs:any[]=[],lows:any[]=[];
+ for(let i=2;i<bars.length-2;i++){
+  const c=bars[i];
+  if(c.high>bars[i-1].high&&c.high>bars[i-2].high&&c.high>=bars[i+1].high&&c.high>=bars[i+2].high)highs.push({index:i,price:c.high});
+  if(c.low<bars[i-1].low&&c.low<bars[i-2].low&&c.low<=bars[i+1].low&&c.low<=bars[i+2].low)lows.push({index:i,price:c.low});
+ }
+ const h=highs.slice(-3),l=lows.slice(-3);
+ const risingH=h.length>=2&&h[h.length-1].price>h[h.length-2].price,risingL=l.length>=2&&l[l.length-1].price>l[l.length-2].price;
+ const fallingH=h.length>=2&&h[h.length-1].price<h[h.length-2].price,fallingL=l.length>=2&&l[l.length-1].price<l[l.length-2].price;
+ let bias=risingH&&risingL?"bullish":fallingH&&fallingL?"bearish":"range_or_transition";
+ const last=bars[bars.length-1]!,prior=bars[bars.length-2]!;
+ const lastHigh=h[h.length-1],lastLow=l[l.length-1];
+ const upBreak=!!lastHigh&&last.close>lastHigh.price&&prior.close<=lastHigh.price;
+ const downBreak=!!lastLow&&last.close<lastLow.price&&prior.close>=lastLow.price;
+ const bos=upBreak?{direction:"bullish",level:lastHigh.price,confirmed_on_close:true}:downBreak?{direction:"bearish",level:lastLow.price,confirmed_on_close:true}:null;
+ const choch=bos&&((bos.direction==="bullish"&&bias==="bearish")||(bos.direction==="bearish"&&bias==="bullish"))?{...bos,classification:"change_of_character_candidate"}:null;
+ const recent=bars.slice(-6),net=recent[recent.length-1]!.close-recent[0]!.open;
+ const impulse=Math.abs(net)>=atr*1.6&&recent.filter(c=>net>0?c.close>c.open:c.close<c.open).length>=4;
+ const phase=impulse?"directional_expansion":bias==="range_or_transition"?"transition":"trending";
+ const zones:any[]=[];
+ const first=Math.max(3,bars.length-48);
+ for(let start=first;start<bars.length-3;start++){
+  for(let count=1;count<=3&&start+count+2<bars.length;count++){
+   const base=bars.slice(start,start+count),baseHigh=Math.max(...base.map(c=>c.high)),baseLow=Math.min(...base.map(c=>c.low));
+   const baseRange=baseHigh-baseLow,baseAtr=baseRange/atr;
+   if(baseAtr>.9)continue;
+   const after=bars.slice(start+count,Math.min(bars.length,start+count+6));
+   if(after.length<2)continue;
+   const up=Math.max(...after.map(c=>c.close))-baseHigh,down=baseLow-Math.min(...after.map(c=>c.close));
+   const upBodies=after.filter(c=>c.close>c.open).length,downBodies=after.filter(c=>c.close<c.open).length;
+   let type:"demand"|"supply"|null=null;
+   if(up>=atr*1.25&&upBodies>=2)type="demand";
+   else if(down>=atr*1.25&&downBodies>=2)type="supply";
+   if(!type)continue;
+   const bodyHigh=Math.max(...base.map(c=>Math.max(c.open,c.close))),bodyLow=Math.min(...base.map(c=>Math.min(c.open,c.close)));
+   const proximal=type==="demand"?bodyHigh:bodyLow,distal=type==="demand"?baseLow:baseHigh;
+   const departureEnd=start+count+after.findIndex(c=>type==="demand"?c.close>baseHigh:c.close<baseLow);
+   const later=bars.slice(departureEnd+1);
+   const touches=later.filter(c=>c.high>=Math.min(proximal,distal)&&c.low<=Math.max(proximal,distal)).length;
+   const freshness=touches===0?"fresh":touches===1?"tested_once":"mitigated";
+   const departureAtr=(type==="demand"?up:down)/atr;
+   const compactScore=clamp(Math.round(20*(1-baseAtr/.9)),0,20);
+   const departureScore=clamp(Math.round(35*Math.min(1,departureAtr/2.2)),0,35);
+   const freshnessScore=touches===0?20:touches===1?10:0;
+   const alignmentScore=(type==="demand"&&bias==="bullish")||(type==="supply"&&bias==="bearish")?15:0;
+   const recencyScore=clamp(Math.round(10*(1-(bars.length-1-(start+count))/48)),0,10);
+   const score=compactScore+departureScore+freshnessScore+alignmentScore+recencyScore;
+   zones.push({type,pattern:type==="demand"?(bars[start-1]!.close<bars[start-1]!.open?"DBR":"RBR"):(bars[start-1]!.close>bars[start-1]!.open?"RBD":"DBD"),proximal,distal,base_start_index:start,base_end_index:start+count-1,departure_end_index:departureEnd,base_candles:count,base_range_atr:Number(baseAtr.toFixed(2)),departure_atr:Number(departureAtr.toFixed(2)),touches,freshness,strength_score:score,grade:score>=75?"A":score>=65?"B":"C",score_components:{compactness:compactScore,departure:departureScore,freshness:freshnessScore,structure_alignment:alignmentScore,recency:recencyScore},status:"OHLC-derived candidate; requires higher-timeframe and live-price validation"});
+  }
+ }
+ const unique=zones.sort((a,b)=>b.strength_score-a.strength_score||b.base_end_index-a.base_end_index).filter((z,i,all)=>!all.slice(0,i).some(x=>x.type===z.type&&Math.abs(x.proximal-z.proximal)<=atr*.15)).slice(0,8);
+ return {status:"derived_from_closed_ohlc",bias,phase,atr:Number(atr.toPrecision(8)),swings:{highs:h,lows:l,sequence:{higher_highs:risingH,higher_lows:risingL,lower_highs:fallingH,lower_lows:fallingL}},bos,choch,zones:unique,method:"Confirmed 2-left/2-right pivots, candle-close breaks and compact base/departure scans. Candidate zones are not executable trade signals; validate freshness, current-price proximity and higher-timeframe alignment separately.",latest_close:last.close,latest_candle_time:last.datetime||null};
+}

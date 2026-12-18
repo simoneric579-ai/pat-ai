@@ -248,6 +248,11 @@
               <button data-overlay="plan" class="overlay-btn px-2 py-1 rounded text-[10px] font-medium bg-sky-500/15 text-sky-300 border border-sky-500/30">Setup</button>
               <button data-overlay="vp" class="overlay-btn px-2 py-1 rounded text-[10px] font-medium bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-500/30">Vol Profile</button>
               <button data-overlay="ema" class="overlay-btn px-2 py-1 rounded text-[10px] font-medium bg-surface-800 text-slate-400 border border-slate-700 opacity-50">EMA</button>
+              <select id="chartTypeSelect" aria-label="Chart type" class="px-2 py-1 rounded text-[10px] bg-surface-900 text-slate-300 border border-slate-700"><option value="candles">Candles</option><option value="bars">Bars</option><option value="line">Line</option></select>
+              <button data-drawtool="cursor" class="draw-tool-btn px-2 py-1 rounded text-[10px] font-medium bg-sky-500/15 text-sky-300 border border-sky-500/30">Cursor</button>
+              <button data-drawtool="hline" class="draw-tool-btn px-2 py-1 rounded text-[10px] font-medium bg-surface-900 text-slate-400 border border-slate-700">H-Line</button>
+              <button data-drawtool="trend" class="draw-tool-btn px-2 py-1 rounded text-[10px] font-medium bg-surface-900 text-slate-400 border border-slate-700">Trendline</button>
+              <button id="clearDrawingsBtn" class="px-2 py-1 rounded text-[10px] font-medium bg-surface-900 text-slate-400 border border-slate-700">Clear Drawings</button>
               <button id="priceScaleOutBtn" class="px-2 py-1 rounded text-[10px] font-semibold bg-surface-900 hover:bg-surface-800 text-slate-300 border border-slate-700" title="Zoom price scale out">Price −</button>
               <button id="priceScaleInBtn" class="px-2 py-1 rounded text-[10px] font-semibold bg-surface-900 hover:bg-surface-800 text-slate-300 border border-slate-700" title="Zoom price scale in">Price +</button>
               <button id="priceScaleFitBtn" class="px-2 py-1 rounded text-[10px] font-medium bg-surface-900 hover:bg-surface-800 text-slate-300 border border-slate-700" title="Fit visible prices">Fit Price</button>
@@ -710,7 +715,7 @@
       dataOrigin: 'INIT', candles: [], htfCandles: [], analysis: null, htfAnalysis: null,
       selectedZoneId: null, zoneFilter: 'ALL', signalFilter: 'all', signals: [],
       overlays: { sd: true, fvg: true, liq: true, pa: true, plan: true, vp: true, ema: false },
-      viewCount: 85, viewOffset: 0, priceScaleZoom: 1, priceScaleShift: 0, isPriceScaleDragging: false, dragStartY: 0, dragStartPriceShift: 0, isChartMaximized: false, isDragging: false, dragStartX: 0, dragStartOffset: 0, ws: null, plan: 'pro', supaUrl: '',
+      viewCount: 85, viewOffset: 0, priceScaleZoom: 1, priceScaleShift: 0, isPriceScaleDragging: false, dragStartY: 0, dragStartPriceShift: 0, isChartMaximized: false, isDragging: false, dragStartX: 0, dragStartOffset: 0, chartType: 'candles', drawingTool: 'cursor', drawings: [], pendingTrendPoint: null, chartTransform: null, ws: null, plan: 'pro', supaUrl: '',
       hoverIdx: -1, hoverY: -1, equityChart: null, cvdChart: null, uploadedImageDataUrl: null, dataSource: '', lastAiReply: '', ttsAudio: null, ttsVoice: '', ttsRate: 0.96, voiceRequestId: 0,
       propTrades: [], alerts: [], newsEvents: [],
       forwardSignals: []
@@ -1020,7 +1025,7 @@
         const atr = atrArr[endBase] || curAtr;
         if (!(atr > 0)) continue;
         // Test the shortest viable base first; never merge a long consolidation into one huge box.
-        for (let baseLen = 1; baseLen <= 3; baseLen++) {
+        for (let baseLen = 1; baseLen <= 2; baseLen++) {
           const bStart = endBase - baseLen + 1;
           if (bStart < 1) continue;
           const base = candles.slice(bStart, endBase + 1);
@@ -1028,7 +1033,7 @@
           const bLow = Math.min(...base.map(c => c.low));
           const baseRange = bHigh - bLow;
           const baseBodies = base.map(c => Math.abs(c.close - c.open));
-          if (baseRange > atr * 0.82 || baseBodies.some(v => v > atr * 0.58)) continue;
+          if (baseRange > atr * 0.48 || baseBodies.some(v => v > atr * 0.34)) continue;
           const baseMid = (bHigh + bLow) / 2;
           if (baseRange < atr * 0.06) continue;
 
@@ -1041,7 +1046,7 @@
               ? (c.close - c.low) / range
               : (c.high - c.close) / range;
             const bodyRatio = body / atr;
-            if (bodyRatio >= 0.90 && range / atr >= 1.05 && closeStrength >= 0.76) {
+            if (bodyRatio >= 0.95 && range / atr >= 1.10 && closeStrength >= 0.78) {
               departureIdx = d; isBull = c.close > c.open; displacement = bodyRatio; break;
             }
           }
@@ -1071,7 +1076,7 @@
           const distal = isBull ? bLow : bHigh;
           const zoneLow = Math.min(proximal, distal), zoneHigh = Math.max(proximal, distal);
           const zoneWidth = zoneHigh - zoneLow;
-          if (zoneWidth <= 0 || zoneWidth > atr * 0.82) continue;
+          if (zoneWidth <= 0 || zoneWidth > atr * 0.48) continue;
 
           // Count distinct retests after departure; a close through distal invalidates the zone.
           let touches = 0, broken = false, inZ = false, lastTouchIdx = -1;
@@ -1140,7 +1145,7 @@
       zones.sort((a, b) => b.score - a.score);
       const bestDemand = zones.find(z => z.type === 'DEMAND');
       const bestSupply = zones.find(z => z.type === 'SUPPLY');
-      const eligibleZones = zones.filter(z => z.score >= 68 && ['FRESH','PENDING'].includes(z.setupState));
+      const eligibleZones = zones.filter(z => z.score >= 70 && z.impulseRatio >= 0.95 && z.baseWidthAtr <= 0.48 && z.structuralBreak && (z.hasFvg || z.sweepConfirmed || z.nestedHTF || z.sMS >= 18) && ['FRESH','PENDING'].includes(z.setupState));
       const eligibleDemand = eligibleZones.find(z => z.type === 'DEMAND');
       const eligibleSupply = eligibleZones.find(z => z.type === 'SUPPLY');
       const chosen = eligibleDemand && eligibleSupply
@@ -1150,10 +1155,10 @@
       const recentPa = pa[pa.length - 1] || null;
       let setup = null;
       if (chosen) {
-        const buf = curAtr * 0.25;
+        const buf = Math.max(curAtr * 0.12, chosen.baseWidthAtr * curAtr * 0.08);
         const entry = chosen.proximal;
         const sl = chosen.type === 'DEMAND' ? chosen.distal - buf : chosen.distal + buf;
-        const riskDist = Math.max(Math.abs(entry - sl), curAtr * 0.2);
+        const riskDist = Math.max(Math.abs(entry - sl), curAtr * 0.08);
         const tp1 = chosen.type === 'DEMAND' ? entry + riskDist * 1.5 : entry - riskDist * 1.5;
         const tp2 = chosen.type === 'DEMAND' ? Math.max(ms.swingHigh, entry + riskDist * 3.0) : Math.min(ms.swingLow, entry - riskDist * 3.0);
         const rr = Math.abs(tp2 - entry) / riskDist;
@@ -1452,6 +1457,7 @@
       minP = center - scaledRange / 2; maxP = center + scaledRange / 2;
       const yOf = p => pad.top + ((maxP - p) / (maxP - minP)) * plotH;
       const stepX = plotW / data.length, bodyW = Math.max(2, stepX * 0.62);
+      state.chartTransform = { startIdx, endIdx, pad, plotW, plotH, minP, maxP, stepX };
 
       // Grid
       ctx.strokeStyle = 'rgba(148,163,184,0.08)'; ctx.font = '10px Inter, sans-serif'; ctx.fillStyle = '#64748b';
@@ -1536,12 +1542,24 @@
         ctx.restore();
       }
 
-      // Candles
-      data.forEach((c, i) => {
+      // Candlestick, OHLC bar, and close-line rendering.
+      if (state.chartType === 'line') {
+        ctx.beginPath(); ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.7;
+        data.forEach((c, i) => { const x = pad.left + i * stepX + stepX / 2, y = yOf(c.close); if (!i) ctx.moveTo(x, y); else ctx.lineTo(x, y); }); ctx.stroke();
+      } else data.forEach((c, i) => {
         const cx = pad.left + i * stepX + stepX / 2, col = c.close >= c.open ? '#10b981' : '#f43f5e';
         ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(cx, yOf(c.high)); ctx.lineTo(cx, yOf(c.low)); ctx.stroke();
-        ctx.fillRect(cx - bodyW / 2, Math.min(yOf(c.open), yOf(c.close)), bodyW, Math.max(1.5, Math.abs(yOf(c.close) - yOf(c.open))));
+        ctx.beginPath(); ctx.moveTo(cx, yOf(c.high)); ctx.lineTo(cx, yOf(c.low));
+        if (state.chartType === 'bars') { ctx.moveTo(cx - bodyW * 0.42, yOf(c.open)); ctx.lineTo(cx, yOf(c.open)); ctx.moveTo(cx, yOf(c.close)); ctx.lineTo(cx + bodyW * 0.42, yOf(c.close)); ctx.stroke(); }
+        else { ctx.stroke(); ctx.fillRect(cx - bodyW / 2, Math.min(yOf(c.open), yOf(c.close)), bodyW, Math.max(1.5, Math.abs(yOf(c.close) - yOf(c.open)))); }
+      });
+
+      // User drawings: horizontal levels and trendlines remain attached to price/time coordinates.
+      (state.drawings || []).forEach(d => {
+        ctx.save(); ctx.strokeStyle = d.type === 'hline' ? '#fbbf24' : '#60a5fa'; ctx.lineWidth = 1.3; ctx.setLineDash([5, 4]); ctx.beginPath();
+        if (d.type === 'hline') { const y = yOf(d.price); ctx.moveTo(pad.left, y); ctx.lineTo(W - pad.right, y); }
+        else { const x1 = pad.left + (d.i1 - offset + 0.5) * stepX, x2 = pad.left + (d.i2 - offset + 0.5) * stepX; ctx.moveTo(x1, yOf(d.p1)); ctx.lineTo(x2, yOf(d.p2)); }
+        ctx.stroke(); ctx.restore();
       });
 
       // Liquidity stays visible as compact dots; only the latest key events get text labels.
@@ -2221,6 +2239,13 @@
       document.querySelectorAll('.overlay-btn').forEach(btn => btn.addEventListener('click', () => {
         const k = btn.dataset.overlay; state.overlays[k] = !state.overlays[k]; btn.classList.toggle('opacity-50', !state.overlays[k]); drawPriceChart();
       }));
+      document.getElementById('chartTypeSelect').addEventListener('change', e => { state.chartType = e.target.value; drawPriceChart(); });
+      document.querySelectorAll('.draw-tool-btn').forEach(btn => btn.addEventListener('click', () => {
+        state.drawingTool = btn.dataset.drawtool; state.pendingTrendPoint = null;
+        document.querySelectorAll('.draw-tool-btn').forEach(x => x.className = x.dataset.drawtool === state.drawingTool ? 'draw-tool-btn px-2 py-1 rounded text-[10px] font-medium bg-sky-500/15 text-sky-300 border border-sky-500/30' : 'draw-tool-btn px-2 py-1 rounded text-[10px] font-medium bg-surface-900 text-slate-400 border border-slate-700');
+        showToast(state.drawingTool === 'cursor' ? 'Chart cursor active' : `${state.drawingTool === 'hline' ? 'Tap chart to add a horizontal level' : 'Tap two chart points to draw a trendline'}`);
+      }));
+      document.getElementById('clearDrawingsBtn').addEventListener('click', () => { state.drawings = []; state.pendingTrendPoint = null; drawPriceChart(); showToast('Chart drawings cleared'); });
       document.querySelectorAll('.zone-filter').forEach(b => b.addEventListener('click', () => {
         state.zoneFilter = b.dataset.zfilter;
         document.querySelectorAll('.zone-filter').forEach(x => x.className = x.dataset.zfilter === state.zoneFilter ? 'zone-filter px-2 py-1 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold' : 'zone-filter px-2 py-1 rounded bg-surface-800 text-slate-300 border border-slate-700');
@@ -2336,6 +2361,18 @@
       }, { passive: false });
       canvas.addEventListener('pointerdown', e => {
         const rect = canvas.getBoundingClientRect();
+        const tr = state.chartTransform;
+        if (state.drawingTool !== 'cursor' && tr) {
+          const x = e.clientX - rect.left, y = e.clientY - rect.top;
+          if (x >= tr.pad.left && x <= rect.width - 68 && y >= tr.pad.top && y <= tr.pad.top + tr.plotH) {
+            const local = Math.max(0, Math.min(tr.endIdx - tr.startIdx - 1, Math.floor((x - tr.pad.left) / tr.stepX)));
+            const idx = tr.startIdx + local, price = tr.maxP - ((y - tr.pad.top) / tr.plotH) * (tr.maxP - tr.minP);
+            if (state.drawingTool === 'hline') { state.drawings.push({ type: 'hline', price }); showToast(`Horizontal level ${fmtPrice(price)} added`); }
+            else if (!state.pendingTrendPoint) { state.pendingTrendPoint = { i: idx, p: price }; showToast('Tap a second point to finish trendline', 'amber'); }
+            else { state.drawings.push({ type: 'trend', i1: state.pendingTrendPoint.i, p1: state.pendingTrendPoint.p, i2: idx, p2: price }); state.pendingTrendPoint = null; showToast('Trendline added'); }
+            drawPriceChart(); e.preventDefault(); return;
+          }
+        }
         if (e.clientX - rect.left >= rect.width - 70) {
           state.isPriceScaleDragging = true; state.dragStartY = e.clientY; state.dragStartPriceShift = state.priceScaleShift;
         } else {

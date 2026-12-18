@@ -1020,12 +1020,13 @@
       // Institutional S&D v2: compact base -> decisive displacement -> structural break.
       // Zones are candle-derived candidates; OHLC alone cannot prove institutional orders.
       const zones = [];
+      const takenOutZones = [];
       let zid = 1;
       for (let endBase = 2; endBase < n - 3; endBase++) {
         const atr = atrArr[endBase] || curAtr;
         if (!(atr > 0)) continue;
         // Test the shortest viable base first; never merge a long consolidation into one huge box.
-        for (let baseLen = 1; baseLen <= 2; baseLen++) {
+        for (let baseLen = 1; baseLen <= 3; baseLen++) {
           const bStart = endBase - baseLen + 1;
           if (bStart < 1) continue;
           const base = candles.slice(bStart, endBase + 1);
@@ -1033,7 +1034,7 @@
           const bLow = Math.min(...base.map(c => c.low));
           const baseRange = bHigh - bLow;
           const baseBodies = base.map(c => Math.abs(c.close - c.open));
-          if (baseRange > atr * 0.48 || baseBodies.some(v => v > atr * 0.34)) continue;
+          if (baseRange > atr * 0.82 || baseBodies.some(v => v > atr * 0.58)) continue;
           const baseMid = (bHigh + bLow) / 2;
           if (baseRange < atr * 0.06) continue;
 
@@ -1046,7 +1047,7 @@
               ? (c.close - c.low) / range
               : (c.high - c.close) / range;
             const bodyRatio = body / atr;
-            if (bodyRatio >= 0.95 && range / atr >= 1.10 && closeStrength >= 0.78) {
+            if (bodyRatio >= 1.10 && range / atr >= 1.20 && closeStrength >= 0.80) {
               departureIdx = d; isBull = c.close > c.open; displacement = bodyRatio; break;
             }
           }
@@ -1076,13 +1077,13 @@
           const distal = isBull ? bLow : bHigh;
           const zoneLow = Math.min(proximal, distal), zoneHigh = Math.max(proximal, distal);
           const zoneWidth = zoneHigh - zoneLow;
-          if (zoneWidth <= 0 || zoneWidth > atr * 0.48) continue;
+          if (zoneWidth <= 0 || zoneWidth > atr * 0.82) continue;
 
           // Count distinct retests after departure; a close through distal invalidates the zone.
           let touches = 0, broken = false, inZ = false, lastTouchIdx = -1;
           for (let k = departureIdx + 1; k < n; k++) {
             const ck = candles[k];
-            if (isBull ? ck.close < distal : ck.close > distal) { broken = true; break; }
+            if (isBull ? ck.close < distal : ck.close > distal) { broken = true; takenOutZones.push({ type, proximal, distal, pattern, invalidatedAt: k, reason: `A candle closed beyond the distal ${type.toLowerCase()} boundary; invalidated and removed from active chart markings.` }); break; }
             const hit = ck.low <= zoneHigh && ck.high >= zoneLow;
             if (hit && !inZ) { touches++; lastTouchIdx = k; }
             inZ = hit;
@@ -1145,7 +1146,7 @@
       zones.sort((a, b) => b.score - a.score);
       const bestDemand = zones.find(z => z.type === 'DEMAND');
       const bestSupply = zones.find(z => z.type === 'SUPPLY');
-      const eligibleZones = zones.filter(z => z.score >= 70 && z.impulseRatio >= 0.95 && z.baseWidthAtr <= 0.48 && z.structuralBreak && (z.hasFvg || z.sweepConfirmed || z.nestedHTF || z.sMS >= 18) && ['FRESH','PENDING'].includes(z.setupState));
+      const eligibleZones = zones.filter(z => z.score >= 68 && z.impulseRatio >= 1.10 && z.baseWidthAtr <= 0.82 && z.structuralBreak && (z.hasFvg || z.sweepConfirmed || z.nestedHTF || z.sMS >= 18) && ['FRESH','PENDING'].includes(z.setupState));
       const eligibleDemand = eligibleZones.find(z => z.type === 'DEMAND');
       const eligibleSupply = eligibleZones.find(z => z.type === 'SUPPLY');
       const chosen = eligibleDemand && eligibleSupply
@@ -1153,6 +1154,7 @@
         : (eligibleDemand || eligibleSupply || null);
 
       const recentPa = pa[pa.length - 1] || null;
+      const marketRead = `${ms.stateLabel}; ${ms.bias} structure. Price is ${ms.pdPct.toFixed(0)}% through the recent dealing range (${ms.pdPct <= 50 ? 'discount half' : 'premium half'}). EMA20 is ${trendUp ? 'above' : 'below'} EMA50; RSI ${rsi.toFixed(1)}. ${of.divergence}${of.absorption ? ', with absorption evidence' : ''}; relative volume ${Number(of.volSpike || 1).toFixed(2)}x. Candle/volume-derived read, not verified exchange order flow.`;
       let setup = null;
       if (chosen) {
         const buf = Math.max(curAtr * 0.12, chosen.baseWidthAtr * curAtr * 0.08);
@@ -1166,14 +1168,27 @@
           zone: chosen, bias: chosen.type === 'DEMAND' ? 'BULLISH' : 'BEARISH',
           entry, sl, tp1, tp2, rr: Number(rr.toFixed(2)), riskDist,
           lifecycle: chosen.setupState, lifecycleReason: chosen.stateReason,
+          reasoning: [
+            `${chosen.pattern} ${chosen.type.toLowerCase()} origin: ${chosen.baseWidthAtr.toFixed(2)} ATR base, followed by ${chosen.impulseRatio.toFixed(2)} ATR displacement.`,
+            `Departure closed beyond the prior local ${chosen.type === 'DEMAND' ? 'high' : 'low'} boundary (${ms.stateLabel}).`,
+            chosen.hasFvg ? 'A same-direction fair-value gap formed during departure, supporting imbalance.' : 'No qualifying fair-value gap; not counted as confluence.',
+            chosen.sweepConfirmed ? 'A matching-side liquidity sweep was detected around departure.' : 'No matching confirmed liquidity sweep was detected.',
+            chosen.nestedHTF ? 'The zone overlaps a higher-timeframe zone.' : 'No higher-timeframe zone overlap was confirmed.',
+            `Pillar scores: S&D ${chosen.sSD}/25, structure ${chosen.sMS}/25, price action ${chosen.sPA}/25, flow proxy ${chosen.sOF}/25.`,
+            `Lifecycle: ${chosen.setupState}. ${chosen.stateReason}`,
+            `Entry uses proximal edge; stop sits beyond distal with ATR buffer. TP1 is 1.5R; TP2 targets swing objective or 3R.`,
+            'Order-flow and liquidity observations are candle/volume proxies; they do not prove institutional orders or intent.'
+          ],
           tags: [chosen.pattern, chosen.setupState, chosen.status, chosen.hasFvg ? 'FVG' : 'Clean Leg', chosen.nestedHTF ? 'MTF Nested' : 'LTF', recentPa ? recentPa.label : 'No PA', of.divergence],
-          summary: `Setup state: ${chosen.setupState}. ${chosen.stateReason} Grade ${chosen.grade} (${chosen.score}/100) ${chosen.pattern} ${chosen.type.toLowerCase()} zone aligned with ${ms.stateLabel}${chosen.nestedHTF ? ' and nested inside an active HTF zone' : ''}. Order flow: ${of.divergence}${of.absorption ? ' + absorption' : ''}.`
+          summary: `MARKET READ: ${marketRead}\n\nSETUP: ${chosen.bias} ${chosen.pattern} ${chosen.type.toLowerCase()} at ${fmtPrice(chosen.proximal)}–${fmtPrice(chosen.distal)}. Grade ${chosen.grade}, score ${chosen.score}/100. ${chosen.stateReason}\n\nWHY IT QUALIFIES:\n• ${chosen.reasoning.join('\n• ')}\n\nPLAN: Entry ${fmtPrice(entry)}, stop ${fmtPrice(sl)}, TP1 ${fmtPrice(tp1)}, TP2 ${fmtPrice(tp2)} (${rr.toFixed(2)}R). Respect lifecycle and wait for confirmation; analytical plan, not execution instruction.`
         };
       }
 
       const liquidity = detectLiquidityMap(candles);
       if (setup && liquidity.traps.length) setup.liquidityContext = liquidity.traps.map(x => x.classification + ' near ' + fmtPrice(x.level, pair));
-      return { pair, curPrice: candles[n - 1].close, curAtr, rsi, ema20, ema50, trendUp, ms, pa, recentPa, of, vp, liquidity, fvgs: fvgs.slice(-8), zones: zones.slice(0, 10), bestDemand, bestSupply, setup };
+      const takenOut = takenOutZones.slice(-6).reverse();
+      const invalidationNote = takenOut.length ? `${takenOut.length} zone(s) invalidated by a close beyond distal and removed from active chart. Latest: ${takenOut[0].type} ${fmtPrice(takenOut[0].distal, pair)}.` : 'No zone invalidation detected in the loaded candle window.';
+      return { pair, curPrice: candles[n - 1].close, curAtr, rsi, ema20, ema50, trendUp, ms, pa, recentPa, of, vp, liquidity, fvgs: fvgs.slice(-8), zones: zones.slice(0, 10), takenOut, invalidationNote, marketRead, bestDemand, bestSupply, setup };
     }
 
     // ==================== LIVE DATA FETCHING ====================
@@ -1402,12 +1417,19 @@
         (liq.equalHighs || []).slice(-2).forEach(x => liqLines.push(`Equal highs near ${fmtPrice(x.level)}: possible buy-side stops above repeated swing highs.`));
         (liq.equalLows || []).slice(-2).forEach(x => liqLines.push(`Equal lows near ${fmtPrice(x.level)}: possible sell-side stops below repeated swing lows.`));
         (liq.traps || []).slice(-3).forEach(x => liqLines.push(`${x.classification.replaceAll('_',' ')} at ${fmtPrice(x.level)}. ${x.confirmed ? 'A displacement candle adds reversal evidence.' : 'Wait for displacement and structure shift; not confirmed.'}`));
-        document.getElementById('aiSummaryText').textContent = s.summary + (liqLines.length ? '\\n\\nLIQUIDITY INTELLIGENCE\\n' + liqLines.join('\\n') : '\\n\\nLiquidity: no recent confirmed sweep candidate. This is OHLC inference, not proof of institutional intent.');
+        document.getElementById('aiSummaryText').textContent = s.summary + (liqLines.length ? '\\n\\nLIQUIDITY INTELLIGENCE\\n' + liqLines.join('\\n') : '\\n\\nLiquidity: no recent confirmed sweep candidate.') + `\\n\\nZONE MANAGEMENT\\n${a.invalidationNote}`;
         document.getElementById('aiEntryVal').textContent = fmtPrice(s.entry);
         document.getElementById('aiSlVal').textContent = fmtPrice(s.sl);
         document.getElementById('aiTp1Val').textContent = fmtPrice(s.tp1);
         document.getElementById('aiTp2Val').textContent = `${fmtPrice(s.tp2)} (${s.rr}R)`;
         document.getElementById('aiTags').innerHTML = s.tags.map(t => `<span class="px-1.5 py-0.5 rounded text-[10px] bg-surface-800 text-slate-200 border border-slate-700">${t}</span>`).join('');
+      } else {
+        document.getElementById('aiBiasBadge').textContent = a.ms.bias === 'NEUTRAL' ? 'WAIT' : a.ms.bias;
+        document.getElementById('aiBiasBadge').className = 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30';
+        document.getElementById('topZoneGrade').textContent = 'No qualified setup';
+        document.getElementById('aiSummaryText').textContent = `MARKET READ: ${a.marketRead}\\n\\nNO ACTIVE TRADE PLAN: No valid zone met institutional S&D qualification. ${a.invalidationNote}\\n\\nThe engine continues scanning verified candles for a fresh base → displacement → structure-break sequence. Directional bias alone is not an entry signal.`;
+        ['aiEntryVal','aiSlVal','aiTp1Val','aiTp2Val'].forEach(id => document.getElementById(id).textContent = '—');
+        document.getElementById('aiTags').innerHTML = '<span class="px-1.5 py-0.5 rounded text-[10px] bg-surface-800 text-amber-200 border border-slate-700">WAIT • NO QUALIFIED SETUP</span>';
       }
       renderZonesTable();
       drawPriceChart();

@@ -644,7 +644,7 @@
   </main>
 
   <footer class="border-t border-slate-800/80 py-2.5 px-4 text-center text-[10px] text-slate-500">
-    Patwin AI v3 • Institutional Supply &amp; Demand, Market Structure, Price Action &amp; Order Flow • Informational analysis only, not financial advice.
+    Patwin AI v5 • Institutional Supply &amp; Demand, Market Structure, Price Action &amp; Order Flow • Informational analysis only, not financial advice.
   </footer>
 
   <script>
@@ -653,10 +653,10 @@
     // feed; crypto WebSockets are used only where a direct Binance market exists.
     const MARKET_GROUPS = {
       'Forex majors': ['EUR/USD','GBP/USD','USD/JPY','USD/CHF','USD/CAD','AUD/USD','NZD/USD'],
-      'Forex minors': ['EUR/GBP','EUR/JPY','EUR/CHF','EUR/AUD','EUR/NZD','EUR/CAD','GBP/JPY','GBP/CHF','GBP/AUD','GBP/CAD','GBP/NZD','AUD/JPY','AUD/NZD','AUD/CAD','AUD/CHF','NZD/JPY','NZD/CAD','NZD/CHF','CAD/JPY','CAD/CHF','CHF/JPY'],
-      'Forex exotics': ['USD/ZAR','USD/MXN','USD/TRY','USD/SEK','USD/NOK','USD/SGD','USD/HKD','USD/PLN','USD/HUF','USD/CNH','EUR/TRY','EUR/ZAR','GBP/ZAR'],
+      'Forex minors': ['EUR/GBP','EUR/JPY','EUR/CHF','EUR/AUD','EUR/NZD','EUR/CAD','GBP/JPY','GBP/CHF','GBP/AUD','GBP/CAD','GBP/NZD','AUD/JPY','AUD/NZD','AUD/CAD','AUD/CHF','NZD/JPY','NZD/CAD','NZD/CHF','CAD/JPY','CAD/CHF','CHF/JPY','EUR/SEK','EUR/NOK','EUR/PLN','EUR/SGD','GBP/SGD','GBP/NOK','AUD/SGD','NZD/SGD','SGD/JPY'],
+      'Forex exotics': ['USD/ZAR','USD/MXN','USD/TRY','USD/SEK','USD/NOK','USD/SGD','USD/HKD','USD/PLN','USD/HUF','USD/CNH','USD/ILS','USD/THB','USD/INR','USD/CZK','EUR/TRY','EUR/ZAR','GBP/ZAR'],
       'Metals & commodities': ['XAU/USD','XAG/USD','XPT/USD','XPD/USD','WTI','BRENT','NATGAS','COPPER'],
-      'Crypto': ['BTC/USD','ETH/USD','BNB/USD','SOL/USD','XRP/USD','ADA/USD','DOGE/USD','AVAX/USD','DOT/USD','LINK/USD','LTC/USD','BCH/USD','TRX/USD','TON/USD','SHIB/USD','UNI/USD','ATOM/USD','NEAR/USD','ETC/USD','XLM/USD']
+      'Crypto': ['BTC/USD','ETH/USD','BNB/USD','SOL/USD','XRP/USD','ADA/USD','DOGE/USD','AVAX/USD','DOT/USD','LINK/USD','LTC/USD','BCH/USD','TRX/USD','TON/USD','SHIB/USD','UNI/USD','ATOM/USD','NEAR/USD','ETC/USD','XLM/USD','SUI/USD','APT/USD','ARB/USD','OP/USD','INJ/USD','FIL/USD','ICP/USD','AAVE/USD','MKR/USD','PEPE/USD']
     };
     const CRYPTO_BINANCE = Object.fromEntries(MARKET_GROUPS.Crypto.map(p => [p, p.replace('/','').replace('USD','USDT')]));
     const MARKETS = {};
@@ -1191,7 +1191,7 @@
     function renderSelectors() {
       const pw = document.getElementById('pairButtons');
       const selectedGroup = Object.entries(MARKET_GROUPS).find(([,pairs]) => pairs.includes(state.pair))?.[0] || 'Forex majors';
-      pw.innerHTML = `<input id="marketSearch" type="search" aria-label="Search markets" placeholder="Search 69+ markets" class="w-32 sm:w-40 bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white" /><select id="marketSelect" aria-label="Select market" class="max-w-[190px] bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white">${Object.entries(MARKET_GROUPS).map(([group,pairs]) => `<optgroup label="${group}">${pairs.map(p => `<option value="${p}" ${p === state.pair ? 'selected' : ''}>${p}</option>`).join('')}</optgroup>`).join('')}</select>`;
+      pw.innerHTML = `<input id="marketSearch" type="search" aria-label="Search markets" placeholder="Search 89+ markets" class="w-32 sm:w-40 bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white" /><select id="marketSelect" aria-label="Select market" class="max-w-[190px] bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white">${Object.entries(MARKET_GROUPS).map(([group,pairs]) => `<optgroup label="${group}">${pairs.map(p => `<option value="${p}" ${p === state.pair ? 'selected' : ''}>${p}</option>`).join('')}</optgroup>`).join('')}</select>`;
       const marketSelect = pw.querySelector('#marketSelect'), marketSearch = pw.querySelector('#marketSearch');
       marketSelect.addEventListener('change', () => { state.pair = marketSelect.value; loadMarketData(false); });
       marketSearch.addEventListener('input', () => {
@@ -1699,7 +1699,7 @@
           const tfRows = { [state.tf]: toRows(state.candles) };
           if (state.htfCandles?.length) tfRows[HTF_OF[state.tf]] = toRows(state.htfCandles);
           const r = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/analyze`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q, pair: state.pair, tf: state.tf, analysis: state.analysis, candles: toRows(state.candles), timeframes: tfRows, currentPrice: current?.close }) });
-          if (r.ok) { const d = await r.json(); if (d.reply) { appendChat('ai', d.reply); state.lastAiReply = d.reply; return; } }
+          if (r.ok) { const d = await r.json(); if (d.reply) { appendChat('ai', d.reply); state.lastAiReply = d.reply; await speakEric(d.reply); return; } }
         } catch (_) {}
       }
       const a = state.analysis; if (!a) return;
@@ -1899,7 +1899,7 @@
       });
       document.getElementById('copySetupBtn').addEventListener('click', () => {
         if (!state.analysis?.setup) return; const s = state.analysis.setup;
-        copyText(`Patwin v3 ${state.pair} (${state.tf})\n${s.bias} ${s.zone.pattern} ${s.zone.grade} (${s.zone.score}/100)\nEntry: ${fmtPrice(s.entry)}\nSL: ${fmtPrice(s.sl)}\nTP1: ${fmtPrice(s.tp1)} | TP2: ${fmtPrice(s.tp2)} (${s.rr}R)`);
+        copyText(`Patwin v5 ${state.pair} (${state.tf})\n${s.bias} ${s.zone.pattern} ${s.zone.grade} (${s.zone.score}/100)\nEntry: ${fmtPrice(s.entry)}\nSL: ${fmtPrice(s.sl)}\nTP1: ${fmtPrice(s.tp1)} | TP2: ${fmtPrice(s.tp2)} (${s.rr}R)`);
       });
 
       document.getElementById('speakEricBtn').addEventListener('click', () => speakEric(state.lastAiReply));

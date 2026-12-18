@@ -1034,7 +1034,11 @@
         }
         const base = candles.slice(bStart, i + 1);
         const bHigh = Math.max(...base.map(c => c.high)), bLow = Math.min(...base.map(c => c.low));
-        if ((bHigh - bLow) > atr * 2.3) continue;
+        // Reject broad consolidation blocks: institutional base zones should be compact
+        // relative to local volatility. This tightens the original RBR/DBR/RBD/DBD
+        // geometry without changing the four-pillar scoring model.
+        const baseRangeAtr = (bHigh - bLow) / Math.max(atr, 1e-9);
+        if (baseRangeAtr > 1.35) continue;
 
         const legInBull = candles[bStart - 1].close >= candles[bStart - 1].open;
         const type = isBull ? 'DEMAND' : 'SUPPLY';
@@ -1090,7 +1094,7 @@
           setupState = 'TESTED'; stateReason = `Zone tested ${touches} time(s); await a fresh confirmation.`;
         }
         const obj = {
-          id: zid++, type, pattern, proximal, distal, startIdx: bStart, lastTouchIdx,
+          id: zid++, type, pattern, proximal, distal, baseRangeAtr: Number(baseRangeAtr.toFixed(2)), zoneHeightAtr: Number((Math.abs(proximal - distal) / Math.max(atr, 1e-9)).toFixed(2)), startIdx: bStart, lastTouchIdx,
           impulseRatio: Number(impRatio.toFixed(2)), touches, status: touches === 0 ? 'Fresh' : `Tested ${touches}×`,
           setupState, stateReason, distanceAtr: Number(distanceAtr.toFixed(2)), currentInZone,
           hasFvg, nestedHTF, sSD, sMS, sPA, sOF, score, grade

@@ -1267,7 +1267,6 @@
         mtf: s.zone.nestedHTF, entry: fmtPrice(s.entry, a.pair), sl: fmtPrice(s.sl, a.pair), tp: fmtPrice(s.tp2, a.pair),
         rr: s.rr, reason: s.lifecycleReason, note: `${a.ms.stateLabel} • ${a.of.divergence}`, updated: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       };
-      const idx = state.signals.findIndex(x => x.id === item.id);
       if (idx >= 0) state.signals[idx] = item; else state.signals.unshift(item);
     }
 

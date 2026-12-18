@@ -636,10 +636,10 @@ async function market(url:URL,env:Env,candles=false){
 }
 const MARKET_UNIVERSE=[
  {group:"Forex majors",symbols:["EURUSD","GBPUSD","USDJPY","USDCHF","USDCAD","AUDUSD","NZDUSD"]},
- {group:"Forex minors",symbols:["EURGBP","EURJPY","EURCHF","EURAUD","EURNZD","EURCAD","GBPJPY","GBPCHF","GBPAUD","GBPCAD","GBPNZD","AUDJPY","AUDNZD","AUDCAD","AUDCHF","NZDJPY","NZDCAD","NZDCHF","CADJPY","CADCHF","CHFJPY"]},
- {group:"Forex exotics",symbols:["USDZAR","USDMXN","USDTRY","USDSEK","USDNOK","USDSGD","USDHKD","USDPLN","USDHUF","USDCNH","EURTRY","EURZAR","GBPZAR"]},
+ {group:"Forex minors",symbols:["EURGBP","EURJPY","EURCHF","EURAUD","EURNZD","EURCAD","GBPJPY","GBPCHF","GBPAUD","GBPCAD","GBPNZD","AUDJPY","AUDNZD","AUDCAD","AUDCHF","NZDJPY","NZDCAD","NZDCHF","CADJPY","CADCHF","CHFJPY","EURSEK","EURNOK","EURPLN","EURSGD","GBPSGD","GBPNOK","AUDSGD","NZDSGD","SGDJPY"]},
+ {group:"Forex exotics",symbols:["USDZAR","USDMXN","USDTRY","USDSEK","USDNOK","USDSGD","USDHKD","USDPLN","USDHUF","USDCNH","USDILS","USDTHB","USDINR","USDCZK","EURTRY","EURZAR","GBPZAR"]},
  {group:"Commodities",symbols:["XAUUSD","XAGUSD","XPTUSD","XPDUSD","WTI","BRENT","NATGAS","COPPER"]},
- {group:"Crypto",symbols:["BTCUSD","ETHUSD","BNBUSD","SOLUSD","XRPUSD","ADAUSD","DOGEUSD","AVAXUSD","DOTUSD","LINKUSD","LTCUSD","BCHUSD","TRXUSD","TONUSD","SHIBUSD","UNIUSD","ATOMUSD","NEARUSD","ETCUSD","XLMUSD"]}
+ {group:"Crypto",symbols:["BTCUSD","ETHUSD","BNBUSD","SOLUSD","XRPUSD","ADAUSD","DOGEUSD","AVAXUSD","DOTUSD","LINKUSD","LTCUSD","BCHUSD","TRXUSD","TONUSD","SHIBUSD","UNIUSD","ATOMUSD","NEARUSD","ETCUSD","XLMUSD","SUIUSD","APTUSD","ARBUSD","OPUSD","INJUSD","FILUSD","ICPUSD","AAVEUSD","MKRUSD","PEPEUSD"]}
 ];
 const MARKET_MAP:Record<string,string>={XAUUSD:"XAU/USD",XAGUSD:"XAG/USD",XPTUSD:"XPT/USD",XPDUSD:"XPD/USD",WTI:"WTI",BRENT:"BRENT",NATGAS:"NG",COPPER:"XCU/USD",BTCUSD:"BTC/USD",ETHUSD:"ETH/USD",BNBUSD:"BNB/USD",SOLUSD:"SOL/USD",XRPUSD:"XRP/USD",ADAUSD:"ADA/USD",DOGEUSD:"DOGE/USD",AVAXUSD:"AVAX/USD",DOTUSD:"DOT/USD",LINKUSD:"LINK/USD",LTCUSD:"LTC/USD",BCHUSD:"BCH/USD",TRXUSD:"TRX/USD",TONUSD:"TON/USD",SHIBUSD:"SHIB/USD",UNIUSD:"UNI/USD",ATOMUSD:"ATOM/USD",NEARUSD:"NEAR/USD",ETCUSD:"ETC/USD",XLMUSD:"XLM/USD"};
 function providerSymbol(s:string){if(MARKET_MAP[s])return MARKET_MAP[s];if(/^[A-Z]{6}$/.test(s))return s.slice(0,3)+"/"+s.slice(3);return s;}
@@ -686,7 +686,7 @@ async function providerCached(env:Env,key:string,ttl:number,loader:()=>Promise<a
  })();
 }
 function finnhubSymbol(s:string):{kind:"forex"|"crypto";symbol:string}|null{
- if(["BTCUSD","ETHUSD","BNBUSD","SOLUSD","XRPUSD","ADAUSD","DOGEUSD","AVAXUSD","DOTUSD","LINKUSD","LTCUSD","BCHUSD","TRXUSD","TONUSD","SHIBUSD","UNIUSD","ATOMUSD","NEARUSD","ETCUSD","XLMUSD"].includes(s))return {kind:"crypto",symbol:"BINANCE:"+s.replace("USD","USDT")};
+ if(["BTCUSD","ETHUSD","BNBUSD","SOLUSD","XRPUSD","ADAUSD","DOGEUSD","AVAXUSD","DOTUSD","LINKUSD","LTCUSD","BCHUSD","TRXUSD","TONUSD","SHIBUSD","UNIUSD","ATOMUSD","NEARUSD","ETCUSD","XLMUSD","SUIUSD","APTUSD","ARBUSD","OPUSD","INJUSD","FILUSD","ICPUSD","AAVEUSD","MKRUSD","PEPEUSD"].includes(s))return {kind:"crypto",symbol:"BINANCE:"+s.replace("USD","USDT")};
  if(/^[A-Z]{6}$/.test(s))return {kind:"forex",symbol:"OANDA:"+s.slice(0,3)+"_"+s.slice(3)};
  if(s==="XAUUSD"||s==="XAGUSD")return {kind:"forex",symbol:"OANDA:"+s.slice(0,3)+"_"+s.slice(3)};
  return null;
@@ -1173,7 +1173,7 @@ async function ericMultiPairScan(req:Request,env:Env){
  const unknown=symbols.filter((x:string)=>!universe.includes(x));
  if(unknown.length)return json({error:"Unsupported symbols: "+unknown.join(", ")},400);
  if(symbols.length>8)return json({error:"Scan up to 8 symbols per batch to protect market-data rate limits."},400);
- if(!env.TWELVE_DATA_API_KEY&&!env.FINNHUB_API_KEY)return json({error:"No live market-data provider is configured."},503);
+ if(!env.TWELVE_DATA_API_KEY&&!env.FINNHUB_API_KEY&&!(env.OANDA_API_TOKEN&&env.OANDA_ACCOUNT_ID)&&!(env.MT5_BRIDGE_URL&&env.MT5_BRIDGE_SECRET))return json({error:"No live market-data provider is configured."},503);
  const results:any[]=new Array(symbols.length);let cursor=0;
  async function run(){while(cursor<symbols.length){const i=cursor++,symbol=symbols[i]!;try{
    const response=await institutionalSignal(new Request("https://patwin-internal/api/institutional-signal",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbol})}),env);

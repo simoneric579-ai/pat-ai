@@ -1115,12 +1115,19 @@
         const tp1 = chosen.type === 'DEMAND' ? entry + riskDist * 1.5 : entry - riskDist * 1.5;
         const tp2 = chosen.type === 'DEMAND' ? Math.max(ms.swingHigh, entry + riskDist * 3.0) : Math.min(ms.swingLow, entry - riskDist * 3.0);
         const rr = Math.abs(tp2 - entry) / riskDist;
+        const alignedKind = chosen.type === 'DEMAND' ? 'BULL' : 'BEAR';
+        const recentAlignedPA = pa.some(t => t.kind === alignedKind && t.idx >= n - 3);
+        const structureAligned = chosen.type === 'DEMAND' ? ms.bias === 'BULLISH' : ms.bias === 'BEARISH';
+        const flowAligned = chosen.type === 'DEMAND' ? of.cvdSlope > 0 : of.cvdSlope < 0;
+        const entryConfirmed = chosen.currentInZone && recentAlignedPA && structureAligned && flowAligned && chosen.setupState === 'PENDING';
+        const entryStatus = entryConfirmed ? 'CONFIRMED_REACTION' : chosen.currentInZone ? 'WAIT_FOR_CONFIRMATION' : chosen.setupState;
         setup = {
           zone: chosen, bias: chosen.type === 'DEMAND' ? 'BULLISH' : 'BEARISH',
           entry, sl, tp1, tp2, rr: Number(rr.toFixed(2)), riskDist,
+          entryConfirmed, entryStatus,
           lifecycle: chosen.setupState, lifecycleReason: chosen.stateReason,
           tags: [chosen.pattern, chosen.status, chosen.hasFvg ? 'FVG' : 'Clean Leg', chosen.nestedHTF ? 'MTF Nested' : 'LTF', recentPa ? recentPa.label : 'No PA', of.divergence],
-          summary: `Grade ${chosen.grade} (${chosen.score}/100) ${chosen.pattern} ${chosen.type.toLowerCase()} zone aligned with ${ms.stateLabel}${chosen.nestedHTF ? ' and nested inside an active HTF zone' : ''}. Order flow: ${of.divergence}${of.absorption ? ' + absorption' : ''}.`
+          summary: `Grade ${chosen.grade} (${chosen.score}/100) ${chosen.pattern} ${chosen.type.toLowerCase()} zone. ${entryConfirmed ? 'Closed-candle reaction, structure and flow align.' : 'Entry is provisional; wait for zone retest and aligned closed-candle confirmation.'} Structure: ${ms.stateLabel}. Order flow: ${of.divergence}${of.absorption ? ' + absorption' : ''}.`
         };
       }
 
@@ -1451,9 +1458,14 @@
         });
       }
 
-      // S&D Zones
+      // S&D Zones — keep the chart clean: show only the strongest active demand and supply zones.
       if (state.overlays.sd && a) {
-        a.zones.slice(0, 6).forEach(z => {
+        const visibleZones = [a.bestDemand, a.bestSupply].filter(Boolean);
+        if (state.selectedZoneId && !visibleZones.some(z => z.id === state.selectedZoneId)) {
+          const selected = a.zones.find(z => z.id === state.selectedZoneId);
+          if (selected) visibleZones.push(selected);
+        }
+        visibleZones.forEach(z => {
           const x = pad.left + Math.max(0, z.startIdx - offset) * stepX;
           const y1 = yOf(Math.max(z.proximal, z.distal)), y2 = yOf(Math.min(z.proximal, z.distal)), h = Math.max(4, Math.abs(y2 - y1));
           const sel = z.id === state.selectedZoneId, dem = z.type === 'DEMAND';

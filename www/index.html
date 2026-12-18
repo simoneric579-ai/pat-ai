@@ -1078,21 +1078,37 @@
     function connectLiveWebSocket(pair, tf) {
       if (state.ws) { try { state.ws.close(); } catch (_) {} state.ws = null; }
       const m = MARKETS[pair];
+      // Exchange trade stream is genuine tick data, but only for supported Binance spot symbols.
+      // Other markets remain on their verified quote/OHLC provider and are never labelled tick-live.
       if (!m || !m.binance || state.dataOrigin !== 'LIVE_BINANCE') return;
+      const seconds = ({'1m':60,'5m':300,'15m':900,'30m':1800,'1h':3600,'4h':14400,'1d':86400})[BINANCE_TF[tf] || '1h'] || 3600;
       try {
-        const ws = new WebSocket(`wss://stream.binance.com:9443/ws/${m.binance.toLowerCase()}@kline_${BINANCE_TF[tf] || '1h'}`);
+        const ws = new WebSocket(`wss://stream.binance.com:9443/ws/${m.binance.toLowerCase()}@aggTrade`);
         ws.onmessage = ev => {
           try {
-            const msg = JSON.parse(ev.data);
-            const k = msg.k; if (!k || !state.candles.length) return;
-            const bar = { time: k.t, open: +k.o, high: +k.h, low: +k.l, close: +k.c, vol: +k.v, idx: state.candles.length - 1 };
-            if (state.candles[state.candles.length - 1].time === bar.time) state.candles[state.candles.length - 1] = bar;
-            else { state.candles.push(bar); if (state.candles.length > 180) state.candles.shift(); }
-            document.getElementById('chartLivePrice').textContent = fmtPrice(bar.close);
+            const tick = JSON.parse(ev.data);
+            const price = Number(tick.p), qty = Number(tick.q), stamp = Number(tick.T);
+            if (!Number.isFinite(price) || !Number.isFinite(stamp) || !state.candles.length) return;
+            const bucket = Math.floor(stamp / (seconds * 1000)) * seconds * 1000;
+            let bar = state.candles[state.candles.length - 1];
+            if (bar.time !== bucket) {
+              if (bucket < bar.time) return;
+              bar = { time: bucket, open: price, high: price, low: price, close: price, vol: 0, idx: state.candles.length };
+              state.candles.push(bar);
+              if (state.candles.length > 500) { state.candles.shift(); state.viewOffset = Math.max(0, state.viewOffset - 1); }
+            } else {
+              bar.high = Math.max(bar.high, price); bar.low = Math.min(bar.low, price); bar.close = price;
+            }
+            bar.vol = (Number(bar.vol) || 0) + (Number.isFinite(qty) ? qty : 0);
+            state.dataOrigin = 'LIVE_TICK_BINANCE';
+            document.getElementById('chartLivePrice').textContent = fmtPrice(price);
+            const status = document.getElementById('lastUpdatedText');
+            if (status) status.textContent = `Tick stream • ${new Date(stamp).toLocaleTimeString()} • ${state.candles.length} candles`;
             drawPriceChart();
           } catch (_) {}
         };
-        ws.onerror = () => {};
+        ws.onclose = () => { if (state.ws === ws) state.ws = null; };
+        ws.onerror = () => { try { ws.close(); } catch (_) {} };
         state.ws = ws;
       } catch (_) {}
     }
@@ -1988,21 +2004,32 @@
       });
       document.getElementById('clearFwdBtn').addEventListener('click', () => { state.forwardSignals = []; persist('pipnex_v5_fwd', state.forwardSignals); renderForwardTracker(); });
 
-      // Chart Wheel Zoom + Drag Pan + Reset
+      // TradingView-style chart navigation: wheel/pinch zoom, pointer drag and touch pan.
+      canvas.style.touchAction = 'none';
       canvas.addEventListener('wheel', e => {
         e.preventDefault();
-        state.viewCount = Math.max(25, Math.min(state.candles.length || 140, state.viewCount + (e.deltaY > 0 ? 10 : -10)));
+        const factor = e.deltaY > 0 ? 1.12 : 0.89;
+        state.viewCount = Math.max(15, Math.min(500, Math.round(state.viewCount * factor)));
+        state.viewOffset = Math.min(state.viewOffset, Math.max(0, state.candles.length - state.viewCount));
         drawPriceChart();
       }, { passive: false });
-      canvas.addEventListener('mousedown', e => { state.isDragging = true; state.dragStartX = e.clientX; state.dragStartOffset = state.viewOffset; });
-      window.addEventListener('mousemove', e => {
+      canvas.addEventListener('pointerdown', e => {
+        state.isDragging = true; state.dragStartX = e.clientX; state.dragStartOffset = state.viewOffset;
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+      });
+      canvas.addEventListener('pointermove', e => {
         if (!state.isDragging) return;
         const dx = e.clientX - state.dragStartX;
-        const shift = Math.round(dx / 8);
-        state.viewOffset = Math.max(0, Math.min(Math.max(0, state.candles.length - 25), state.dragStartOffset + shift));
+        const rect = canvas.getBoundingClientRect();
+        const visibleBars = Math.max(1, state.viewCount);
+        const shift = Math.round((-dx / Math.max(1, rect.width)) * visibleBars);
+        state.viewOffset = Math.max(0, Math.min(Math.max(0, state.candles.length - 15), state.dragStartOffset + shift));
         drawPriceChart();
       });
-      window.addEventListener('mouseup', () => { state.isDragging = false; });
+      const stopChartDrag = () => { state.isDragging = false; };
+      canvas.addEventListener('pointerup', stopChartDrag);
+      canvas.addEventListener('pointercancel', stopChartDrag);
+      canvas.addEventListener('dblclick', () => { state.viewCount = 85; state.viewOffset = 0; drawPriceChart(); });
       document.getElementById('resetZoomBtn').addEventListener('click', () => { state.viewCount = 85; state.viewOffset = 0; drawPriceChart(); });
 
       // Account & Billing Modal

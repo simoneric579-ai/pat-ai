@@ -1249,7 +1249,7 @@
       renderSelectors();
       const a = state.analysis; if (!a) return;
       document.getElementById('chartPairTitle').textContent = state.pair;
-      document.getElementById('chartProxyTag').textContent = state.dataOrigin === 'LIVE_BINANCE' ? MARKETS[state.pair].proxy : state.dataOrigin === 'CSV' ? 'MT5 CSV' : state.dataSource || 'Verified provider';
+      document.getElementById('chartProxyTag').textContent = (state.dataOrigin === 'LIVE_BINANCE' || state.dataOrigin === 'LIVE_TICK_BINANCE') ? MARKETS[state.pair].proxy : state.dataOrigin === 'CSV' ? 'MT5 CSV' : state.dataSource || 'Verified provider';
       document.getElementById('chartTfBadge').textContent = state.tf;
       document.getElementById('mtfBadge').textContent = `HTF ${HTF_OF[state.tf]}: ${state.htfAnalysis ? state.htfAnalysis.ms.bias : '—'}`;
 
@@ -1287,7 +1287,12 @@
         bb.textContent = s.bias;
         bb.className = s.bias === 'BULLISH' ? 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-500/15 text-rose-300 border border-rose-500/30';
         document.getElementById('topZoneGrade').textContent = `${s.zone.grade} • ${s.zone.score}/100`;
-        document.getElementById('aiSummaryText').textContent = s.summary;
+        const liq = a.liquidity || {equalHighs:[],equalLows:[],traps:[],sweeps:[]};
+        const liqLines = [];
+        (liq.equalHighs || []).slice(-2).forEach(x => liqLines.push(`Equal highs near ${fmtPrice(x.level)}: possible buy-side stops above repeated swing highs.`));
+        (liq.equalLows || []).slice(-2).forEach(x => liqLines.push(`Equal lows near ${fmtPrice(x.level)}: possible sell-side stops below repeated swing lows.`));
+        (liq.traps || []).slice(-3).forEach(x => liqLines.push(`${x.classification.replaceAll('_',' ')} at ${fmtPrice(x.level)}. ${x.confirmed ? 'A displacement candle adds reversal evidence.' : 'Wait for displacement and structure shift; not confirmed.'}`));
+        document.getElementById('aiSummaryText').textContent = s.summary + (liqLines.length ? '\\n\\nLIQUIDITY INTELLIGENCE\\n' + liqLines.join('\\n') : '\\n\\nLiquidity: no recent confirmed sweep candidate. This is OHLC inference, not proof of institutional intent.');
         document.getElementById('aiEntryVal').textContent = fmtPrice(s.entry);
         document.getElementById('aiSlVal').textContent = fmtPrice(s.sl);
         document.getElementById('aiTp1Val').textContent = fmtPrice(s.tp1);

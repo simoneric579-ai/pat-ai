@@ -242,6 +242,7 @@
             <div class="chart-plot-area relative w-full h-full"><canvas id="priceChartCanvas"></canvas></div>
             <div id="chartHoverTip" class="pointer-events-none hidden absolute top-2 left-2 bg-surface-900/95 border border-slate-700 rounded-md px-2.5 py-1.5 text-[11px] tabular-nums shadow-xl z-10"></div>
             </div>
+            <button id="restoreChartBtn" class="hidden absolute top-2 right-2 z-20 px-3 py-1.5 rounded-lg bg-surface-900/95 border border-slate-600 text-white text-xs font-semibold shadow-xl">Restore Chart</button>
           </div>
 
           <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-400">
@@ -2136,8 +2137,10 @@
         const shell = document.getElementById('chartShell'), button = document.getElementById('maximizeChartBtn');
         shell.classList.toggle('chart-maximized', state.isChartMaximized);
         button.textContent = state.isChartMaximized ? 'Restore' : 'Maximize';
+        document.getElementById('restoreChartBtn').classList.toggle('hidden', !state.isChartMaximized);
         setTimeout(drawPriceChart, 50);
       });
+      document.getElementById('restoreChartBtn').addEventListener('click', () => document.getElementById('maximizeChartBtn').click());
 
       // Account & Billing Modal
       document.getElementById('openAccountBtn').addEventListener('click', () => document.getElementById('accountModal').classList.remove('hidden'));

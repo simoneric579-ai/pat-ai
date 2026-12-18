@@ -48,7 +48,7 @@ async function privateAccess(request:Request,env:Env):Promise<Response|null>{
   if(path.startsWith("/api/")||path==="/market-data"||path==="/market-candles"||path==="/chat"||path==="/health"){
    const auth=request.headers.get("Authorization")||"";
    const cookie=request.headers.get("Cookie")||"";
-   return privateJson({error:"Private Patwin AI access required.",login_url:"/access/login",auth_debug:{authorization_header_present:!!auth,bearer_token_present:/^Bearer\\s+\\S+/i.test(auth),session_cookie_present:cookie.split(";").some(x=>x.trim().startsWith(PRIVATE_COOKIE+"="))}},401);
+   return privateJson({error:"Private Patwin AI access required.",login_url:"/access/login",auth_debug:{authorization_header_present:!!auth,bearer_token_present:auth.trim().toLowerCase().startsWith("bearer ")&&auth.trim().length>7,session_cookie_present:cookie.split(";").some(x=>x.trim().startsWith(PRIVATE_COOKIE+"="))}},401);
   }
   return new Response(privateLoginPage("This Patwin AI site is private. Enter your access password."),{status:401,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow"}});
  }

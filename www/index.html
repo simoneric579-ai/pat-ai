@@ -934,6 +934,27 @@
       };
     }
 
+    // Liquidity map derived from confirmed OHLC swings. These are candidates, not proof of institutional orders.
+    function detectLiquidityMap(candles) {
+      if (!Array.isArray(candles) || candles.length < 12) return { status: 'insufficient_data', equalHighs: [], equalLows: [], sweeps: [], traps: [] };
+      const tail = candles.slice(-120), tr = [];
+      for (let i = 1; i < tail.length; i++) tr.push(Math.max(tail[i].high-tail[i].low, Math.abs(tail[i].high-tail[i-1].close), Math.abs(tail[i].low-tail[i-1].close)));
+      const atr = tr.reduce((a,b)=>a+b,0) / Math.max(1,tr.length);
+      const highs=[], lows=[];
+      for(let i=2;i<tail.length-2;i++){
+        if(tail[i].high>tail[i-1].high&&tail[i].high>tail[i-2].high&&tail[i].high>=tail[i+1].high&&tail[i].high>=tail[i+2].high)highs.push({i,p:tail[i].high});
+        if(tail[i].low<tail[i-1].low&&tail[i].low<tail[i-2].low&&tail[i].low<=tail[i+1].low&&tail[i].low<=tail[i+2].low)lows.push({i,p:tail[i].low});
+      }
+      const cluster = list => { const out=[]; for(let i=0;i<list.length;i++) for(let j=i+1;j<list.length;j++) if(j-i>=1&&list[j].i-list[i].i>=3&&Math.abs(list[j].p-list[i].p)<=Math.max(atr*.18,1e-8)){out.push({level:(list[i].p+list[j].p)/2,first:list[i].i,last:list[j].i,touches:2});break;} return out.slice(-6); };
+      const equalHighs=cluster(highs), equalLows=cluster(lows), sweeps=[];
+      for(const p of highs.slice(-10)) for(let i=Math.max(p.i+1,tail.length-10);i<tail.length;i++){const c=tail[i];if(c.high>p.p+atr*.04&&c.close<p.p){sweeps.push({side:'buy-side liquidity sweep candidate',level:p.p,index:i,reclaim:true,close:c.close,wick:c.high});break;}}
+      for(const p of lows.slice(-10)) for(let i=Math.max(p.i+1,tail.length-10);i<tail.length;i++){const c=tail[i];if(c.low<p.p-atr*.04&&c.close>p.p){sweeps.push({side:'sell-side liquidity sweep candidate',level:p.p,index:i,reclaim:true,close:c.close,wick:c.low});break;}}
+      const last=tail[tail.length-1], prev=tail[tail.length-2], body=Math.abs(last.close-last.open);
+      const displacement=atr>0&&body>=atr*1.15;
+      const traps=sweeps.filter(x=>x.index>=tail.length-4).map(x=>({...x,classification:displacement?(last.close>last.open?'bullish_reversal_confirmation_candidate':'bearish_reversal_confirmation_candidate'):'unconfirmed_stop_run_candidate',confirmed:displacement}));
+      return {status:'derived_from_ohlc',atr,equalHighs,equalLows,sweeps:sweeps.slice(-8),traps,note:'Price-action inference only. OHLC cannot reveal actual stop orders, participant identity or institutional intent.'};
+    }
+
     // Combined 4-Pillar Analyzer
     function analyzeFullEngine(candles, pair, htfAnalysis = null) {
       const n = candles.length;
@@ -1046,7 +1067,9 @@
         };
       }
 
-      return { pair, curPrice: candles[n - 1].close, curAtr, rsi, ema20, ema50, trendUp, ms, pa, recentPa, of, vp, fvgs: fvgs.slice(-8), zones: zones.slice(0, 10), bestDemand, bestSupply, setup };
+      const liquidity = detectLiquidityMap(candles);
+      if (setup && liquidity.traps.length) setup.liquidityContext = liquidity.traps.map(x => x.classification + ' near ' + fmtPrice(x.level, pair));
+      return { pair, curPrice: candles[n - 1].close, curAtr, rsi, ema20, ema50, trendUp, ms, pa, recentPa, of, vp, liquidity, fvgs: fvgs.slice(-8), zones: zones.slice(0, 10), bestDemand, bestSupply, setup };
     }
 
     // ==================== LIVE DATA FETCHING ====================
@@ -1347,6 +1370,20 @@
           ctx.save(); ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(251,191,36,0.75)';
           ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(W - pad.right, y); ctx.stroke(); ctx.restore();
           ctx.fillStyle = '#fcd34d'; ctx.fillText(`${eq.kind} $$$`, pad.left + 6, y - 3);
+        });
+      }
+
+      // Liquidity sweep / stop-run candidates from OHLC structure.
+      if (state.overlays.liq && a?.liquidity) {
+        [...(a.liquidity.equalHighs||[]).map(x=>({...x,kind:'EQH'})), ...(a.liquidity.equalLows||[]).map(x=>({...x,kind:'EQL'}))].forEach(x=>{
+          const y=yOf(x.level); if(y<pad.top||y>pad.top+plotH)return;
+          ctx.save();ctx.setLineDash([5,4]);ctx.strokeStyle='rgba(251,191,36,0.65)';ctx.beginPath();ctx.moveTo(pad.left,y);ctx.lineTo(W-pad.right,y);ctx.stroke();ctx.restore();
+          ctx.fillStyle='#fcd34d';ctx.font='bold 9px Inter, sans-serif';ctx.fillText(x.kind+' liquidity '+fmtPrice(x.level),pad.left+5,y-4);
+        });
+        (a.liquidity.traps||[]).forEach(x=>{
+          const y=yOf(x.level);if(y<pad.top||y>pad.top+plotH)return;
+          ctx.fillStyle=x.side.startsWith('buy')?'#fb7185':'#34d399';ctx.beginPath();ctx.arc(W-pad.right-8,y,4,0,Math.PI*2);ctx.fill();
+          ctx.font='bold 9px Inter, sans-serif';ctx.fillText(x.confirmed?'SWEEP + DISPLACEMENT':'STOP-RUN CANDIDATE',pad.left+5,y+12);
         });
       }
 

@@ -252,6 +252,7 @@
               <button data-drawtool="cursor" class="draw-tool-btn px-2 py-1 rounded text-[10px] font-medium bg-sky-500/15 text-sky-300 border border-sky-500/30">Cursor</button>
               <button data-drawtool="hline" class="draw-tool-btn px-2 py-1 rounded text-[10px] font-medium bg-surface-900 text-slate-400 border border-slate-700">H-Line</button>
               <button data-drawtool="trend" class="draw-tool-btn px-2 py-1 rounded text-[10px] font-medium bg-surface-900 text-slate-400 border border-slate-700">Trendline</button>
+              <button data-drawtool="fib" class="draw-tool-btn px-2 py-1 rounded text-[10px] font-medium bg-surface-900 text-slate-400 border border-slate-700">Fib</button>
               <button id="clearDrawingsBtn" class="px-2 py-1 rounded text-[10px] font-medium bg-surface-900 text-slate-400 border border-slate-700">Clear Drawings</button>
               <button id="priceScaleOutBtn" class="px-2 py-1 rounded text-[10px] font-semibold bg-surface-900 hover:bg-surface-800 text-slate-300 border border-slate-700" title="Zoom price scale out">Price −</button>
               <button id="priceScaleInBtn" class="px-2 py-1 rounded text-[10px] font-semibold bg-surface-900 hover:bg-surface-800 text-slate-300 border border-slate-700" title="Zoom price scale in">Price +</button>
@@ -1531,9 +1532,17 @@
       // User drawings: horizontal levels and trendlines remain attached to price/time coordinates.
       (state.drawings || []).forEach(d => {
         ctx.save(); ctx.strokeStyle = d.type === 'hline' ? '#fbbf24' : '#60a5fa'; ctx.lineWidth = 1.3; ctx.setLineDash([5, 4]); ctx.beginPath();
-        if (d.type === 'hline') { const y = yOf(d.price); ctx.moveTo(pad.left, y); ctx.lineTo(W - pad.right, y); }
-        else { const x1 = pad.left + (d.i1 - offset + 0.5) * stepX, x2 = pad.left + (d.i2 - offset + 0.5) * stepX; ctx.moveTo(x1, yOf(d.p1)); ctx.lineTo(x2, yOf(d.p2)); }
-        ctx.stroke(); ctx.restore();
+        if (d.type === 'hline') { const y = yOf(d.price); ctx.moveTo(pad.left, y); ctx.lineTo(W - pad.right, y); ctx.stroke(); }
+        else {
+          const x1 = pad.left + (d.i1 - offset + 0.5) * stepX, x2 = pad.left + (d.i2 - offset + 0.5) * stepX;
+          if (d.type === 'fib') {
+            const levels = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+            const lo = Math.min(d.p1, d.p2), hi = Math.max(d.p1, d.p2), span = hi - lo;
+            ctx.setLineDash([3, 3]);
+            levels.forEach(level => { const price = d.p1 <= d.p2 ? d.p2 - span * level : d.p1 + span * level; const y = yOf(price); ctx.beginPath(); ctx.moveTo(Math.min(x1,x2),y); ctx.lineTo(Math.max(x1,x2),y); ctx.stroke(); ctx.fillStyle='#cbd5e1'; ctx.font='9px Inter,sans-serif'; ctx.fillText(level.toFixed(3)+'  '+fmtPrice(price),Math.max(x1,x2)-78,y-3); });
+          } else { ctx.moveTo(x1, yOf(d.p1)); ctx.lineTo(x2, yOf(d.p2)); ctx.stroke(); }
+        }
+        ctx.restore();
       });
 
       // Liquidity stays visible as compact dots; only the latest key events get text labels.
@@ -2217,7 +2226,7 @@
       document.querySelectorAll('.draw-tool-btn').forEach(btn => btn.addEventListener('click', () => {
         state.drawingTool = btn.dataset.drawtool; state.pendingTrendPoint = null;
         document.querySelectorAll('.draw-tool-btn').forEach(x => x.className = x.dataset.drawtool === state.drawingTool ? 'draw-tool-btn px-2 py-1 rounded text-[10px] font-medium bg-sky-500/15 text-sky-300 border border-sky-500/30' : 'draw-tool-btn px-2 py-1 rounded text-[10px] font-medium bg-surface-900 text-slate-400 border border-slate-700');
-        showToast(state.drawingTool === 'cursor' ? 'Chart cursor active' : `${state.drawingTool === 'hline' ? 'Tap chart to add a horizontal level' : 'Tap two chart points to draw a trendline'}`);
+        showToast(state.drawingTool === 'cursor' ? 'Chart cursor active' : `${state.drawingTool === 'hline' ? 'Tap chart to add a horizontal level' : state.drawingTool === 'fib' ? 'Tap two swing points to draw Fibonacci levels' : 'Tap two chart points to draw a trendline'}`);
       }));
       document.getElementById('clearDrawingsBtn').addEventListener('click', () => { state.drawings = []; state.pendingTrendPoint = null; drawPriceChart(); showToast('Chart drawings cleared'); });
       document.querySelectorAll('.zone-filter').forEach(b => b.addEventListener('click', () => {
@@ -2342,8 +2351,8 @@
             const local = Math.max(0, Math.min(tr.endIdx - tr.startIdx - 1, Math.floor((x - tr.pad.left) / tr.stepX)));
             const idx = tr.startIdx + local, price = tr.maxP - ((y - tr.pad.top) / tr.plotH) * (tr.maxP - tr.minP);
             if (state.drawingTool === 'hline') { state.drawings.push({ type: 'hline', price }); showToast(`Horizontal level ${fmtPrice(price)} added`); }
-            else if (!state.pendingTrendPoint) { state.pendingTrendPoint = { i: idx, p: price }; showToast('Tap a second point to finish trendline', 'amber'); }
-            else { state.drawings.push({ type: 'trend', i1: state.pendingTrendPoint.i, p1: state.pendingTrendPoint.p, i2: idx, p2: price }); state.pendingTrendPoint = null; showToast('Trendline added'); }
+            else if (!state.pendingTrendPoint) { state.pendingTrendPoint = { i: idx, p: price }; showToast(state.drawingTool === 'fib' ? 'Tap the second swing point to finish Fibonacci retracement' : 'Tap a second point to finish trendline', 'amber'); }
+            else { state.drawings.push({ type: state.drawingTool === 'fib' ? 'fib' : 'trend', i1: state.pendingTrendPoint.i, p1: state.pendingTrendPoint.p, i2: idx, p2: price }); state.pendingTrendPoint = null; showToast(state.drawingTool === 'fib' ? 'Fibonacci retracement added' : 'Trendline added'); }
             drawPriceChart(); e.preventDefault(); return;
           }
         }

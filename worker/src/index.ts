@@ -1336,7 +1336,15 @@ async function monitorAllEricSetups(env:Env){
  return {status:"ok",owners,checked,updated};
 }
 
-export default {async fetch(request:Request,env:Env):Promise<Response>{const u=new URL(request.url);if(request.method==="OPTIONS")return new Response(null,{status:204,headers:CORS});try{const access=await privateAccess(request,env);if(access)return access;
+export default {async fetch(request:Request,env:Env):Promise<Response>{const u=new URL(request.url);if(request.method==="OPTIONS")return new Response(null,{status:204,headers:CORS});try{
+if(u.pathname==="/api/signal-latest"&&request.method==="GET"){
+ const supplied=request.headers.get("X-Execution-Secret")||"";
+ if(!env.MT5_EXECUTION_SECRET)return json({error:"MT5 execution secret is not configured.",active:false},503);
+ if(!timingSafeEqualStr(supplied,env.MT5_EXECUTION_SECRET))return json({error:"MT5 execution authorization required.",active:false},401);
+ // No automated trade signal is published until the verified signal pipeline is enabled.
+ return json({active:false,status:"no_verified_signal",symbol:null,direction:null,entry:null,sl:null,tp1:null,tp2:null,message:"No verified execution signal is available. Executor must remain idle."});
+}
+const access=await privateAccess(request,env);if(access)return access;
 if(u.pathname==="/api/candles"&&request.method==="GET"){
  const rawSymbol=String(u.searchParams.get("symbol")||"").toUpperCase();
  const symbol=rawSymbol.replace(/[^A-Z0-9]/g,"");

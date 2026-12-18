@@ -72,8 +72,13 @@
         </label>
         <label class="block">
           <span class="text-slate-300 font-medium">Cloudflare Worker Base URL <span class="text-slate-500">(for Gemini, FX &amp; Cron Alerts)</span></span>
-          <input id="cfgWorkerUrl" type="url" placeholder="https://pipnex-ai-api.your-subdomain.workers.dev" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+          <input id="cfgWorkerUrl" type="url" placeholder="https://pat-ai.simoneric579.workers.dev" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
         </label>
+        <label class="block">
+          <span class="text-slate-300 font-medium">Private Worker Access Password (session only)</span>
+          <input id="cfgWorkerPassword" type="password" autocomplete="current-password" placeholder="Enter your private site password" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        </label>
+        <div class="flex items-center gap-2"><button id="unlockWorkerBtn" type="button" class="px-3 py-2 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-xs font-semibold">Unlock Worker Access</button><span id="workerAccessStatus" class="text-[10px] text-slate-400">Required for private live feeds and Eric AI.</span></div>
         <label class="block">
           <span class="text-slate-300 font-medium">High-Impact News Blackout Buffer (minutes)</span>
           <input id="cfgNewsBuf" type="number" min="5" max="120" value="30" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-3 py-2 text-white tabular-nums" />
@@ -130,7 +135,7 @@
           <input id="cfgSupaUrl" type="url" placeholder="https://xyz.supabase.co" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white" />
         </label>
       </div>
-      <p id="billingStatusText" class="text-[10px] text-slate-400">Tip: Set your Cloudflare Worker URL in Settings to trigger live Stripe or Flutterwave Mobile Money checkout sessions via <code>POST /api/billing/checkout</code>.</p>
+      <p id="billingStatusText" class="text-[10px] text-amber-300">Paid checkout is disabled in this private build. No payment will be taken until Stripe / Flutterwave credentials and verified webhook handling are configured.</p>
     </div>
   </div>
 
@@ -650,20 +655,21 @@
     const BINANCE_TF = { M15: '15m', H1: '1h', H4: '4h', D1: '1d' };
     const TWELVE_TF = { M15: '15min', H1: '1h', H4: '4h', D1: '1day' };
 
+    const DEFAULT_WORKER_URL = 'https://pat-ai.simoneric579.workers.dev';
     const state = {
-      pair: 'XAU/USD', tf: 'H1', feedSource: 'binance', twelveKey: '', workerUrl: '', newsBufferMin: 30,
+      pair: 'XAU/USD', tf: 'H1', feedSource: 'worker', twelveKey: '', workerUrl: DEFAULT_WORKER_URL, newsBufferMin: 30,
       dataOrigin: 'INIT', candles: [], htfCandles: [], analysis: null, htfAnalysis: null,
       selectedZoneId: null, zoneFilter: 'ALL', signalFilter: 'all', signals: [],
       overlays: { sd: true, fvg: true, liq: true, pa: true, plan: true, vp: true, ema: false },
       viewCount: 85, viewOffset: 0, isDragging: false, dragStartX: 0, dragStartOffset: 0, ws: null, plan: 'pro', supaUrl: '',
       hoverIdx: -1, equityChart: null, cvdChart: null, uploadedImageDataUrl: null,
-      propTrades: [], alerts: [], newsEvents: [{ id: 1, title: 'US Core CPI (m/m)', time: '16:30' }, { id: 2, title: 'FOMC Remarks', time: '21:00' }],
+      propTrades: [], alerts: [], newsEvents: [],
       forwardSignals: []
     };
 
     try {
       const cfg = JSON.parse(localStorage.getItem('pipnex_v3_cfg') || '{}');
-      Object.assign(state, { feedSource: cfg.feedSource || 'binance', twelveKey: cfg.twelveKey || '', workerUrl: cfg.workerUrl || '', newsBufferMin: cfg.newsBufferMin || 30 });
+      Object.assign(state, { feedSource: cfg.feedSource || 'worker', twelveKey: cfg.twelveKey || '', workerUrl: cfg.workerUrl || DEFAULT_WORKER_URL, newsBufferMin: cfg.newsBufferMin || 30 });
       state.propTrades = JSON.parse(localStorage.getItem('pipnex_v3_trades') || '[]');
       state.alerts = JSON.parse(localStorage.getItem('pipnex_v3_alerts') || '[]');
       state.forwardSignals = JSON.parse(localStorage.getItem('pipnex_v5_fwd') || '[]');
@@ -1025,10 +1031,11 @@
     async function fetchCandles(pair, tf, limit = 140) {
       const m = MARKETS[pair];
       if (state.feedSource === 'worker' && state.workerUrl) {
-        const res = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/candles?symbol=${encodeURIComponent(m.twelve)}&tf=${encodeURIComponent(tf)}`);
+        const res = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/candles?symbol=${encodeURIComponent(m.twelve)}&tf=${encodeURIComponent(tf)}`, { credentials: 'include' });
         if (!res.ok) throw new Error(`Worker HTTP ${res.status}`);
         const d = await res.json();
-        return { origin: 'LIVE_WORKER', candles: d.candles.map((c, i) => ({ ...c, idx: i })) };
+        if (!Array.isArray(d.candles) || d.candles.length < 30) throw new Error(d.error || 'Worker returned insufficient verified candles');
+        return { origin: d.feed_status === 'cached' ? 'CACHED_WORKER' : 'LIVE_WORKER', feedStatus: d.feed_status, source: d.source, candles: d.candles.map((c, i) => ({ ...c, idx: i })) };
       }
       if (state.feedSource === 'twelvedata' && state.twelveKey) {
         const res = await fetch(`https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(m.twelve)}&interval=${TWELVE_TF[tf]}&outputsize=${limit}&apikey=${encodeURIComponent(state.twelveKey)}`);
@@ -1071,7 +1078,7 @@
     async function syncLiveCalendar() {
       if (!state.workerUrl) return;
       try {
-        const r = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/calendar`);
+        const r = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/calendar`, { credentials: 'include' });
         if (r.ok) {
           const d = await r.json();
           if (Array.isArray(d.events) && d.events.length) {
@@ -1082,26 +1089,15 @@
       } catch (_) {}
     }
 
-    function fallbackBars(pair, count = 120) {
-      const base = MARKETS[pair].fallbackBase, step = base * 0.0019;
-      let p = base * 0.99; const out = [];
-      for (let i = 0; i < count; i++) {
-        const wave = Math.sin(i * 0.23) * step * 1.1 + Math.cos(i * 0.09) * step * 0.7;
-        const imp = (i === 24 || i === 54 || i === 86) ? step * 4.2 : (i === 40 || i === 72) ? -step * 3.9 : 0;
-        const open = p, close = open + wave * 0.45 + imp;
-        const high = Math.max(open, close) + Math.abs(Math.sin(i * 1.9)) * step * 0.7;
-        const low = Math.min(open, close) - Math.abs(Math.cos(i * 1.4)) * step * 0.7;
-        out.push({ time: Date.now() - (count - i) * 3600000, open, high, low, close, vol: 120 + (i % 13) * 28 + Math.abs(imp) * 40, idx: i });
-        p = close;
-      }
-      return out;
-    }
-
     function setFeedBadge(origin, label) {
       const dot = document.getElementById('feedDot'), lbl = document.getElementById('feedStatusLabel'), btn = document.getElementById('feedStatusBtn'), ban = document.getElementById('feedNoticeBanner');
       if (origin.startsWith('LIVE')) {
         dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 pulse-dot';
         btn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-300 border border-emerald-500/30';
+        lbl.textContent = label; ban.classList.add('hidden');
+      } else if (origin === 'CACHED_WORKER') {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-sky-400';
+        btn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-sky-500/10 text-sky-300 border border-sky-500/30';
         lbl.textContent = label; ban.classList.add('hidden');
       } else if (origin === 'CSV') {
         dot.className = 'w-1.5 h-1.5 rounded-full bg-sky-400'; lbl.textContent = 'MT5 CSV'; ban.classList.add('hidden');
@@ -1118,7 +1114,7 @@
       try {
         const ltfRes = await fetchCandles(state.pair, state.tf, 140);
         state.candles = ltfRes.candles; state.dataOrigin = ltfRes.origin;
-        setFeedBadge(ltfRes.origin, ltfRes.origin === 'LIVE_BINANCE' ? 'LIVE • Binance' : ltfRes.origin === 'LIVE_WORKER' ? 'LIVE • Worker' : 'LIVE • Twelve');
+        setFeedBadge(ltfRes.origin, ltfRes.origin === 'LIVE_BINANCE' ? 'LIVE • Binance' : ltfRes.origin === 'LIVE_WORKER' ? 'LIVE • Worker' : ltfRes.origin === 'CACHED_WORKER' ? 'CACHED • Worker' : 'LIVE • Twelve');
         // Fetch HTF for nested zone confluence
         if (htf !== state.tf) {
           try {
@@ -1127,15 +1123,23 @@
             state.htfAnalysis = analyzeFullEngine(state.htfCandles, state.pair, null);
           } catch (_) { state.htfAnalysis = null; }
         } else { state.htfAnalysis = null; }
-        document.getElementById('lastUpdatedText').textContent = `Updated ${new Date().toLocaleTimeString()} • ${state.candles.length} live candles`;
+        document.getElementById('lastUpdatedText').textContent = `Updated ${new Date().toLocaleTimeString()} • ${state.candles.length} verified candles${ltfRes.feedStatus === 'cached' ? ' (cached snapshot)' : ''}`;
         if (toastOnOk) showToast(`Live ${state.pair} (${state.tf} + ${htf}) loaded`);
       } catch (err) {
-        state.candles = fallbackBars(state.pair, 120);
-        state.htfCandles = fallbackBars(state.pair, 80);
-        state.htfAnalysis = analyzeFullEngine(state.htfCandles, state.pair, null);
-        state.dataOrigin = 'FALLBACK';
-        setFeedBadge('FALLBACK', 'Fallback Mode');
-        document.getElementById('feedNoticeText').textContent = `${err.message} — using offline reference bars. Click Configure Feed for live FX/Worker API or upload MT5 CSV.`;
+        state.candles = [];
+        state.htfCandles = [];
+        state.htfAnalysis = null;
+        state.analysis = null;
+        state.dataOrigin = 'UNAVAILABLE';
+        setFeedBadge('UNAVAILABLE', 'Feed unavailable');
+        document.getElementById('feedNoticeText').textContent = `${err.message || 'Live market data unavailable.'} — no synthetic candles are shown. Configure a verified feed or import MT5 CSV.`;
+        document.getElementById('lastUpdatedText').textContent = 'No verified live candles';
+        document.getElementById('chartLivePrice').textContent = '--';
+        document.getElementById('chartOHLC').textContent = 'OHLC unavailable';
+        const canvas = document.getElementById('priceChartCanvas');
+        if (canvas) { const ctx = canvas.getContext('2d'); if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height); }
+        showToast('Live feed unavailable — analysis paused', 'amber');
+        return;
       }
 
       state.analysis = analyzeFullEngine(state.candles, state.pair, state.htfAnalysis);
@@ -1660,7 +1664,7 @@
       if (!q.trim()) return; appendChat('user', q); document.getElementById('analystInput').value = '';
       if (state.workerUrl && state.analysis) {
         try {
-          const r = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/analyze`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q, pair: state.pair, tf: state.tf, analysis: state.analysis }) });
+          const r = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/analyze`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q, pair: state.pair, tf: state.tf, analysis: state.analysis }) });
           if (r.ok) { const d = await r.json(); if (d.reply) { appendChat('ai', d.reply); return; } }
         } catch (_) {}
       }
@@ -1683,15 +1687,22 @@
       const b = document.getElementById('scanStatusBadge'); b.textContent = 'SCANNING';
       if (state.workerUrl && state.uploadedImageDataUrl) {
         try {
-          const r = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/scan-chart`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ imageDataUrl: state.uploadedImageDataUrl, pair: state.pair, tf: state.tf }) });
+          const parts = state.uploadedImageDataUrl.split(',');
+          const mime = (parts[0].match(/data:(.*?);base64/) || [,'image/png'])[1];
+          const bytes = Uint8Array.from(atob(parts[1] || ''), ch => ch.charCodeAt(0));
+          const form = new FormData();
+          form.append('file', new Blob([bytes], { type: mime }), 'chart-upload.' + (mime.split('/')[1] || 'png'));
+          form.append('pair', state.pair);
+          form.append('timeframe', state.tf);
+          const r = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/analyze-chart`, { method: 'POST', credentials: 'include', body: form });
           if (r.ok) {
             const d = await r.json();
-            document.getElementById('scanPattern').textContent = d.pattern || 'Gemini Vision';
-            document.getElementById('scanNarrative').textContent = d.summary || '';
+            document.getElementById('scanPattern').textContent = d.setup_type || d.trade_quality || 'Gemini Vision';
+            document.getElementById('scanNarrative').textContent = d.summary || d.decision_explanation || '';
             document.getElementById('scanBias').textContent = d.bias || '--';
-            document.getElementById('scanConf').textContent = d.grade || '--';
-            document.getElementById('scanSupport').textContent = d.support || '--';
-            document.getElementById('scanResistance').textContent = d.resistance || '--';
+            document.getElementById('scanConf').textContent = d.confidence == null ? '--' : String(d.confidence) + '/100';
+            document.getElementById('scanSupport').textContent = d.entry_zone || d.key_zones?.[0] || '--';
+            document.getElementById('scanResistance').textContent = d.invalidation || d.key_zones?.[1] || '--';
             b.textContent = 'GEMINI'; showToast('Gemini Vision scan complete'); return;
           }
         } catch (_) {}
@@ -1734,6 +1745,22 @@
       document.getElementById('feedStatusBtn').addEventListener('click', openSettings);
       document.getElementById('bannerConfigBtn').addEventListener('click', openSettings);
       document.getElementById('closeSettingsBtn').addEventListener('click', () => document.getElementById('settingsModal').classList.add('hidden'));
+      document.getElementById('unlockWorkerBtn').addEventListener('click', async () => {
+        const password = document.getElementById('cfgWorkerPassword').value;
+        const base = (document.getElementById('cfgWorkerUrl').value.trim() || DEFAULT_WORKER_URL).replace(/\/$/, '');
+        const status = document.getElementById('workerAccessStatus');
+        if (!password) { status.textContent = 'Enter the private site password first.'; return; }
+        status.textContent = 'Unlocking private Worker session…';
+        try {
+          const response = await fetch(base + '/access/login', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error || 'Access denied');
+          status.textContent = 'Worker access unlocked for this session.';
+          document.getElementById('cfgWorkerPassword').value = '';
+          state.workerUrl = base; state.feedSource = 'worker';
+          loadMarketData(true);
+        } catch (error) { status.textContent = error.message || 'Worker connection failed.'; }
+      });
       document.getElementById('saveSettingsBtn').addEventListener('click', () => {
         state.feedSource = document.getElementById('cfgFeedSource').value;
         state.twelveKey = document.getElementById('cfgTwelveKey').value.trim();
@@ -1744,7 +1771,7 @@
         loadMarketData(true);
       });
       document.getElementById('resetSettingsBtn').addEventListener('click', () => {
-        state.feedSource = 'binance'; state.twelveKey = ''; state.workerUrl = ''; state.newsBufferMin = 30;
+        state.feedSource = 'worker'; state.twelveKey = ''; state.workerUrl = DEFAULT_WORKER_URL; state.newsBufferMin = 30;
         try { localStorage.removeItem('pipnex_v3_cfg'); } catch (_) {}
         document.getElementById('settingsModal').classList.add('hidden'); loadMarketData(true);
       });
@@ -1830,7 +1857,7 @@
         const al = { id: Date.now(), pair, dir, price, note, triggered: false };
         state.alerts.unshift(al); persist('pipnex_v3_alerts', state.alerts); renderAlerts();
         if (state.workerUrl) {
-          try { await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/alerts`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(al) }); showToast('Alert saved & synced to Worker Cron'); return; } catch (_) {}
+          try { await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/alerts`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(al) }); showToast('Alert saved to private Worker storage'); return; } catch (_) {}
         }
         showToast('Alert saved locally');
       });
@@ -1904,19 +1931,15 @@
         const plan = b.dataset.plan;
         state.plan = plan;
         document.getElementById('headerPlanLabel').textContent = plan.toUpperCase();
-        if (plan !== 'free' && state.workerUrl) {
-          try {
-            const prov = document.getElementById('payProvider').value;
-            const r = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/billing/checkout`, {
-              method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ plan, provider: prov })
-            });
-            const d = await r.json();
-            if (d.checkoutUrl) { document.getElementById('billingStatusText').innerHTML = `Checkout ready: <a class="text-emerald-400 underline" href="${d.checkoutUrl}" target="_blank">Open ${prov}</a>`; return; }
-          } catch (_) {}
+        if (plan !== 'free') {
+          document.getElementById('billingStatusText').textContent = 'Paid checkout is not configured. No subscription was created and no payment was taken.';
+          showToast('Paid checkout is not configured yet', 'amber');
+          return;
         }
+        state.plan = 'free';
+        document.getElementById('headerPlanLabel').textContent = 'FREE';
         document.getElementById('accountModal').classList.add('hidden');
-        showToast(`Switched preview tier to ${plan.toUpperCase()}`);
+        showToast('Free plan selected');
       }));
 
       window.addEventListener('resize', drawPriceChart);
@@ -1926,6 +1949,8 @@
       initEvents(); updateCalculator(); renderAlerts(); renderPropPass(); updateSessionAndNews();
       appendChat('ai', 'Patwin v3 ready. Combining Supply & Demand, Market Structure (BOS/CHoCH/EQH/EQL), Price Action (Engulfing/Pin/Sweep), and Order Flow (CVD/Delta/Absorption).');
       loadMarketData(false);
+      // Refresh verified Worker candles every five minutes; provider-side TTLs limit API usage.
+      setInterval(() => { if (state.feedSource === 'worker' && state.workerUrl) loadMarketData(false); }, 300000);
       if (window.lucide) lucide.createIcons();
     });
   </script>

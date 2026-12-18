@@ -42,8 +42,6 @@ canvas.addEventListener('pointermove',e=>{if(!state.drag||state.tool!=='cursor')
 canvas.addEventListener('wheel',e=>{e.preventDefault();state.visible=Math.max(20,Math.min(180,state.visible+(e.deltaY>0?8:-8)));draw();},{passive:false});
 function priceFromY(y){if(!state.bars.length)return 0;const r=host.getBoundingClientRect(),bars=state.bars.slice(Math.max(0,state.bars.length-state.offset-state.visible),state.bars.length-state.offset),lo=Math.min(...bars.map(c=>c.low)),hi=Math.max(...bars.map(c=>c.high)),pad=(hi-lo)*.07||1,top=18,plotH=r.height-18-30-(state.volume?Math.min(74,r.height*.16):8);return hi+pad-(y-top)/plotH*((hi-lo)+2*pad);}
 function bind(){
- $('pair-select')?.addEventListener('change',()=>{state.offset=0;fetchCandles();});
- document.querySelectorAll('#tf-buttons .tf-btn').forEach(b=>b.addEventListener('click',()=>setTimeout(fetchCandles,0)));
  document.querySelectorAll('[data-tv-tool]').forEach(b=>b.addEventListener('click',()=>{state.tool=b.dataset.tvTool;document.querySelectorAll('[data-tv-tool]').forEach(x=>x.classList.toggle('bg-cyan-500/25',x===b));}));
  document.querySelectorAll('[data-tv-type]').forEach(b=>b.addEventListener('click',()=>{state.line=b.dataset.tvType==='line';draw();}));
  document.querySelectorAll('[data-tv-action]').forEach(b=>b.addEventListener('click',()=>{const a=b.dataset.tvAction;if(a==='refresh')fetchCandles();if(a==='fit'){state.visible=90;state.offset=0;draw();}if(a==='clear'){state.drawings=[];draw();}if(a==='volume'){state.volume=!state.volume;draw();b.classList.toggle('text-emerald-300',state.volume);}if(a==='live'){state.live=!state.live;b.textContent=state.live?'● LIVE ON':'○ LIVE OFF';b.classList.toggle('text-emerald-300',state.live);}}));

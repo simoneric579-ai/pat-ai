@@ -349,7 +349,8 @@
                   <th class="py-2 pr-2">Zone</th>
                   <th class="py-2 pr-2">Pattern</th>
                   <th class="py-2 pr-2">Proximal – Distal</th>
-                  <th class="py-2 pr-2">Freshness</th>
+                  <th class="py-2 pr-2">Zone Touches</th>
+                  <th class="py-2 pr-2">Setup State</th>
                   <th class="py-2 pr-2">MTF</th>
                   <th class="py-2 pr-2">Flow/FVG</th>
                   <th class="py-2 text-right">Grade</th>
@@ -1042,9 +1043,29 @@
         const grade = score >= 78 ? 'A+' : score >= 66 ? 'A' : score >= 54 ? 'B' : 'C';
 
         const dup = zones.findIndex(z => z.type === type && Math.abs(z.proximal - proximal) < atr * 0.65);
+        const zoneLow = Math.min(proximal, distal), zoneHigh = Math.max(proximal, distal);
+        const lastCandle = candles[n - 1], previousCandle = candles[n - 2];
+        const gapToZone = type === 'DEMAND' ? Math.max(0, lastCandle.close - zoneHigh) : Math.max(0, zoneLow - lastCandle.close);
+        const distanceAtr = curAtr > 0 ? gapToZone / curAtr : 0;
+        const reactionDistance = type === 'DEMAND' ? lastCandle.close - zoneHigh : zoneLow - lastCandle.close;
+        const directionalFollowThrough = type === 'DEMAND' ? lastCandle.close > previousCandle.close : lastCandle.close < previousCandle.close;
+        let setupState, stateReason;
+        if (touches === 0) {
+          setupState = distanceAtr <= 1.25 ? 'PENDING' : 'FRESH';
+          stateReason = setupState === 'PENDING'
+            ? `Untouched zone; current price is approaching within ${distanceAtr.toFixed(1)} ATR. Wait for the zone/trigger; no entry is assumed.`
+            : `Untouched, unmitigated zone; price remains ${distanceAtr.toFixed(1)} ATR away.`;
+        } else if (reactionDistance >= curAtr * 0.5 && directionalFollowThrough) {
+          setupState = 'RUNNING';
+          stateReason = `Zone was tested ${touches} time(s), then price moved at least 0.5 ATR away with directional follow-through. The reaction may already be underway; avoid chasing.`;
+        } else {
+          setupState = 'TESTED';
+          stateReason = `Price has entered this zone ${touches} time(s). It is no longer fresh; wait for a new confirmation or a newly formed zone.`;
+        }
         const obj = {
           id: zid++, type, pattern, proximal, distal, startIdx: bStart,
           impulseRatio: Number(impRatio.toFixed(2)), touches, status: touches === 0 ? 'Fresh' : `Tested ${touches}×`,
+          setupState, stateReason, distanceAtr: Number(distanceAtr.toFixed(2)),
           hasFvg, nestedHTF, sSD, sMS, sPA, sOF, score, grade
         };
         if (dup >= 0) { if (score > zones[dup].score) zones[dup] = obj; } else zones.push(obj);
@@ -1070,8 +1091,9 @@
         setup = {
           zone: chosen, bias: chosen.type === 'DEMAND' ? 'BULLISH' : 'BEARISH',
           entry, sl, tp1, tp2, rr: Number(rr.toFixed(2)), riskDist,
-          tags: [chosen.pattern, chosen.status, chosen.hasFvg ? 'FVG' : 'Clean Leg', chosen.nestedHTF ? 'MTF Nested' : 'LTF', recentPa ? recentPa.label : 'No PA', of.divergence],
-          summary: `Grade ${chosen.grade} (${chosen.score}/100) ${chosen.pattern} ${chosen.type.toLowerCase()} zone aligned with ${ms.stateLabel}${chosen.nestedHTF ? ' and nested inside an active HTF zone' : ''}. Order flow: ${of.divergence}${of.absorption ? ' + absorption' : ''}.`
+          lifecycle: chosen.setupState, lifecycleReason: chosen.stateReason,
+          tags: [chosen.pattern, chosen.setupState, chosen.status, chosen.hasFvg ? 'FVG' : 'Clean Leg', chosen.nestedHTF ? 'MTF Nested' : 'LTF', recentPa ? recentPa.label : 'No PA', of.divergence],
+          summary: `Setup state: ${chosen.setupState}. ${chosen.stateReason} Grade ${chosen.grade} (${chosen.score}/100) ${chosen.pattern} ${chosen.type.toLowerCase()} zone aligned with ${ms.stateLabel}${chosen.nestedHTF ? ' and nested inside an active HTF zone' : ''}. Order flow: ${of.divergence}${of.absorption ? ' + absorption' : ''}.`
         };
       }
 
@@ -1227,6 +1249,7 @@
       const item = {
         id: `${a.pair}_${state.tf}`, pair: a.pair, tf: state.tf, type: s.bias === 'BULLISH' ? 'BUY' : 'SELL',
         pattern: s.zone.pattern, grade: s.zone.grade, score: s.zone.score, status: s.zone.status,
+        setupState: s.zone.setupState, stateReason: s.zone.stateReason,
         mtf: s.zone.nestedHTF, entry: fmtPrice(s.entry, a.pair), sl: fmtPrice(s.sl, a.pair), tp: fmtPrice(s.tp2, a.pair),
         rr: s.rr, note: `${a.ms.stateLabel} • ${a.of.divergence}`, updated: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       };
@@ -1325,11 +1348,12 @@
           <td class="py-2 pr-2 font-semibold">${z.pattern}</td>
           <td class="py-2 pr-2 tabular-nums text-slate-300">${fmtPrice(z.proximal)} – ${fmtPrice(z.distal)}</td>
           <td class="py-2 pr-2 text-slate-300">${z.status}</td>
+          <td class="py-2 pr-2"><span title="${z.stateReason}" class="px-1.5 py-0.5 rounded border text-[9px] font-bold ${z.setupState === 'FRESH' ? 'text-emerald-300 bg-emerald-500/10 border-emerald-500/25' : z.setupState === 'PENDING' ? 'text-amber-300 bg-amber-500/10 border-amber-500/25' : z.setupState === 'RUNNING' ? 'text-sky-300 bg-sky-500/10 border-sky-500/25' : 'text-slate-300 bg-slate-500/10 border-slate-500/25'}">${z.setupState}</span></td>
           <td class="py-2 pr-2">${z.nestedHTF ? '<span class="text-violet-300 font-bold">Nested</span>' : '<span class="text-slate-500">LTF</span>'}</td>
           <td class="py-2 pr-2">${z.impulseRatio}×${z.hasFvg ? ' + FVG' : ''}</td>
           <td class="py-2 text-right font-bold tabular-nums ${z.grade === 'A+' ? 'text-emerald-300' : 'text-sky-300'}">${z.grade} (${z.score})</td>
         </tr>`;
-      }).join('') : `<tr><td colspan="7" class="py-4 text-center text-slate-500">No active zones found.</td></tr>`;
+      }).join('') : `<tr><td colspan="8" class="py-4 text-center text-slate-500">No active zones found.</td></tr>`;
       body.querySelectorAll('.zone-row').forEach(r => r.addEventListener('click', () => { state.selectedZoneId = Number(r.dataset.zid); renderZonesTable(); drawPriceChart(); }));
     }
 
@@ -1399,10 +1423,10 @@
           ctx.fillRect(x, y1, W - pad.right - x, h);
           ctx.strokeStyle = dem ? (sel ? '#34d399' : 'rgba(52,211,153,0.45)') : (sel ? '#fb7185' : 'rgba(251,113,133,0.45)');
           ctx.lineWidth = sel ? 1.5 : 0.8; ctx.strokeRect(x, y1, W - pad.right - x, h);
-          // Keep the chart clean: label only the currently selected S&D zone.
+          // Keep the chart clean: label only the selected zone and its lifecycle state.
           if (sel) {
             ctx.fillStyle = dem ? '#6ee7b7' : '#fda4af'; ctx.font = 'bold 9px Inter, sans-serif';
-            ctx.fillText(`${dem ? 'DEMAND' : 'SUPPLY'} • ${z.grade}`, x + 4, dem ? y1 - 3 : y1 + h + 9);
+            ctx.fillText(`${dem ? 'DEMAND' : 'SUPPLY'} • ${z.setupState || z.grade}`, x + 4, dem ? y1 - 3 : y1 + h + 9);
           }
         });
       }
@@ -1715,7 +1739,7 @@
       grid.innerHTML = rows.length ? rows.map(s => `
         <div class="glass-card rounded-xl p-4 flex flex-col justify-between gap-3">
           <div class="flex items-start justify-between">
-            <div><div class="flex items-center gap-1.5"><span class="text-sm font-bold">${s.pair}</span><span class="px-1.5 py-0.5 rounded text-[10px] bg-slate-800 text-slate-300">${s.tf}</span><span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-500/15 text-sky-300">${s.pattern} ${s.grade}${s.mtf ? '★' : ''}</span></div><div class="text-[10px] text-slate-400 mt-0.5">${s.status} • ${s.note} • ${s.updated}</div></div>
+            <div><div class="flex items-center gap-1.5"><span class="text-sm font-bold">${s.pair}</span><span class="px-1.5 py-0.5 rounded text-[10px] bg-slate-800 text-slate-300">${s.tf}</span><span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-500/15 text-sky-300">${s.pattern} ${s.grade}${s.mtf ? '★' : ''}</span></div><div class="text-[10px] text-slate-400 mt-0.5"><strong class="${s.setupState === 'PENDING' ? 'text-amber-300' : s.setupState === 'RUNNING' ? 'text-sky-300' : s.setupState === 'FRESH' ? 'text-emerald-300' : 'text-slate-300'}">${s.setupState || s.status}</strong> • ${s.status} • ${s.note} • ${s.updated}</div></div>
             <span class="px-2 py-0.5 rounded text-[10px] font-bold ${s.type === 'BUY' ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'}">${s.type}</span>
           </div>
           <div class="grid grid-cols-3 gap-2 text-[11px] bg-surface-900/90 rounded-lg p-2 border border-slate-800 tabular-nums">

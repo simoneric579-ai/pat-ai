@@ -135,7 +135,7 @@
           <input id="cfgSupaUrl" type="url" placeholder="https://xyz.supabase.co" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white" />
         </label>
       </div>
-      <p id="billingStatusText" class="text-[10px] text-slate-400">Tip: Set your Cloudflare Worker URL in Settings to trigger live Stripe or Flutterwave Mobile Money checkout sessions via <code>POST /api/billing/checkout</code>.</p>
+      <p id="billingStatusText" class="text-[10px] text-amber-300">Paid checkout is disabled in this private build. No payment will be taken until Stripe / Flutterwave credentials and verified webhook handling are configured.</p>
     </div>
   </div>
 
@@ -1034,7 +1034,8 @@
         const res = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/candles?symbol=${encodeURIComponent(m.twelve)}&tf=${encodeURIComponent(tf)}`, { credentials: 'include' });
         if (!res.ok) throw new Error(`Worker HTTP ${res.status}`);
         const d = await res.json();
-        return { origin: 'LIVE_WORKER', candles: d.candles.map((c, i) => ({ ...c, idx: i })) };
+        if (!Array.isArray(d.candles) || d.candles.length < 30) throw new Error(d.error || 'Worker returned insufficient verified candles');
+        return { origin: d.feed_status === 'cached' ? 'CACHED_WORKER' : 'LIVE_WORKER', feedStatus: d.feed_status, source: d.source, candles: d.candles.map((c, i) => ({ ...c, idx: i })) };
       }
       if (state.feedSource === 'twelvedata' && state.twelveKey) {
         const res = await fetch(`https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(m.twelve)}&interval=${TWELVE_TF[tf]}&outputsize=${limit}&apikey=${encodeURIComponent(state.twelveKey)}`);
@@ -1094,6 +1095,10 @@
         dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 pulse-dot';
         btn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-300 border border-emerald-500/30';
         lbl.textContent = label; ban.classList.add('hidden');
+      } else if (origin === 'CACHED_WORKER') {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-sky-400';
+        btn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-sky-500/10 text-sky-300 border border-sky-500/30';
+        lbl.textContent = label; ban.classList.add('hidden');
       } else if (origin === 'CSV') {
         dot.className = 'w-1.5 h-1.5 rounded-full bg-sky-400'; lbl.textContent = 'MT5 CSV'; ban.classList.add('hidden');
       } else {
@@ -1109,7 +1114,7 @@
       try {
         const ltfRes = await fetchCandles(state.pair, state.tf, 140);
         state.candles = ltfRes.candles; state.dataOrigin = ltfRes.origin;
-        setFeedBadge(ltfRes.origin, ltfRes.origin === 'LIVE_BINANCE' ? 'LIVE • Binance' : ltfRes.origin === 'LIVE_WORKER' ? 'LIVE • Worker' : 'LIVE • Twelve');
+        setFeedBadge(ltfRes.origin, ltfRes.origin === 'LIVE_BINANCE' ? 'LIVE • Binance' : ltfRes.origin === 'LIVE_WORKER' ? 'LIVE • Worker' : ltfRes.origin === 'CACHED_WORKER' ? 'CACHED • Worker' : 'LIVE • Twelve');
         // Fetch HTF for nested zone confluence
         if (htf !== state.tf) {
           try {
@@ -1118,7 +1123,7 @@
             state.htfAnalysis = analyzeFullEngine(state.htfCandles, state.pair, null);
           } catch (_) { state.htfAnalysis = null; }
         } else { state.htfAnalysis = null; }
-        document.getElementById('lastUpdatedText').textContent = `Updated ${new Date().toLocaleTimeString()} • ${state.candles.length} live candles`;
+        document.getElementById('lastUpdatedText').textContent = `Updated ${new Date().toLocaleTimeString()} • ${state.candles.length} verified candles${ltfRes.feedStatus === 'cached' ? ' (cached snapshot)' : ''}`;
         if (toastOnOk) showToast(`Live ${state.pair} (${state.tf} + ${htf}) loaded`);
       } catch (err) {
         state.candles = [];
@@ -1926,19 +1931,15 @@
         const plan = b.dataset.plan;
         state.plan = plan;
         document.getElementById('headerPlanLabel').textContent = plan.toUpperCase();
-        if (plan !== 'free' && state.workerUrl) {
-          try {
-            const prov = document.getElementById('payProvider').value;
-            const r = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/billing/checkout`, {
-              method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ plan, provider: prov })
-            });
-            const d = await r.json();
-            if (d.checkoutUrl) { document.getElementById('billingStatusText').innerHTML = `Checkout ready: <a class="text-emerald-400 underline" href="${d.checkoutUrl}" target="_blank">Open ${prov}</a>`; return; }
-          } catch (_) {}
+        if (plan !== 'free') {
+          document.getElementById('billingStatusText').textContent = 'Paid checkout is not configured. No subscription was created and no payment was taken.';
+          showToast('Paid checkout is not configured yet', 'amber');
+          return;
         }
+        state.plan = 'free';
+        document.getElementById('headerPlanLabel').textContent = 'FREE';
         document.getElementById('accountModal').classList.add('hidden');
-        showToast(`Switched preview tier to ${plan.toUpperCase()}`);
+        showToast('Free plan selected');
       }));
 
       window.addEventListener('resize', drawPriceChart);
@@ -1948,6 +1949,8 @@
       initEvents(); updateCalculator(); renderAlerts(); renderPropPass(); updateSessionAndNews();
       appendChat('ai', 'Patwin v3 ready. Combining Supply & Demand, Market Structure (BOS/CHoCH/EQH/EQL), Price Action (Engulfing/Pin/Sweep), and Order Flow (CVD/Delta/Absorption).');
       loadMarketData(false);
+      // Refresh verified Worker candles every five minutes; provider-side TTLs limit API usage.
+      setInterval(() => { if (state.feedSource === 'worker' && state.workerUrl) loadMarketData(false); }, 300000);
       if (window.lucide) lucide.createIcons();
     });
   </script>

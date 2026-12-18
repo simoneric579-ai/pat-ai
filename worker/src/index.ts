@@ -38,7 +38,7 @@ const enc=(b:Uint8Array)=>{let s="";for(let i=0;i<b.length;i+=32768)s+=String.fr
 async function ai(env:Env,contents:unknown[],system:string,schema?:any){
  if(!env.GEMINI_API_KEY)throw Error("AI_PROVIDER_UNAVAILABLE: GEMINI_API_KEY is not configured.");
  const model=env.GEMINI_MODEL||"gemini-2.5-flash";
- const cfg:any={temperature:.2};if(/^gemini-2\.5/.test(model))cfg.thinkingConfig={thinkingBudget:8192};if(schema){cfg.responseMimeType="application/json";cfg.responseSchema=schema;}
+ const cfg:any={temperature:.2};if(/^gemini-2\.5/.test(model))cfg.thinkingConfig={thinkingBudget:16384};if(schema){cfg.responseMimeType="application/json";cfg.responseSchema=schema;}
  let lastError="request failed";
  for(let attempt=0;attempt<3;attempt++){
   try{
@@ -636,8 +636,8 @@ async function market(url:URL,env:Env,candles=false){
 }
 const MARKET_UNIVERSE=[
  {group:"Forex majors",symbols:["EURUSD","GBPUSD","USDJPY","USDCHF","USDCAD","AUDUSD","NZDUSD"]},
- {group:"Forex minors",symbols:["EURGBP","EURJPY","EURCHF","EURAUD","EURNZD","EURCAD","GBPJPY","GBPCHF","GBPAUD","GBPCAD","GBPNZD","AUDJPY","AUDNZD","AUDCAD","AUDCHF","NZDJPY","NZDCAD","NZDCHF","CADJPY","CADCHF","CHFJPY"]},
- {group:"Forex exotics",symbols:["USDZAR","USDMXN","USDTRY","USDSEK","USDNOK","USDSGD","USDHKD","USDPLN","USDHUF","USDCNH","EURTRY","EURZAR","GBPZAR"]},
+ {group:"Forex minors",symbols:["EURGBP","EURJPY","EURCHF","EURAUD","EURNZD","EURCAD","EURSEK","EURNOK","EURPLN","EURSGD","GBPJPY","GBPCHF","GBPAUD","GBPCAD","GBPNZD","GBPSGD","AUDJPY","AUDNZD","AUDCAD","AUDCHF","AUDSGD","NZDJPY","NZDCAD","NZDCHF","NZDSGD","CADJPY","CADCHF","CHFJPY","SGDJPY"]},
+ {group:"Forex exotics",symbols:["USDZAR","USDMXN","USDTRY","USDSEK","USDNOK","USDSGD","USDHKD","USDPLN","USDHUF","USDCNH","USDINR","USDTHB","USDILS","EURTRY","EURZAR","GBPZAR"]},
  {group:"Commodities",symbols:["XAUUSD","XAGUSD","XPTUSD","XPDUSD","WTI","BRENT","NATGAS","COPPER"]},
  {group:"Crypto",symbols:["BTCUSD","ETHUSD","BNBUSD","SOLUSD","XRPUSD","ADAUSD","DOGEUSD","AVAXUSD","DOTUSD","LINKUSD","LTCUSD","BCHUSD","TRXUSD","TONUSD","SHIBUSD","UNIUSD","ATOMUSD","NEARUSD","ETCUSD","XLMUSD"]}
 ];
@@ -737,7 +737,7 @@ async function fetchFinnhubQuote(env:Env,symbol:string):Promise<QuoteResult>{
  if(!r.ok||!Number.isFinite(price)||price<=0)throw Error(d.error||"Finnhub backup quote unavailable.");return {price,source:"Finnhub backup",timestamp:new Date().toISOString()};
 }
 async function fetchLiveQuote(env:Env,symbol:string):Promise<QuoteResult>{
- const p=await providerCached(env,"quote_"+symbol,30,async()=>{const errors:string[]=[];
+ const p=await providerCached(env,"quote_"+symbol,10,async()=>{const errors:string[]=[];
   if(env.MT5_BRIDGE_URL&&env.MT5_BRIDGE_SECRET){try{return await fetchMt5Quote(env,symbol);}catch(e){errors.push("MT5: "+(e instanceof Error?e.message:"unavailable"));}}
   if(env.OANDA_API_TOKEN&&env.OANDA_ACCOUNT_ID){try{return await fetchOandaQuote(env,symbol);}catch(e){errors.push("OANDA: "+(e instanceof Error?e.message:"unavailable"));}}
   if(env.TWELVE_DATA_API_KEY){try{const u="https://api.twelvedata.com/price?symbol="+encodeURIComponent(providerSymbol(symbol))+"&apikey="+encodeURIComponent(env.TWELVE_DATA_API_KEY),r=await fetch(u),d:any=await r.json().catch(()=>({})),price=Number(d.price);if(r.ok&&d.status!=="error"&&Number.isFinite(price)&&price>0)return {price,source:"Twelve Data",timestamp:new Date().toISOString()};errors.push("Twelve Data: "+String(d.message||"quote unavailable"));}catch(e){errors.push("Twelve Data: "+(e instanceof Error?e.message:"request failed"));}}
@@ -1345,11 +1345,17 @@ if(u.pathname==="/api/signal-latest"&&request.method==="GET"){
  return json({active:false,status:"no_verified_signal",symbol:null,direction:null,entry:null,sl:null,tp1:null,tp2:null,message:"No verified execution signal is available. Executor must remain idle."});
 }
 const access=await privateAccess(request,env);if(access)return access;
+if(u.pathname==="/api/quote"&&request.method==="GET"){
+ const symbol=String(u.searchParams.get("symbol")||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
+ if(!/^[A-Z0-9]{3,20}$/.test(symbol))return json({error:"Valid market symbol is required."},400);
+ try{const q=await fetchLiveQuote(env,symbol);if(q.stale)return json({symbol,status:"stale",price:null,source:q.source,timestamp:q.timestamp},503);return json({symbol,status:"live",price:q.price,source:q.source,timestamp:q.timestamp});}
+ catch(e){return json({symbol,status:"unavailable",error:e instanceof Error?e.message:"Live quote unavailable."},503);}
+}
 if(u.pathname==="/api/candles"&&request.method==="GET"){
  const rawSymbol=String(u.searchParams.get("symbol")||"").toUpperCase();
  const symbol=rawSymbol.replace(/[^A-Z0-9]/g,"");
  const tf=String(u.searchParams.get("tf")||"H1").toUpperCase();
- const intervals:Record<string,string>={M15:"15min",H1:"1h",H4:"4h",D1:"1day"};
+ const intervals:Record<string,string>={M1:"1min",M5:"5min",M15:"15min",H1:"1h",H4:"4h",D1:"1day"};
  if(!/^[A-Z0-9]{3,20}$/.test(symbol)||!intervals[tf])return json({error:"Valid symbol and timeframe are required."},400);
  try{
   const rows=await fetchLiveCandles(env,symbol,intervals[tf],140,false);

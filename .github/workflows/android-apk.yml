@@ -21,6 +21,7 @@ on:
       - '.github/workflows/build-apk.yml'
       - 'worker/**'
       - 'www/**'
+      - 'native/**'
       - 'backend/**'
       - 'package.json'
       - 'package-lock.json'
@@ -45,6 +46,15 @@ jobs:
         run: npm install
       - name: Add Android platform
         run: npx cap add android
+      - name: Apply Patwin gold and teal launcher icon
+        run: |
+          RES=android/app/src/main/res
+          mkdir -p "$RES/drawable" "$RES/mipmap-anydpi" "$RES/mipmap-anydpi-v26" "$RES/values"
+          find "$RES" -type f \( -name 'ic_launcher.png' -o -name 'ic_launcher.webp' \) -delete
+          cp native/android/ic_launcher_foreground.xml "$RES/drawable/ic_launcher_foreground.xml"
+          cp native/android/ic_launcher.xml "$RES/mipmap-anydpi/ic_launcher.xml"
+          cp native/android/ic_launcher_adaptive.xml "$RES/mipmap-anydpi-v26/ic_launcher.xml"
+          cp native/android/ic_launcher_colors.xml "$RES/values/patwin_icon_colors.xml"
       - name: Add native Android Eric voice
         run: |
           mkdir -p android/app/src/main/java/com/patwin/ai

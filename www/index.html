@@ -36,6 +36,8 @@
     @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
     input[type="range"] { accent-color: #10b981; }
     canvas#priceChartCanvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+    .chart-maximized { position: fixed !important; inset: 8px !important; z-index: 60 !important; width: auto !important; height: auto !important; overflow-y: auto !important; background: #0b111d !important; }
+    .chart-maximized .chart-plot-area { height: calc(100vh - 190px) !important; min-height: 280px !important; }
     .modal-backdrop { background: rgba(2, 6, 14, 0.8); backdrop-filter: blur(6px); }
   </style>
 </head>
@@ -228,12 +230,16 @@
               <button data-overlay="plan" class="overlay-btn px-2 py-1 rounded text-[10px] font-medium bg-sky-500/15 text-sky-300 border border-sky-500/30">Setup</button>
               <button data-overlay="vp" class="overlay-btn px-2 py-1 rounded text-[10px] font-medium bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-500/30">Vol Profile</button>
               <button data-overlay="ema" class="overlay-btn px-2 py-1 rounded text-[10px] font-medium bg-surface-800 text-slate-400 border border-slate-700 opacity-50">EMA</button>
+              <button id="priceScaleOutBtn" class="px-2 py-1 rounded text-[10px] font-semibold bg-surface-900 hover:bg-surface-800 text-slate-300 border border-slate-700" title="Zoom price scale out">Price −</button>
+              <button id="priceScaleInBtn" class="px-2 py-1 rounded text-[10px] font-semibold bg-surface-900 hover:bg-surface-800 text-slate-300 border border-slate-700" title="Zoom price scale in">Price +</button>
+              <button id="priceScaleFitBtn" class="px-2 py-1 rounded text-[10px] font-medium bg-surface-900 hover:bg-surface-800 text-slate-300 border border-slate-700" title="Fit visible prices">Fit Price</button>
+              <button id="maximizeChartBtn" class="px-2 py-1 rounded text-[10px] font-medium bg-surface-900 hover:bg-surface-800 text-slate-300 border border-slate-700" title="Maximize chart">Maximize</button>
               <button id="resetZoomBtn" class="px-2 py-1 rounded text-[10px] font-medium bg-surface-900 hover:bg-surface-800 text-slate-300 border border-slate-700" title="Reset chart zoom & pan">Reset View</button>
             </div>
           </div>
 
-          <div class="relative w-full h-[330px] sm:h-[395px] rounded-lg bg-surface-950/90 border border-slate-800/80 overflow-hidden">
-            <canvas id="priceChartCanvas"></canvas>
+          <div id="chartShell" class="relative w-full h-[330px] sm:h-[395px] rounded-lg bg-surface-950/90 border border-slate-800/80 overflow-hidden">
+            <div class="chart-plot-area relative w-full h-full"><canvas id="priceChartCanvas"></canvas></div>
             <div id="chartHoverTip" class="pointer-events-none hidden absolute top-2 left-2 bg-surface-900/95 border border-slate-700 rounded-md px-2.5 py-1.5 text-[11px] tabular-nums shadow-xl z-10"></div>
           </div>
 
@@ -245,7 +251,7 @@
               <span class="inline-flex items-center gap-1"><span class="w-3 border-t border-dashed border-amber-400"></span>EQH/EQL Liquidity</span>
               <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-cyan-400"></span>PA Trigger</span>
               <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2 rounded-sm bg-fuchsia-500/50"></span>POC / VAH / VAL</span>
-              <span class="text-slate-500 hidden md:inline">• Scroll to zoom, drag to pan</span>
+              <span class="text-slate-500 hidden md:inline">• Scroll to zoom • Drag chart to pan • Drag price scale to shift • Price ± to scale</span>
             </div>
             <span id="lastUpdatedText" class="text-slate-500">--</span>
           </div>
@@ -683,7 +689,7 @@
       dataOrigin: 'INIT', candles: [], htfCandles: [], analysis: null, htfAnalysis: null,
       selectedZoneId: null, zoneFilter: 'ALL', signalFilter: 'all', signals: [],
       overlays: { sd: true, fvg: true, liq: true, pa: true, plan: true, vp: true, ema: false },
-      viewCount: 85, viewOffset: 0, isDragging: false, dragStartX: 0, dragStartOffset: 0, ws: null, plan: 'pro', supaUrl: '',
+      viewCount: 85, viewOffset: 0, priceScaleZoom: 1, priceScaleShift: 0, isPriceScaleDragging: false, dragStartY: 0, dragStartPriceShift: 0, isChartMaximized: false, isDragging: false, dragStartX: 0, dragStartOffset: 0, ws: null, plan: 'pro', supaUrl: '',
       hoverIdx: -1, equityChart: null, cvdChart: null, uploadedImageDataUrl: null, dataSource: '', lastAiReply: '', ttsAudio: null,
       propTrades: [], alerts: [], newsEvents: [],
       forwardSignals: []
@@ -1341,6 +1347,9 @@
       let minP = Math.min(...data.map(c => c.low)), maxP = Math.max(...data.map(c => c.high));
       if (state.overlays.plan && a?.setup) { minP = Math.min(minP, a.setup.sl); maxP = Math.max(maxP, a.setup.sl, a.setup.tp1); }
       const pp = (maxP - minP) * 0.08 || 1; minP -= pp; maxP += pp;
+      const autoRange = Math.max(maxP - minP, 1e-8), center = (minP + maxP) / 2 + (state.priceScaleShift || 0) * autoRange;
+      const scaledRange = autoRange / Math.max(0.25, Math.min(8, state.priceScaleZoom || 1));
+      minP = center - scaledRange / 2; maxP = center + scaledRange / 2;
       const yOf = p => pad.top + ((maxP - p) / (maxP - minP)) * plotH;
       const stepX = plotW / data.length, bodyW = Math.max(2, stepX * 0.62);
 
@@ -1368,27 +1377,33 @@
         ctx.fillStyle = '#f0abfc'; ctx.font = 'bold 9px Inter, sans-serif'; ctx.fillText(`POC ${fmtPrice(vp.poc)}`, pad.left + 6, yp - 3);
       }
 
-      // EQH / EQL Liquidity
-      if (state.overlays.liq && a) {
-        a.ms.eqLevels.forEach(eq => {
-          const y = yOf(eq.price);
-          ctx.save(); ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(251,191,36,0.75)';
-          ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(W - pad.right, y); ctx.stroke(); ctx.restore();
-          ctx.fillStyle = '#fcd34d'; ctx.fillText(`${eq.kind} $$$`, pad.left + 6, y - 3);
-        });
-      }
-
-      // Liquidity sweep / stop-run candidates from OHLC structure.
+      // Liquidity levels are marked on their originating swing candles with labelled dots.
       if (state.overlays.liq && a?.liquidity) {
-        [...(a.liquidity.equalHighs||[]).map(x=>({...x,kind:'EQH'})), ...(a.liquidity.equalLows||[]).map(x=>({...x,kind:'EQL'}))].forEach(x=>{
-          const y=yOf(x.level); if(y<pad.top||y>pad.top+plotH)return;
-          ctx.save();ctx.setLineDash([5,4]);ctx.strokeStyle='rgba(251,191,36,0.65)';ctx.beginPath();ctx.moveTo(pad.left,y);ctx.lineTo(W-pad.right,y);ctx.stroke();ctx.restore();
-          ctx.fillStyle='#fcd34d';ctx.font='bold 9px Inter, sans-serif';ctx.fillText(x.kind+' liquidity '+fmtPrice(x.level),pad.left+5,y-4);
+        const tailStart = Math.max(0, state.candles.length - 120);
+        const drawLiquidityDot = (idx, price, label, color, above = true) => {
+          const li = tailStart + idx - offset;
+          if (li < 0 || li >= data.length || !Number.isFinite(price)) return;
+          const x = pad.left + li * stepX + stepX / 2, y = yOf(price);
+          if (y < pad.top - 3 || y > pad.top + plotH + 3) return;
+          ctx.save();
+          ctx.fillStyle = color; ctx.strokeStyle = '#05080f'; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.font = 'bold 9px Inter, sans-serif';
+          const tw = ctx.measureText(label).width;
+          const tx = Math.max(pad.left + 2, Math.min(W - pad.right - tw - 8, x - tw / 2));
+          const ty = Math.max(pad.top + 11, Math.min(pad.top + plotH - 3, y + (above ? -10 : 16)));
+          ctx.fillStyle = 'rgba(5,8,15,0.88)'; ctx.fillRect(tx - 3, ty - 9, tw + 6, 13);
+          ctx.fillStyle = color; ctx.fillText(label, tx, ty);
+          ctx.restore();
+        };
+        (a.liquidity.equalHighs || []).forEach(x => drawLiquidityDot(x.last, x.level, 'EQH • BSL', '#fbbf24', true));
+        (a.liquidity.equalLows || []).forEach(x => drawLiquidityDot(x.last, x.level, 'EQL • SSL', '#fbbf24', false));
+        (a.liquidity.sweeps || []).forEach(x => {
+          const label = x.side.startsWith('buy') ? 'BSL SWEEP' : 'SSL SWEEP';
+          drawLiquidityDot(x.index, x.side.startsWith('buy') ? x.wick : x.wick, label, x.side.startsWith('buy') ? '#fb7185' : '#34d399', x.side.startsWith('buy'));
         });
-        (a.liquidity.traps||[]).forEach(x=>{
-          const y=yOf(x.level);if(y<pad.top||y>pad.top+plotH)return;
-          ctx.fillStyle=x.side.startsWith('buy')?'#fb7185':'#34d399';ctx.beginPath();ctx.arc(W-pad.right-8,y,4,0,Math.PI*2);ctx.fill();
-          ctx.font='bold 9px Inter, sans-serif';ctx.fillText(x.confirmed?'SWEEP + DISPLACEMENT':'STOP-RUN CANDIDATE',pad.left+5,y+12);
+        (a.liquidity.traps || []).forEach(x => {
+          drawLiquidityDot(x.index, x.wick, x.confirmed ? 'TRAP? • DISPLACEMENT' : 'TRAP? • WAIT', '#c084fc', x.side.startsWith('buy'));
         });
       }
 
@@ -1424,6 +1439,35 @@
           ctx.beginPath(); ctx.moveTo(pad.left + plotW * 0.62, y); ctx.lineTo(W - pad.right, y); ctx.stroke(); ctx.restore();
           ctx.fillStyle = lv.c; ctx.font = 'bold 9px Inter, sans-serif'; ctx.fillText(`${lv.l} ${fmtPrice(lv.p)}`, pad.left + plotW * 0.63, y - 3);
         });
+      }
+
+      // Forecast position drawing: reward and risk regions projected from the live setup.
+      if (state.overlays.plan && a?.setup) {
+        const s = a.setup, isLong = s.bias === 'BULLISH';
+        const x1 = pad.left + plotW * 0.56, x2 = W - pad.right - 3;
+        const yEntry = yOf(s.entry), yStop = yOf(s.sl), yTarget = yOf(s.tp2), yTp1 = yOf(s.tp1);
+        const rewardTop = Math.min(yEntry, yTarget), rewardBottom = Math.max(yEntry, yTarget);
+        const riskTop = Math.min(yEntry, yStop), riskBottom = Math.max(yEntry, yStop);
+        ctx.save();
+        ctx.fillStyle = isLong ? 'rgba(16,185,129,0.13)' : 'rgba(244,63,94,0.13)';
+        ctx.fillRect(x1, rewardTop, x2 - x1, Math.max(2, rewardBottom - rewardTop));
+        ctx.fillStyle = 'rgba(244,63,94,0.16)';
+        ctx.fillRect(x1, riskTop, x2 - x1, Math.max(2, riskBottom - riskTop));
+        ctx.strokeStyle = isLong ? 'rgba(52,211,153,0.8)' : 'rgba(251,113,133,0.8)';
+        ctx.setLineDash([4, 3]);
+        [s.entry, s.sl, s.tp1, s.tp2].forEach((p, i) => {
+          const y = yOf(p); ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke();
+          const names = ['ENTRY', 'STOP', 'TP1', 'TP2'];
+          ctx.fillStyle = i === 1 ? '#fb7185' : i === 0 ? '#38bdf8' : '#34d399';
+          ctx.font = 'bold 9px Inter, sans-serif';
+          ctx.fillText(`${names[i]} ${fmtPrice(p)}`, x1 + 5, Math.max(pad.top + 10, Math.min(pad.top + plotH - 3, y - 4)));
+        });
+        ctx.setLineDash([]);
+        ctx.fillStyle = isLong ? '#6ee7b7' : '#fda4af';
+        ctx.font = 'bold 10px Inter, sans-serif';
+        const planLabel = `${isLong ? 'LONG' : 'SHORT'} FORECAST • ${s.zone.grade} ${s.rr}R`;
+        ctx.fillText(planLabel, x1 + 5, Math.max(pad.top + 12, rewardTop + 12));
+        ctx.restore();
       }
 
       // Candles
@@ -2056,10 +2100,20 @@
         drawPriceChart();
       }, { passive: false });
       canvas.addEventListener('pointerdown', e => {
-        state.isDragging = true; state.dragStartX = e.clientX; state.dragStartOffset = state.viewOffset;
+        const rect = canvas.getBoundingClientRect();
+        if (e.clientX - rect.left >= rect.width - 70) {
+          state.isPriceScaleDragging = true; state.dragStartY = e.clientY; state.dragStartPriceShift = state.priceScaleShift;
+        } else {
+          state.isDragging = true; state.dragStartX = e.clientX; state.dragStartOffset = state.viewOffset;
+        }
         try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
       });
       canvas.addEventListener('pointermove', e => {
+        if (state.isPriceScaleDragging) {
+          const rect = canvas.getBoundingClientRect();
+          state.priceScaleShift = state.dragStartPriceShift + ((e.clientY - state.dragStartY) / Math.max(1, rect.height)) * 1.5 / Math.max(0.25, state.priceScaleZoom);
+          drawPriceChart(); return;
+        }
         if (!state.isDragging) return;
         const dx = e.clientX - state.dragStartX;
         const rect = canvas.getBoundingClientRect();
@@ -2068,11 +2122,21 @@
         state.viewOffset = Math.max(0, Math.min(Math.max(0, state.candles.length - 15), state.dragStartOffset + shift));
         drawPriceChart();
       });
-      const stopChartDrag = () => { state.isDragging = false; };
+      const stopChartDrag = () => { state.isDragging = false; state.isPriceScaleDragging = false; };
       canvas.addEventListener('pointerup', stopChartDrag);
       canvas.addEventListener('pointercancel', stopChartDrag);
-      canvas.addEventListener('dblclick', () => { state.viewCount = 85; state.viewOffset = 0; drawPriceChart(); });
-      document.getElementById('resetZoomBtn').addEventListener('click', () => { state.viewCount = 85; state.viewOffset = 0; drawPriceChart(); });
+      canvas.addEventListener('dblclick', () => { state.viewCount = 85; state.viewOffset = 0; state.priceScaleZoom = 1; state.priceScaleShift = 0; drawPriceChart(); });
+      document.getElementById('resetZoomBtn').addEventListener('click', () => { state.viewCount = 85; state.viewOffset = 0; state.priceScaleZoom = 1; state.priceScaleShift = 0; drawPriceChart(); });
+      document.getElementById('priceScaleInBtn').addEventListener('click', () => { state.priceScaleZoom = Math.min(8, state.priceScaleZoom * 1.25); drawPriceChart(); });
+      document.getElementById('priceScaleOutBtn').addEventListener('click', () => { state.priceScaleZoom = Math.max(0.25, state.priceScaleZoom / 1.25); drawPriceChart(); });
+      document.getElementById('priceScaleFitBtn').addEventListener('click', () => { state.priceScaleZoom = 1; state.priceScaleShift = 0; drawPriceChart(); });
+      document.getElementById('maximizeChartBtn').addEventListener('click', () => {
+        state.isChartMaximized = !state.isChartMaximized;
+        const shell = document.getElementById('chartShell'), button = document.getElementById('maximizeChartBtn');
+        shell.classList.toggle('chart-maximized', state.isChartMaximized);
+        button.textContent = state.isChartMaximized ? 'Restore' : 'Maximize';
+        setTimeout(drawPriceChart, 50);
+      });
 
       // Account & Billing Modal
       document.getElementById('openAccountBtn').addEventListener('click', () => document.getElementById('accountModal').classList.remove('hidden'));

@@ -1145,7 +1145,11 @@
       if (state.feedSource === 'worker' && state.workerUrl) {
         const candleHeaders = state.workerSessionToken ? { Authorization: `Bearer ${state.workerSessionToken}` } : {};
         const res = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/candles?symbol=${encodeURIComponent(m.twelve)}&tf=${encodeURIComponent(tf)}&limit=${encodeURIComponent(Math.min(500, Math.max(140, limit)))}`, { credentials: 'include', headers: candleHeaders });
-        if (!res.ok) throw new Error(`Worker HTTP ${res.status}`);
+        if (!res.ok) {
+          let detail = '';
+          try { const body = await res.clone().json(); detail = body.error || body.message || ''; } catch (_) {}
+          throw new Error(`Worker HTTP ${res.status}${detail ? ': ' + detail : ''}`);
+        }
         const d = await res.json();
         if (!Array.isArray(d.candles) || d.candles.length < 30) throw new Error(d.error || 'Worker returned insufficient verified candles');
         return { origin: d.feed_status === 'cached' ? 'CACHED_WORKER' : 'LIVE_WORKER', feedStatus: d.feed_status, source: d.source, asOf: d.as_of, candles: d.candles.map((c, i) => ({ ...c, idx: i })) };
@@ -1254,6 +1258,7 @@
         } else { state.htfAnalysis = null; }
         document.getElementById('lastUpdatedText').textContent = `Updated ${new Date().toLocaleTimeString()} • ${state.candles.length} verified candles • ${state.dataSource || 'verified feed'}${ltfRes.asOf ? ' • source time ' + new Date(ltfRes.asOf).toLocaleTimeString() : ''}${ltfRes.feedStatus === 'cached' ? ' (provider cache)' : ''}`;
         if (toastOnOk) showToast(`Live ${state.pair} (${state.tf} + ${htf}) loaded`);
+        return true;
       } catch (err) {
         state.candles = [];
         state.htfCandles = [];
@@ -1270,7 +1275,7 @@
         const canvas = document.getElementById('priceChartCanvas');
         if (canvas) { const ctx = canvas.getContext('2d'); if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height); }
         showToast('Live feed unavailable — analysis paused', 'amber');
-        return;
+        return false;
       }
 
       state.analysis = analyzeFullEngine(state.candles, state.pair, state.htfAnalysis);
@@ -2155,16 +2160,38 @@
         const base = (document.getElementById('cfgWorkerUrl').value.trim() || DEFAULT_WORKER_URL).replace(/\/$/, '');
         const status = document.getElementById('workerAccessStatus');
         if (!password) { status.textContent = 'Enter the private site password first.'; return; }
-        status.textContent = 'Unlocking private Worker session…';
+        status.textContent = 'Unlocking and verifying private Worker session…';
+        const unlockButton = document.getElementById('unlockWorkerBtn');
+        unlockButton.disabled = true;
         try {
           const response = await fetch(base + '/access/login', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) });
-          const result = await response.json();
-          if (!response.ok) throw new Error(result.error || 'Access denied');
-          status.textContent = 'Worker access unlocked for this session.';
+          let result = {};
+          try { result = await response.json(); } catch (_) { throw new Error('Worker login returned an unreadable response. Check the Worker URL and deployment.'); }
+          if (!response.ok) throw new Error(result.error || `Worker login HTTP ${response.status}`);
+          const token = typeof result.session_token === 'string' ? result.session_token.trim() : '';
+          const tokenParts = token.split('.');
+          const expiry = Number(tokenParts[0]);
+          const now = Math.floor(Date.now() / 1000);
+          if (tokenParts.length !== 2 || !Number.isSafeInteger(expiry) || expiry <= now || expiry > now + (8 * 60 * 60) + 60 || !tokenParts[1]) {
+            throw new Error('Worker login did not return a valid session token. Update the Worker deployment, then try again.');
+          }
+          state.workerUrl = base;
+          state.feedSource = 'worker';
+          state.workerSessionToken = token;
+          const loaded = await loadMarketData(true);
+          if (!loaded) {
+            state.workerSessionToken = '';
+            status.textContent = 'Password accepted, but the candle request was rejected. ' + (document.getElementById('feedNoticeText').textContent || 'Check Worker authentication and deployment.');
+            return;
+          }
+          status.textContent = 'Worker access verified. Live market candles loaded.';
           document.getElementById('cfgWorkerPassword').value = '';
-          state.workerUrl = base; state.feedSource = 'worker'; state.workerSessionToken = result.session_token || '';
-          loadMarketData(true);
-        } catch (error) { status.textContent = error.message || 'Worker connection failed.'; }
+        } catch (error) {
+          state.workerSessionToken = '';
+          status.textContent = error.message || 'Worker connection failed.';
+        } finally {
+          unlockButton.disabled = false;
+        }
       });
       document.getElementById('refreshEricVoicesBtn').addEventListener('click', refreshEricVoices);
       document.getElementById('cfgEricRate').addEventListener('input', e => {

@@ -665,7 +665,7 @@ function intervalSeconds(i:string){const m:Record<string,number>={"1min":60,"5mi
 function cacheTtl(i:string){
  // Cache completed OHLC snapshots close to their natural candle cadence.
  // Quote freshness is checked separately; cached candles never make an old quote valid.
- const seconds:Record<string,number>={"1min":10,"5min":15,"15min":20,"30min":25,"45min":30,"1h":30,"2h":60,"4h":90,"1day":180};
+ const seconds:Record<string,number>={"1min":20,"5min":45,"15min":90,"30min":120,"45min":180,"1h":180,"2h":240,"4h":300,"1day":600};
  return seconds[i]||90;
 }
 async function providerCached(env:Env,key:string,ttl:number,loader:()=>Promise<any>,forceRefresh=false){
@@ -1349,14 +1349,15 @@ if(u.pathname==="/api/candles"&&request.method==="GET"){
  const rawSymbol=String(u.searchParams.get("symbol")||"").toUpperCase();
  const symbol=rawSymbol.replace(/[^A-Z0-9]/g,"");
  const tf=String(u.searchParams.get("tf")||"H1").toUpperCase();
+ const limit=Math.min(500,Math.max(140,Number(u.searchParams.get("limit"))||140));
  const intervals:Record<string,string>={M5:"5min",M15:"15min",M30:"30min",H1:"1h",H4:"4h",D1:"1day"};
  if(!/^[A-Z0-9]{3,20}$/.test(symbol)||!intervals[tf])return json({error:"Valid symbol and timeframe are required."},400);
  try{
-  const rows=await fetchLiveCandles(env,symbol,intervals[tf],140,false);
+  const rows=await fetchLiveCandles(env,symbol,intervals[tf],limit,false);
   if(rows.feedStale||rows.length<30)return json({error:"Fresh verified candles are unavailable.",feed_status:rows.feedStale?"stale":"insufficient",source:rows.feedSource||"unknown",analysis_allowed:false},503);
   const candles=rows.map((c:any,i:number)=>({time:new Date(c.datetime).getTime(),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close),vol:Number(c.volume||0),idx:i}));
   if(candles.some((c:any)=>![c.time,c.open,c.high,c.low,c.close].every(Number.isFinite)))return json({error:"Provider returned invalid OHLC candles.",feed_status:"invalid",analysis_allowed:false},502);
-  return json({symbol,tf,candles,source:rows.feedSource||"configured provider",feed_status:rows.feedCached?"cached":"live",as_of:rows.feedTimestamp,analysis_allowed:true});
+  return json({symbol,tf,candles,source:rows.feedSource||"configured provider",feed_status:rows.feedCached?"cached":"live",as_of:rows.feedTimestamp,cache_policy:"interval-aware shared cache; live ticks are supplied only by supported exchange streams",tick_stream_available:!!CRYPTO_BINANCE[symbol],analysis_allowed:true});
  }catch(e){return json({error:e instanceof Error?e.message:"Live candle provider unavailable.",feed_status:"unavailable",analysis_allowed:false},503);}
 }
 if(u.pathname==="/api/analyze"&&request.method==="POST"){

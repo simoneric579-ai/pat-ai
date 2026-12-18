@@ -1082,21 +1082,6 @@
       } catch (_) {}
     }
 
-    function fallbackBars(pair, count = 120) {
-      const base = MARKETS[pair].fallbackBase, step = base * 0.0019;
-      let p = base * 0.99; const out = [];
-      for (let i = 0; i < count; i++) {
-        const wave = Math.sin(i * 0.23) * step * 1.1 + Math.cos(i * 0.09) * step * 0.7;
-        const imp = (i === 24 || i === 54 || i === 86) ? step * 4.2 : (i === 40 || i === 72) ? -step * 3.9 : 0;
-        const open = p, close = open + wave * 0.45 + imp;
-        const high = Math.max(open, close) + Math.abs(Math.sin(i * 1.9)) * step * 0.7;
-        const low = Math.min(open, close) - Math.abs(Math.cos(i * 1.4)) * step * 0.7;
-        out.push({ time: Date.now() - (count - i) * 3600000, open, high, low, close, vol: 120 + (i % 13) * 28 + Math.abs(imp) * 40, idx: i });
-        p = close;
-      }
-      return out;
-    }
-
     function setFeedBadge(origin, label) {
       const dot = document.getElementById('feedDot'), lbl = document.getElementById('feedStatusLabel'), btn = document.getElementById('feedStatusBtn'), ban = document.getElementById('feedNoticeBanner');
       if (origin.startsWith('LIVE')) {
@@ -1130,12 +1115,20 @@
         document.getElementById('lastUpdatedText').textContent = `Updated ${new Date().toLocaleTimeString()} • ${state.candles.length} live candles`;
         if (toastOnOk) showToast(`Live ${state.pair} (${state.tf} + ${htf}) loaded`);
       } catch (err) {
-        state.candles = fallbackBars(state.pair, 120);
-        state.htfCandles = fallbackBars(state.pair, 80);
-        state.htfAnalysis = analyzeFullEngine(state.htfCandles, state.pair, null);
-        state.dataOrigin = 'FALLBACK';
-        setFeedBadge('FALLBACK', 'Fallback Mode');
-        document.getElementById('feedNoticeText').textContent = `${err.message} — using offline reference bars. Click Configure Feed for live FX/Worker API or upload MT5 CSV.`;
+        state.candles = [];
+        state.htfCandles = [];
+        state.htfAnalysis = null;
+        state.analysis = null;
+        state.dataOrigin = 'UNAVAILABLE';
+        setFeedBadge('UNAVAILABLE', 'Feed unavailable');
+        document.getElementById('feedNoticeText').textContent = `${err.message || 'Live market data unavailable.'} — no synthetic candles are shown. Configure a verified feed or import MT5 CSV.`;
+        document.getElementById('lastUpdatedText').textContent = 'No verified live candles';
+        document.getElementById('chartLivePrice').textContent = '--';
+        document.getElementById('chartOHLC').textContent = 'OHLC unavailable';
+        const canvas = document.getElementById('priceChartCanvas');
+        if (canvas) { const ctx = canvas.getContext('2d'); if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height); }
+        showToast('Live feed unavailable — analysis paused', 'amber');
+        return;
       }
 
       state.analysis = analyzeFullEngine(state.candles, state.pair, state.htfAnalysis);
@@ -1683,15 +1676,22 @@
       const b = document.getElementById('scanStatusBadge'); b.textContent = 'SCANNING';
       if (state.workerUrl && state.uploadedImageDataUrl) {
         try {
-          const r = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/scan-chart`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ imageDataUrl: state.uploadedImageDataUrl, pair: state.pair, tf: state.tf }) });
+          const parts = state.uploadedImageDataUrl.split(',');
+          const mime = (parts[0].match(/data:(.*?);base64/) || [,'image/png'])[1];
+          const bytes = Uint8Array.from(atob(parts[1] || ''), ch => ch.charCodeAt(0));
+          const form = new FormData();
+          form.append('file', new Blob([bytes], { type: mime }), 'chart-upload.' + (mime.split('/')[1] || 'png'));
+          form.append('pair', state.pair);
+          form.append('timeframe', state.tf);
+          const r = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/analyze-chart`, { method: 'POST', body: form });
           if (r.ok) {
             const d = await r.json();
-            document.getElementById('scanPattern').textContent = d.pattern || 'Gemini Vision';
-            document.getElementById('scanNarrative').textContent = d.summary || '';
+            document.getElementById('scanPattern').textContent = d.setup_type || d.trade_quality || 'Gemini Vision';
+            document.getElementById('scanNarrative').textContent = d.summary || d.decision_explanation || '';
             document.getElementById('scanBias').textContent = d.bias || '--';
-            document.getElementById('scanConf').textContent = d.grade || '--';
-            document.getElementById('scanSupport').textContent = d.support || '--';
-            document.getElementById('scanResistance').textContent = d.resistance || '--';
+            document.getElementById('scanConf').textContent = d.confidence == null ? '--' : String(d.confidence) + '/100';
+            document.getElementById('scanSupport').textContent = d.entry_zone || d.key_zones?.[0] || '--';
+            document.getElementById('scanResistance').textContent = d.invalidation || d.key_zones?.[1] || '--';
             b.textContent = 'GEMINI'; showToast('Gemini Vision scan complete'); return;
           }
         } catch (_) {}
@@ -1830,7 +1830,7 @@
         const al = { id: Date.now(), pair, dir, price, note, triggered: false };
         state.alerts.unshift(al); persist('pipnex_v3_alerts', state.alerts); renderAlerts();
         if (state.workerUrl) {
-          try { await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/alerts`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(al) }); showToast('Alert saved & synced to Worker Cron'); return; } catch (_) {}
+          try { await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/alerts`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(al) }); showToast('Alert saved to private Worker storage'); return; } catch (_) {}
         }
         showToast('Alert saved locally');
       });

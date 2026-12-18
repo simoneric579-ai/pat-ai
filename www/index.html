@@ -989,102 +989,140 @@
       const curAtr = atrArr[n - 1] || 1;
       const trendUp = ema20[n - 1] >= ema50[n - 1];
 
-      // Institutional S&D Base -> Impulse Detection
+      // Institutional S&D v2: compact base -> decisive displacement -> structural break.
+      // Zones are candle-derived candidates; OHLC alone cannot prove institutional orders.
       const zones = [];
       let zid = 1;
-      for (let i = 3; i < n - 3; i++) {
-        const atr = atrArr[i] || curAtr;
-        const c1 = candles[i + 1], c2 = candles[i + 2];
-        const totalImp = Math.max(Math.abs(c1.close - c1.open), Math.abs(c2.close - c1.open));
-        const impRatio = atr > 0 ? totalImp / atr : 0;
-        if (impRatio < 1.35) continue;
+      for (let endBase = 2; endBase < n - 3; endBase++) {
+        const atr = atrArr[endBase] || curAtr;
+        if (!(atr > 0)) continue;
+        // Test the shortest viable base first; never merge a long consolidation into one huge box.
+        for (let baseLen = 1; baseLen <= 3; baseLen++) {
+          const bStart = endBase - baseLen + 1;
+          if (bStart < 1) continue;
+          const base = candles.slice(bStart, endBase + 1);
+          const bHigh = Math.max(...base.map(c => c.high));
+          const bLow = Math.min(...base.map(c => c.low));
+          const baseRange = bHigh - bLow;
+          const baseBodies = base.map(c => Math.abs(c.close - c.open));
+          if (baseRange > atr * 0.82 || baseBodies.some(v => v > atr * 0.58)) continue;
+          const baseMid = (bHigh + bLow) / 2;
+          if (baseRange < atr * 0.06) continue;
 
-        const isBull = c2.close > c1.open;
-        let bStart = i;
-        for (let b = i; b >= Math.max(1, i - 2); b--) {
-          if (Math.abs(candles[b].close - candles[b].open) <= atr * 0.9) bStart = b; else break;
+          // Departure must be a real expansion candle with a strong close near its extreme.
+          let departureIdx = -1, isBull = false, displacement = 0;
+          for (let d = endBase + 1; d <= Math.min(n - 2, endBase + 3); d++) {
+            const c = candles[d], range = Math.max(c.high - c.low, 1e-9);
+            const body = Math.abs(c.close - c.open);
+            const closeStrength = c.close > c.open
+              ? (c.close - c.low) / range
+              : (c.high - c.close) / range;
+            const bodyRatio = body / atr;
+            if (bodyRatio >= 0.90 && range / atr >= 1.05 && closeStrength >= 0.76) {
+              departureIdx = d; isBull = c.close > c.open; displacement = bodyRatio; break;
+            }
+          }
+          if (departureIdx < 0) continue;
+
+          // Require the departure to close beyond a recent confirmed local range boundary.
+          const structureStart = Math.max(0, bStart - 12);
+          const prior = candles.slice(structureStart, bStart);
+          if (prior.length < 3) continue;
+          const priorHigh = Math.max(...prior.map(c => c.high));
+          const priorLow = Math.min(...prior.map(c => c.low));
+          const departure = candles[departureIdx];
+          const brokeStructure = isBull
+            ? departure.close > priorHigh + atr * 0.04
+            : departure.close < priorLow - atr * 0.04;
+          if (!brokeStructure) continue;
+
+          // Include only the relevant opposing/base candle body edge as proximal;
+          // the distal boundary remains the base wick extreme.
+          const type = isBull ? 'DEMAND' : 'SUPPLY';
+          const pattern = isBull
+            ? (candles[bStart - 1].close >= candles[bStart - 1].open ? 'RBR' : 'DBR')
+            : (candles[bStart - 1].close <= candles[bStart - 1].open ? 'DBD' : 'RBD');
+          const proximal = isBull
+            ? Math.max(...base.map(c => Math.max(c.open, c.close)))
+            : Math.min(...base.map(c => Math.min(c.open, c.close)));
+          const distal = isBull ? bLow : bHigh;
+          const zoneLow = Math.min(proximal, distal), zoneHigh = Math.max(proximal, distal);
+          const zoneWidth = zoneHigh - zoneLow;
+          if (zoneWidth <= 0 || zoneWidth > atr * 0.82) continue;
+
+          // Count distinct retests after departure; a close through distal invalidates the zone.
+          let touches = 0, broken = false, inZ = false, lastTouchIdx = -1;
+          for (let k = departureIdx + 1; k < n; k++) {
+            const ck = candles[k];
+            if (isBull ? ck.close < distal : ck.close > distal) { broken = true; break; }
+            const hit = ck.low <= zoneHigh && ck.high >= zoneLow;
+            if (hit && !inZ) { touches++; lastTouchIdx = k; }
+            inZ = hit;
+          }
+          if (broken) continue;
+
+          const hasFvg = fvgs.some(f => f.idx >= endBase && f.idx <= departureIdx + 1 && f.type === (isBull ? 'BULL' : 'BEAR'));
+          const nestedHTF = !!(htfAnalysis && htfAnalysis.zones.some(hz =>
+            hz.type === type && zoneLow <= Math.max(hz.proximal, hz.distal) && zoneHigh >= Math.min(hz.proximal, hz.distal)
+          ));
+          const sSD = Math.min(25, Math.round(12 + Math.min(7, (displacement - 0.9) * 7) + (baseLen <= 2 ? 3 : 1) + (hasFvg ? 3 : 0)));
+          const sMS = Math.min(25, Math.round(11 + ((isBull && ms.bias === 'BULLISH') || (!isBull && ms.bias === 'BEARISH') ? 8 : 1) + (nestedHTF ? 4 : 0)));
+          const nearPa = pa.filter(t => t.kind === (isBull ? 'BULL' : 'BEAR') && t.idx >= departureIdx && t.idx >= n - 12);
+          const sweepConfirmed = pa.some(t => t.label.includes('Sweep') && t.kind === (isBull ? 'BULL' : 'BEAR') && t.idx >= bStart - 5);
+          const sPA = Math.min(25, 9 + (nearPa.length ? 8 : 0) + (sweepConfirmed ? 8 : 0));
+          const sOF = Math.min(25, Math.round(8 + ((isBull && of.cvdSlope >= 0) || (!isBull && of.cvdSlope <= 0) ? 7 : 1) + (of.volSpike > 1.2 ? 5 : 1) + (of.absorption ? 4 : 0)));
+          const vpBoost = (vp && vp.poc >= zoneLow && vp.poc <= zoneHigh) ? 2 : 0;
+          const score = Math.min(99, sSD + sMS + sPA + sOF + vpBoost);
+          const grade = score >= 78 ? 'A+' : score >= 68 ? 'A' : score >= 56 ? 'B' : 'C';
+
+          const lastCandle = candles[n - 1], previousCandle = candles[n - 2];
+          const gapToZone = type === 'DEMAND' ? Math.max(0, lastCandle.close - zoneHigh) : Math.max(0, zoneLow - lastCandle.close);
+          const distanceAtr = curAtr > 0 ? gapToZone / curAtr : 0;
+          const currentInZone = lastCandle.low <= zoneHigh && lastCandle.high >= zoneLow;
+          const reactionDistance = type === 'DEMAND' ? lastCandle.close - zoneHigh : zoneLow - lastCandle.close;
+          const directionalFollowThrough = type === 'DEMAND' ? lastCandle.close > previousCandle.close : lastCandle.close < previousCandle.close;
+          const lastTestBarsAgo = lastTouchIdx >= 0 ? n - 1 - lastTouchIdx : null;
+          let setupState, stateReason;
+          if (touches === 0) {
+            setupState = distanceAtr <= 1.25 ? 'PENDING' : 'FRESH';
+            stateReason = setupState === 'PENDING'
+              ? 'Untouched, structurally confirmed zone is approaching. Wait for a reaction and closed-candle confirmation.'
+              : 'Fresh, untouched, compact base with displacement and a confirmed structure break.';
+          } else if (currentInZone) {
+            setupState = 'PENDING';
+            stateReason = `Price is retesting this zone (${touches} test(s)); wait for a confirmed rejection. Not a fresh entry.`;
+          } else if (reactionDistance >= curAtr * 0.5 && directionalFollowThrough) {
+            setupState = 'RUNNING';
+            stateReason = `Zone tested ${touches} time(s); price has moved away with follow-through. Avoid chasing.`;
+          } else {
+            setupState = 'TESTED';
+            stateReason = `Zone tested ${touches} time(s)${lastTestBarsAgo !== null ? `; latest test ${lastTestBarsAgo} candle(s) ago` : ''}. Await a new confirmation.`;
+          }
+          const obj = {
+            id: zid++, type, pattern, proximal, distal, startIdx: bStart, departureIdx,
+            impulseRatio: Number(displacement.toFixed(2)), baseWidthAtr: Number((zoneWidth / atr).toFixed(2)),
+            touches, lastTouchIdx, lastTestBarsAgo, currentInZone,
+            status: touches === 0 ? 'Untouched' : `Tested ${touches}×`,
+            setupState, stateReason, distanceAtr: Number(distanceAtr.toFixed(2)),
+            hasFvg, nestedHTF, sSD, sMS, sPA, sOF, score, grade,
+            structuralBreak: true, sweepConfirmed
+          };
+          const dup = zones.findIndex(z => z.type === type && Math.abs(z.proximal - proximal) < atr * 0.28);
+          if (dup >= 0) { if (score > zones[dup].score) zones[dup] = obj; }
+          else zones.push(obj);
+          break;
         }
-        const base = candles.slice(bStart, i + 1);
-        const bHigh = Math.max(...base.map(c => c.high)), bLow = Math.min(...base.map(c => c.low));
-        if ((bHigh - bLow) > atr * 2.3) continue;
-
-        const legInBull = candles[bStart - 1].close >= candles[bStart - 1].open;
-        const type = isBull ? 'DEMAND' : 'SUPPLY';
-        const pattern = isBull ? (legInBull ? 'RBR' : 'DBR') : (!legInBull ? 'DBD' : 'RBD');
-        let proximal = isBull ? Math.max(...base.map(c => Math.max(c.open, c.close))) : Math.min(...base.map(c => Math.min(c.open, c.close)));
-        let distal = isBull ? bLow : bHigh;
-        if (isBull && proximal <= distal) proximal = bHigh;
-        if (!isBull && distal <= proximal) proximal = bLow;
-
-        // Freshness & invalidation
-        let touches = 0, broken = false, inZ = false, lastTouchIdx = -1;
-        const zoneLowForTouch = Math.min(proximal, distal), zoneHighForTouch = Math.max(proximal, distal);
-        for (let k = i + 2; k < n; k++) {
-          const ck = candles[k];
-          if (isBull ? ck.close < distal : ck.close > distal) { broken = true; break; }
-          const hit = ck.low <= zoneHighForTouch && ck.high >= zoneLowForTouch;
-          if (hit && !inZ) { touches++; lastTouchIdx = k; }
-          inZ = hit;
-        }
-        if (broken) continue;
-
-        const hasFvg = fvgs.some(f => f.idx >= i && f.idx <= i + 2 && f.type === (isBull ? 'BULL' : 'BEAR'));
-        const nestedHTF = !!(htfAnalysis && htfAnalysis.zones.some(hz =>
-          hz.type === type && proximal <= Math.max(hz.proximal, hz.distal) && distal >= Math.min(hz.proximal, hz.distal)
-        ));
-
-        // 4-Pillar Sub-Scores (0-25 each -> Total 0-100)
-        const sSD = Math.min(25, Math.round(9 + Math.min(8, (impRatio - 1.2) * 5) + (touches === 0 ? 5 : 2) + (hasFvg ? 3 : 0)));
-        const sMS = Math.min(25, Math.round(8 + ((isBull && ms.bias === 'BULLISH') || (!isBull && ms.bias === 'BEARISH') ? 8 : 2) + ((isBull && proximal < ms.eq50) || (!isBull && proximal > ms.eq50) ? 5 : 1) + (nestedHTF ? 4 : 0)));
-        const nearPa = pa.filter(t => t.kind === (isBull ? 'BULL' : 'BEAR') && Math.abs(t.idx - (n - 1)) <= 8);
-        const sPA = Math.min(25, Math.round(8 + (nearPa.length ? 11 : 2) + (pa.some(t => t.label.includes('Sweep') && t.kind === (isBull ? 'BULL' : 'BEAR')) ? 6 : 0)));
-        const sOF = Math.min(25, Math.round(8 + ((isBull && of.cvdSlope >= 0) || (!isBull && of.cvdSlope <= 0) ? 8 : 2) + (of.volSpike > 1.2 ? 5 : 2) + (of.absorption ? 4 : 0)));
-
-        const vpBoost = (vp && vp.poc >= Math.min(proximal, distal) && vp.poc <= Math.max(proximal, distal)) ? 4 : 0;
-        const score = Math.min(99, sSD + sMS + sPA + sOF + vpBoost);
-        const grade = score >= 78 ? 'A+' : score >= 66 ? 'A' : score >= 54 ? 'B' : 'C';
-
-        const dup = zones.findIndex(z => z.type === type && Math.abs(z.proximal - proximal) < atr * 0.65);
-        const zoneLow = Math.min(proximal, distal), zoneHigh = Math.max(proximal, distal);
-        const lastCandle = candles[n - 1], previousCandle = candles[n - 2];
-        const gapToZone = type === 'DEMAND' ? Math.max(0, lastCandle.close - zoneHigh) : Math.max(0, zoneLow - lastCandle.close);
-        const distanceAtr = curAtr > 0 ? gapToZone / curAtr : 0;
-        const currentInZone = lastCandle.low <= zoneHigh && lastCandle.high >= zoneLow;
-        const reactionDistance = type === 'DEMAND' ? lastCandle.close - zoneHigh : zoneLow - lastCandle.close;
-        const directionalFollowThrough = type === 'DEMAND' ? lastCandle.close > previousCandle.close : lastCandle.close < previousCandle.close;
-        const lastTestBarsAgo = lastTouchIdx >= 0 ? n - 1 - lastTouchIdx : null;
-        let setupState, stateReason;
-        if (touches === 0) {
-          setupState = distanceAtr <= 1.25 ? 'PENDING' : 'FRESH';
-          stateReason = setupState === 'PENDING'
-            ? `Fresh and untouched zone; price is approaching within ${distanceAtr.toFixed(1)} ATR. Wait for a reaction/confirmation before entry.`
-            : `Fresh, untouched and unmitigated zone; price is ${distanceAtr.toFixed(1)} ATR away.`;
-        } else if (currentInZone) {
-          setupState = 'PENDING';
-          stateReason = `Price is currently retesting this previously touched zone (${touches} test(s)). Wait for candle confirmation; this is not a fresh entry.`;
-        } else if (reactionDistance >= curAtr * 0.5 && directionalFollowThrough) {
-          setupState = 'RUNNING';
-          stateReason = `Zone has been tested ${touches} time(s) and price has moved at least 0.5 ATR away with directional follow-through. Reaction may already be underway; avoid chasing.`;
-        } else {
-          setupState = 'TESTED';
-          stateReason = `Zone has been tested ${touches} time(s)${lastTestBarsAgo !== null ? `; latest test ${lastTestBarsAgo} candle(s) ago` : ''}. No qualifying continuation is active; wait for fresh confirmation or a new zone.`;
-        }
-        const obj = {
-          id: zid++, type, pattern, proximal, distal, startIdx: bStart,
-          impulseRatio: Number(impRatio.toFixed(2)), touches, lastTouchIdx, lastTestBarsAgo, currentInZone,
-          status: touches === 0 ? 'Untouched' : `Tested ${touches}×`,
-          setupState, stateReason, distanceAtr: Number(distanceAtr.toFixed(2)),
-          hasFvg, nestedHTF, sSD, sMS, sPA, sOF, score, grade
-        };
-        if (dup >= 0) { if (score > zones[dup].score) zones[dup] = obj; } else zones.push(obj);
       }
 
       zones.sort((a, b) => b.score - a.score);
       const bestDemand = zones.find(z => z.type === 'DEMAND');
       const bestSupply = zones.find(z => z.type === 'SUPPLY');
-      const chosen = bestDemand && bestSupply
-        ? (ms.pdPct <= 50 ? (bestDemand.score >= bestSupply.score - 6 ? bestDemand : bestSupply) : (bestSupply.score >= bestDemand.score - 6 ? bestSupply : bestDemand))
-        : (bestDemand || bestSupply || null);
+      const eligibleZones = zones.filter(z => z.score >= 68 && ['FRESH','PENDING'].includes(z.setupState));
+      const eligibleDemand = eligibleZones.find(z => z.type === 'DEMAND');
+      const eligibleSupply = eligibleZones.find(z => z.type === 'SUPPLY');
+      const chosen = eligibleDemand && eligibleSupply
+        ? (ms.pdPct <= 50 ? (eligibleDemand.score >= eligibleSupply.score - 6 ? eligibleDemand : eligibleSupply) : (eligibleSupply.score >= eligibleDemand.score - 6 ? eligibleSupply : eligibleDemand))
+        : (eligibleDemand || eligibleSupply || null);
 
       const recentPa = pa[pa.length - 1] || null;
       let setup = null;

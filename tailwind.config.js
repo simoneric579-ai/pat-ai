@@ -1,0 +1,1 @@
+module.exports = { content: ['./www/**/*.html'], theme: { extend: {} }, plugins: [] };\n

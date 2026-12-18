@@ -1,17 +1,22 @@
 {
-  "name": "patwin-ai",
-  "version": "1.0.0",
+  "name": "pipnex-ai-v5",
+  "version": "5.0.0",
   "private": true,
-  "description": "PATWIN AI SMC Trading Terminal",
   "scripts": {
-    "android:sync": "cap sync android",
-    "android:debug": "cd android && ./gradlew assembleDebug"
+    "build:css": "tailwindcss -i ./src/input.css -o ./www/styles.css --minify",
+    "deploy:worker": "npx wrangler deploy",
+    "android:add": "npx cap add android",
+    "android:sync": "npx cap sync android",
+    "android:open": "npx cap open android"
   },
   "dependencies": {
-    "@capacitor/android": "^9.1.0",
-    "@capacitor/core": "^9.1.0"
+    "@capacitor/core": "^6.2.0",
+    "@capacitor/android": "^6.2.0"
   },
   "devDependencies": {
-    "@capacitor/cli": "^9.1.0"
+    "@capacitor/cli": "^6.2.0",
+    "wrangler": "^3.99.0",
+    "tailwindcss": "^3.4.17",
+    "autoprefixer": "^10.4.20"
   }
 }

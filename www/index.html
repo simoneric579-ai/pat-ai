@@ -187,7 +187,7 @@
       <div class="glass-card rounded-xl p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
         <div class="flex flex-wrap items-center gap-1.5">
           <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mr-1">Market</span>
-          <div id="pairButtons" class="flex flex-wrap gap-1.5"></div>
+          <div id="pairButtons" class="flex flex-wrap items-center gap-1.5"></div>
         </div>
         <div class="flex flex-wrap items-center justify-between lg:justify-end gap-2">
           <div class="flex items-center gap-1 bg-surface-900 rounded-lg p-1 border border-slate-800" id="tfButtons"></div>
@@ -362,6 +362,12 @@
             <div id="analystChatLog" class="space-y-2 max-h-48 overflow-y-auto pr-1 text-xs"></div>
           </div>
           <div class="space-y-2">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button id="speakEricBtn" class="px-2 py-1 rounded bg-sky-500/15 hover:bg-sky-500/25 text-[10px] text-sky-200 border border-sky-500/30">Speak Eric</button>
+              <button id="stopEricBtn" class="px-2 py-1 rounded bg-surface-800 hover:bg-surface-700 text-[10px] text-slate-300 border border-slate-700">Stop voice</button>
+              <button id="explainChartBtn" class="px-2 py-1 rounded bg-violet-500/15 hover:bg-violet-500/25 text-[10px] text-violet-200 border border-violet-500/30">Explain chart aloud</button>
+              <span class="text-[10px] text-slate-500">Eric • Deep male voice</span>
+            </div>
             <div class="flex flex-wrap gap-1">
               <button data-ask="Best valid setup?" class="quick-ask px-2 py-1 rounded bg-surface-800 hover:bg-surface-700 text-[10px] text-slate-300 border border-slate-700">Best setup</button>
               <button data-ask="Order flow and delta summary?" class="quick-ask px-2 py-1 rounded bg-surface-800 hover:bg-surface-700 text-[10px] text-slate-300 border border-slate-700">Order flow</button>
@@ -643,13 +649,29 @@
 
   <script>
     // ==================== MARKETS & STATE ====================
-    const MARKETS = {
-      'XAU/USD': { binance: 'PAXGUSDT', twelve: 'XAU/USD', digits: 2, pipSize: 0.1, proxy: 'PAXG/USDT spot', fallbackBase: 2648.4 },
-      'EUR/USD': { binance: 'EURUSDT', twelve: 'EUR/USD', digits: 5, pipSize: 0.0001, proxy: 'EUR/USDT spot', fallbackBase: 1.0542 },
-      'GBP/USD': { binance: 'GBPUSDT', twelve: 'GBP/USD', digits: 5, pipSize: 0.0001, proxy: 'GBP/USDT spot', fallbackBase: 1.2685 },
-      'BTC/USD': { binance: 'BTCUSDT', twelve: 'BTC/USD', digits: 2, pipSize: 1.0, proxy: 'BTC/USDT spot', fallbackBase: 98400 },
-      'USD/JPY': { binance: null, twelve: 'USD/JPY', digits: 3, pipSize: 0.01, proxy: 'Needs Twelve Data / Worker', fallbackBase: 153.62 }
+    // Expanded instrument universe. FX/metals/commodities use the configured broker/provider
+    // feed; crypto WebSockets are used only where a direct Binance market exists.
+    const MARKET_GROUPS = {
+      'Forex majors': ['EUR/USD','GBP/USD','USD/JPY','USD/CHF','USD/CAD','AUD/USD','NZD/USD'],
+      'Forex minors': ['EUR/GBP','EUR/JPY','EUR/CHF','EUR/AUD','EUR/NZD','EUR/CAD','GBP/JPY','GBP/CHF','GBP/AUD','GBP/CAD','GBP/NZD','AUD/JPY','AUD/NZD','AUD/CAD','AUD/CHF','NZD/JPY','NZD/CAD','NZD/CHF','CAD/JPY','CAD/CHF','CHF/JPY'],
+      'Forex exotics': ['USD/ZAR','USD/MXN','USD/TRY','USD/SEK','USD/NOK','USD/SGD','USD/HKD','USD/PLN','USD/HUF','USD/CNH','EUR/TRY','EUR/ZAR','GBP/ZAR'],
+      'Metals & commodities': ['XAU/USD','XAG/USD','XPT/USD','XPD/USD','WTI','BRENT','NATGAS','COPPER'],
+      'Crypto': ['BTC/USD','ETH/USD','BNB/USD','SOL/USD','XRP/USD','ADA/USD','DOGE/USD','AVAX/USD','DOT/USD','LINK/USD','LTC/USD','BCH/USD','TRX/USD','TON/USD','SHIB/USD','UNI/USD','ATOM/USD','NEAR/USD','ETC/USD','XLM/USD']
     };
+    const CRYPTO_BINANCE = Object.fromEntries(MARKET_GROUPS.Crypto.map(p => [p, p.replace('/','').replace('USD','USDT')]));
+    const MARKETS = {};
+    Object.entries(MARKET_GROUPS).forEach(([group, pairs]) => pairs.forEach(pair => {
+      const isFx = group.startsWith('Forex'), isCrypto = group === 'Crypto';
+      const symbol = pair.replace('/','');
+      const digits = /JPY/.test(pair) ? 3 : isFx ? 5 : 2;
+      MARKETS[pair] = {
+        group, binance: isCrypto ? (CRYPTO_BINANCE[pair] || null) : null,
+        twelve: pair === 'NATGAS' ? 'NG' : pair === 'COPPER' ? 'XCU/USD' : pair,
+        digits, pipSize: isFx ? (digits === 3 ? 0.01 : 0.0001) : 0.01,
+        proxy: isCrypto ? 'Binance spot' : 'Configured live provider'
+      };
+    }));
+    MARKETS['XAU/USD'].digits = 2;
     const TIMEFRAMES = ['M15', 'H1', 'H4', 'D1'];
     const HTF_OF = { M15: 'H4', H1: 'H4', H4: 'D1', D1: 'D1' };
     const BINANCE_TF = { M15: '15m', H1: '1h', H4: '4h', D1: '1d' };
@@ -662,7 +684,7 @@
       selectedZoneId: null, zoneFilter: 'ALL', signalFilter: 'all', signals: [],
       overlays: { sd: true, fvg: true, liq: true, pa: true, plan: true, vp: true, ema: false },
       viewCount: 85, viewOffset: 0, isDragging: false, dragStartX: 0, dragStartOffset: 0, ws: null, plan: 'pro', supaUrl: '',
-      hoverIdx: -1, equityChart: null, cvdChart: null, uploadedImageDataUrl: null,
+      hoverIdx: -1, equityChart: null, cvdChart: null, uploadedImageDataUrl: null, dataSource: '', lastAiReply: '', ttsAudio: null,
       propTrades: [], alerts: [], newsEvents: [],
       forwardSignals: []
     };
@@ -1035,7 +1057,7 @@
         if (!res.ok) throw new Error(`Worker HTTP ${res.status}`);
         const d = await res.json();
         if (!Array.isArray(d.candles) || d.candles.length < 30) throw new Error(d.error || 'Worker returned insufficient verified candles');
-        return { origin: d.feed_status === 'cached' ? 'CACHED_WORKER' : 'LIVE_WORKER', feedStatus: d.feed_status, source: d.source, candles: d.candles.map((c, i) => ({ ...c, idx: i })) };
+        return { origin: d.feed_status === 'cached' ? 'CACHED_WORKER' : 'LIVE_WORKER', feedStatus: d.feed_status, source: d.source, asOf: d.as_of, candles: d.candles.map((c, i) => ({ ...c, idx: i })) };
       }
       if (state.feedSource === 'twelvedata' && state.twelveKey) {
         const res = await fetch(`https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(m.twelve)}&interval=${TWELVE_TF[tf]}&outputsize=${limit}&apikey=${encodeURIComponent(state.twelveKey)}`);
@@ -1113,7 +1135,7 @@
       const htf = HTF_OF[state.tf];
       try {
         const ltfRes = await fetchCandles(state.pair, state.tf, 140);
-        state.candles = ltfRes.candles; state.dataOrigin = ltfRes.origin;
+        state.candles = ltfRes.candles; state.dataOrigin = ltfRes.origin; state.dataSource = ltfRes.source || ltfRes.origin;
         setFeedBadge(ltfRes.origin, ltfRes.origin === 'LIVE_BINANCE' ? 'LIVE • Binance' : ltfRes.origin === 'LIVE_WORKER' ? 'LIVE • Worker' : ltfRes.origin === 'CACHED_WORKER' ? 'CACHED • Worker' : 'LIVE • Twelve');
         // Fetch HTF for nested zone confluence
         if (htf !== state.tf) {
@@ -1123,7 +1145,7 @@
             state.htfAnalysis = analyzeFullEngine(state.htfCandles, state.pair, null);
           } catch (_) { state.htfAnalysis = null; }
         } else { state.htfAnalysis = null; }
-        document.getElementById('lastUpdatedText').textContent = `Updated ${new Date().toLocaleTimeString()} • ${state.candles.length} verified candles${ltfRes.feedStatus === 'cached' ? ' (cached snapshot)' : ''}`;
+        document.getElementById('lastUpdatedText').textContent = `Updated ${new Date().toLocaleTimeString()} • ${state.candles.length} verified candles • ${state.dataSource || 'verified feed'}${ltfRes.asOf ? ' • source time ' + new Date(ltfRes.asOf).toLocaleTimeString() : ''}${ltfRes.feedStatus === 'cached' ? ' (provider cache)' : ''}`;
         if (toastOnOk) showToast(`Live ${state.pair} (${state.tf} + ${htf}) loaded`);
       } catch (err) {
         state.candles = [];
@@ -1168,8 +1190,16 @@
     // ==================== RENDER TERMINAL ====================
     function renderSelectors() {
       const pw = document.getElementById('pairButtons');
-      pw.innerHTML = Object.keys(MARKETS).map(p => `<button data-pair="${p}" class="pair-btn px-2.5 py-1 rounded-lg text-xs font-semibold border ${p === state.pair ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-surface-900 text-slate-300 border-slate-800 hover:border-slate-600'}">${p}</button>`).join('');
-      pw.querySelectorAll('.pair-btn').forEach(b => b.addEventListener('click', () => { state.pair = b.dataset.pair; loadMarketData(false); }));
+      const selectedGroup = Object.entries(MARKET_GROUPS).find(([,pairs]) => pairs.includes(state.pair))?.[0] || 'Forex majors';
+      pw.innerHTML = `<input id="marketSearch" type="search" aria-label="Search markets" placeholder="Search 69+ markets" class="w-32 sm:w-40 bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white" /><select id="marketSelect" aria-label="Select market" class="max-w-[190px] bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white">${Object.entries(MARKET_GROUPS).map(([group,pairs]) => `<optgroup label="${group}">${pairs.map(p => `<option value="${p}" ${p === state.pair ? 'selected' : ''}>${p}</option>`).join('')}</optgroup>`).join('')}</select>`;
+      const marketSelect = pw.querySelector('#marketSelect'), marketSearch = pw.querySelector('#marketSearch');
+      marketSelect.addEventListener('change', () => { state.pair = marketSelect.value; loadMarketData(false); });
+      marketSearch.addEventListener('input', () => {
+        const q = marketSearch.value.trim().toUpperCase();
+        Array.from(marketSelect.options).forEach(o => { o.hidden = !!q && !o.value.replace('/','').includes(q.replace('/','')) && !o.value.includes(q); });
+        const match = Array.from(marketSelect.options).find(o => !o.hidden && o.value === state.pair);
+        if (q && !Array.from(marketSelect.options).some(o => !o.hidden && o.value === state.pair)) marketSelect.selectedIndex = Array.from(marketSelect.options).findIndex(o => !o.hidden);
+      });
 
       const tw = document.getElementById('tfButtons');
       tw.innerHTML = TIMEFRAMES.map(tf => `<button data-tf="${tf}" class="tf-btn px-2.5 py-1 rounded-md text-[11px] font-semibold ${tf === state.tf ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-white'}">${tf}</button>`).join('');
@@ -1180,7 +1210,7 @@
       renderSelectors();
       const a = state.analysis; if (!a) return;
       document.getElementById('chartPairTitle').textContent = state.pair;
-      document.getElementById('chartProxyTag').textContent = state.dataOrigin === 'LIVE_BINANCE' ? MARKETS[state.pair].proxy : state.dataOrigin === 'CSV' ? 'MT5 CSV' : state.dataOrigin.startsWith('LIVE') ? 'Live FX' : 'Reference Bars';
+      document.getElementById('chartProxyTag').textContent = state.dataOrigin === 'LIVE_BINANCE' ? MARKETS[state.pair].proxy : state.dataOrigin === 'CSV' ? 'MT5 CSV' : state.dataSource || 'Verified provider';
       document.getElementById('chartTfBadge').textContent = state.tf;
       document.getElementById('mtfBadge').textContent = `HTF ${HTF_OF[state.tf]}: ${state.htfAnalysis ? state.htfAnalysis.ms.bias : '—'}`;
 
@@ -1657,15 +1687,19 @@
     function appendChat(role, text) {
       const log = document.getElementById('analystChatLog'), el = document.createElement('div');
       el.className = role === 'user' ? 'ml-6 bg-emerald-500/15 border border-emerald-500/30 rounded-lg px-3 py-2 text-emerald-100' : 'mr-4 bg-surface-900 border border-slate-800 rounded-lg px-3 py-2 text-slate-200 leading-relaxed';
-      el.textContent = text; log.appendChild(el); log.scrollTop = log.scrollHeight;
+      el.textContent = text; log.appendChild(el); log.scrollTop = log.scrollHeight; if (role === 'ai') state.lastAiReply = text;
     }
 
     async function askAnalyst(q) {
       if (!q.trim()) return; appendChat('user', q); document.getElementById('analystInput').value = '';
       if (state.workerUrl && state.analysis) {
         try {
-          const r = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/analyze`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q, pair: state.pair, tf: state.tf, analysis: state.analysis }) });
-          if (r.ok) { const d = await r.json(); if (d.reply) { appendChat('ai', d.reply); return; } }
+          const current = state.candles[state.candles.length - 1];
+          const toRows = rows => (rows || []).slice(-60).map(c => ({ datetime: new Date(c.time).toISOString(), open: c.open, high: c.high, low: c.low, close: c.close, volume: c.vol || 0 }));
+          const tfRows = { [state.tf]: toRows(state.candles) };
+          if (state.htfCandles?.length) tfRows[HTF_OF[state.tf]] = toRows(state.htfCandles);
+          const r = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/analyze`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q, pair: state.pair, tf: state.tf, analysis: state.analysis, candles: toRows(state.candles), timeframes: tfRows, currentPrice: current?.close }) });
+          if (r.ok) { const d = await r.json(); if (d.reply) { appendChat('ai', d.reply); state.lastAiReply = d.reply; return; } }
         } catch (_) {}
       }
       const a = state.analysis; if (!a) return;
@@ -1681,6 +1715,40 @@
       } else {
         appendChat('ai', 'No valid 4-pillar zone meets threshold right now.');
       }
+    }
+
+    async function speakEric(text) {
+      const message = String(text || state.lastAiReply || '').trim();
+      if (!message) { showToast('Ask Eric or run a chart explanation first.', 'amber'); return; }
+      stopEricVoice();
+      if (state.workerUrl) {
+        try {
+          const response = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/tts`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: message.slice(0, 5800) }) });
+          if (!response.ok) { const err = await response.json().catch(() => ({})); throw new Error(err.error || 'Eric voice service unavailable'); }
+          const blob = await response.blob(), url = URL.createObjectURL(blob), audio = new Audio(url);
+          state.ttsAudio = audio;
+          audio.onended = () => { URL.revokeObjectURL(url); state.ttsAudio = null; };
+          audio.onerror = () => { URL.revokeObjectURL(url); state.ttsAudio = null; showToast('Audio playback failed on this device.', 'amber'); };
+          await audio.play();
+          return;
+        } catch (error) { showToast(error.message || 'Gemini voice unavailable; using device voice.', 'amber'); }
+      }
+      if ('speechSynthesis' in window) {
+        const utterance = new SpeechSynthesisUtterance(message);
+        const voices = window.speechSynthesis.getVoices();
+        utterance.voice = voices.find(v => /male|daniel|david|alex|google uk english male/i.test(v.name)) || null;
+        utterance.pitch = 0.78; utterance.rate = 0.94; utterance.volume = 1;
+        window.speechSynthesis.speak(utterance);
+      } else showToast('Speech is not available in this Android WebView.', 'amber');
+    }
+    function stopEricVoice() {
+      if (state.ttsAudio) { try { state.ttsAudio.pause(); state.ttsAudio.currentTime = 0; } catch (_) {} state.ttsAudio = null; }
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    }
+    async function explainChartAloud() {
+      if (!state.analysis || !state.candles.length) { showToast('Verified chart data is required before Eric can explain it.', 'amber'); return; }
+      await askAnalyst('Eric, give me a full institutional chart briefing for the selected market. Explain the verified current candle and data freshness, higher-timeframe context, market structure and BOS/CHOCH, premium or discount, supply and demand zones and their freshness/mitigation, liquidity pools and any sweep, displacement and FVG, candle-based order-flow proxies, the strongest bullish and bearish scenarios, exact pending entry/stop/targets only if defensible, invalidation, news risk, and what confirmation is still missing. Clearly separate observed facts from interpretation and explain every conclusion in plain language.');
+      if (state.lastAiReply) await speakEric(state.lastAiReply);
     }
 
     async function runChartScan() {
@@ -1834,6 +1902,9 @@
         copyText(`Patwin v3 ${state.pair} (${state.tf})\n${s.bias} ${s.zone.pattern} ${s.zone.grade} (${s.zone.score}/100)\nEntry: ${fmtPrice(s.entry)}\nSL: ${fmtPrice(s.sl)}\nTP1: ${fmtPrice(s.tp1)} | TP2: ${fmtPrice(s.tp2)} (${s.rr}R)`);
       });
 
+      document.getElementById('speakEricBtn').addEventListener('click', () => speakEric(state.lastAiReply));
+      document.getElementById('stopEricBtn').addEventListener('click', stopEricVoice);
+      document.getElementById('explainChartBtn').addEventListener('click', explainChartAloud);
       document.getElementById('analystSendBtn').addEventListener('click', () => askAnalyst(document.getElementById('analystInput').value));
       document.getElementById('analystInput').addEventListener('keydown', e => { if (e.key === 'Enter') askAnalyst(e.target.value); });
       document.querySelectorAll('.quick-ask').forEach(b => b.addEventListener('click', () => askAnalyst(b.dataset.ask)));
@@ -1947,7 +2018,7 @@
 
     window.addEventListener('DOMContentLoaded', () => {
       initEvents(); updateCalculator(); renderAlerts(); renderPropPass(); updateSessionAndNews();
-      appendChat('ai', 'Patwin v3 ready. Combining Supply & Demand, Market Structure (BOS/CHoCH/EQH/EQL), Price Action (Engulfing/Pin/Sweep), and Order Flow (CVD/Delta/Absorption).');
+      appendChat('ai', 'Eric AI online. Expanded multi-asset coverage is ready. I will distinguish verified OHLC facts from interpretation and explain S&D, structure, liquidity, price action and order-flow proxies.');
       loadMarketData(false);
       // Refresh verified Worker candles every five minutes; provider-side TTLs limit API usage.
       setInterval(() => { if (state.feedSource === 'worker' && state.workerUrl) loadMarketData(false); }, 300000);

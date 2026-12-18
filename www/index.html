@@ -1017,12 +1017,14 @@
         if (!isBull && distal <= proximal) proximal = bLow;
 
         // Freshness & invalidation
-        let touches = 0, broken = false, inZ = false;
+        let touches = 0, broken = false, inZ = false, lastTouchIdx = -1;
+        const zoneLowForTouch = Math.min(proximal, distal), zoneHighForTouch = Math.max(proximal, distal);
         for (let k = i + 2; k < n; k++) {
           const ck = candles[k];
           if (isBull ? ck.close < distal : ck.close > distal) { broken = true; break; }
-          const hit = isBull ? (ck.low <= proximal && ck.high >= distal) : (ck.high >= proximal && ck.low <= distal);
-          if (hit && !inZ) touches++; inZ = hit;
+          const hit = ck.low <= zoneHighForTouch && ck.high >= zoneLowForTouch;
+          if (hit && !inZ) { touches++; lastTouchIdx = k; }
+          inZ = hit;
         }
         if (broken) continue;
 
@@ -1047,24 +1049,30 @@
         const lastCandle = candles[n - 1], previousCandle = candles[n - 2];
         const gapToZone = type === 'DEMAND' ? Math.max(0, lastCandle.close - zoneHigh) : Math.max(0, zoneLow - lastCandle.close);
         const distanceAtr = curAtr > 0 ? gapToZone / curAtr : 0;
+        const currentInZone = lastCandle.low <= zoneHigh && lastCandle.high >= zoneLow;
         const reactionDistance = type === 'DEMAND' ? lastCandle.close - zoneHigh : zoneLow - lastCandle.close;
         const directionalFollowThrough = type === 'DEMAND' ? lastCandle.close > previousCandle.close : lastCandle.close < previousCandle.close;
+        const lastTestBarsAgo = lastTouchIdx >= 0 ? n - 1 - lastTouchIdx : null;
         let setupState, stateReason;
         if (touches === 0) {
           setupState = distanceAtr <= 1.25 ? 'PENDING' : 'FRESH';
           stateReason = setupState === 'PENDING'
-            ? `Untouched zone; current price is approaching within ${distanceAtr.toFixed(1)} ATR. Wait for the zone/trigger; no entry is assumed.`
-            : `Untouched, unmitigated zone; price remains ${distanceAtr.toFixed(1)} ATR away.`;
+            ? `Fresh and untouched zone; price is approaching within ${distanceAtr.toFixed(1)} ATR. Wait for a reaction/confirmation before entry.`
+            : `Fresh, untouched and unmitigated zone; price is ${distanceAtr.toFixed(1)} ATR away.`;
+        } else if (currentInZone) {
+          setupState = 'PENDING';
+          stateReason = `Price is currently retesting this previously touched zone (${touches} test(s)). Wait for candle confirmation; this is not a fresh entry.`;
         } else if (reactionDistance >= curAtr * 0.5 && directionalFollowThrough) {
           setupState = 'RUNNING';
-          stateReason = `Zone was tested ${touches} time(s), then price moved at least 0.5 ATR away with directional follow-through. The reaction may already be underway; avoid chasing.`;
+          stateReason = `Zone has been tested ${touches} time(s) and price has moved at least 0.5 ATR away with directional follow-through. Reaction may already be underway; avoid chasing.`;
         } else {
           setupState = 'TESTED';
-          stateReason = `Price has entered this zone ${touches} time(s). It is no longer fresh; wait for a new confirmation or a newly formed zone.`;
+          stateReason = `Zone has been tested ${touches} time(s)${lastTestBarsAgo !== null ? `; latest test ${lastTestBarsAgo} candle(s) ago` : ''}. No qualifying continuation is active; wait for fresh confirmation or a new zone.`;
         }
         const obj = {
           id: zid++, type, pattern, proximal, distal, startIdx: bStart,
-          impulseRatio: Number(impRatio.toFixed(2)), touches, status: touches === 0 ? 'Fresh' : `Tested ${touches}×`,
+          impulseRatio: Number(impRatio.toFixed(2)), touches, lastTouchIdx, lastTestBarsAgo, currentInZone,
+          status: touches === 0 ? 'Untouched' : `Tested ${touches}×`,
           setupState, stateReason, distanceAtr: Number(distanceAtr.toFixed(2)),
           hasFvg, nestedHTF, sSD, sMS, sPA, sOF, score, grade
         };
@@ -1221,6 +1229,8 @@
         state.htfCandles = [];
         state.htfAnalysis = null;
         state.analysis = null;
+        state.signals = state.signals.filter(x => x.id !== `${state.pair}_${state.tf}`);
+        renderSignals();
         state.dataOrigin = 'UNAVAILABLE';
         setFeedBadge('UNAVAILABLE', 'Feed unavailable');
         document.getElementById('feedNoticeText').textContent = `${err.message || 'Live market data unavailable.'} — no synthetic candles are shown. Configure a verified feed or import MT5 CSV.`;
@@ -1236,7 +1246,7 @@
       state.analysis = analyzeFullEngine(state.candles, state.pair, state.htfAnalysis);
       state.selectedZoneId = state.analysis?.setup?.zone?.id || null;
       renderDashboard();
-      if (state.analysis?.setup) pushSignal(state.analysis);
+      pushSignal(state.analysis);
       renderSignals();
       checkLocalAlerts();
       connectLiveWebSocket(state.pair, state.tf);
@@ -1245,13 +1255,17 @@
     }
 
     function pushSignal(a) {
-      const s = a.setup;
+      const id = `${a?.pair || state.pair}_${state.tf}`;
+      const idx = state.signals.findIndex(x => x.id === id);
+      const s = a?.setup;
+      // Remove obsolete board entries when the live engine no longer finds a valid zone setup.
+      if (!s) { if (idx >= 0) state.signals.splice(idx, 1); return; }
       const item = {
-        id: `${a.pair}_${state.tf}`, pair: a.pair, tf: state.tf, type: s.bias === 'BULLISH' ? 'BUY' : 'SELL',
+        id, pair: a.pair, tf: state.tf, type: s.bias === 'BULLISH' ? 'BUY' : 'SELL',
         pattern: s.zone.pattern, grade: s.zone.grade, score: s.zone.score, status: s.zone.status,
         setupState: s.zone.setupState, stateReason: s.zone.stateReason,
         mtf: s.zone.nestedHTF, entry: fmtPrice(s.entry, a.pair), sl: fmtPrice(s.sl, a.pair), tp: fmtPrice(s.tp2, a.pair),
-        rr: s.rr, note: `${a.ms.stateLabel} • ${a.of.divergence}`, updated: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        rr: s.rr, reason: s.lifecycleReason, note: `${a.ms.stateLabel} • ${a.of.divergence}`, updated: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       };
       const idx = state.signals.findIndex(x => x.id === item.id);
       if (idx >= 0) state.signals[idx] = item; else state.signals.unshift(item);

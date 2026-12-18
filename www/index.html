@@ -1076,7 +1076,7 @@
     async function fetchCandles(pair, tf, limit = 140) {
       const m = MARKETS[pair];
       if (state.feedSource === 'worker' && state.workerUrl) {
-        const res = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/candles?symbol=${encodeURIComponent(m.twelve)}&tf=${encodeURIComponent(tf)}`, { credentials: 'include' });
+        const res = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/candles?symbol=${encodeURIComponent(m.twelve)}&tf=${encodeURIComponent(tf)}&limit=${encodeURIComponent(Math.min(500, Math.max(140, limit)))}`, { credentials: 'include' });
         if (!res.ok) throw new Error(`Worker HTTP ${res.status}`);
         const d = await res.json();
         if (!Array.isArray(d.candles) || d.candles.length < 30) throw new Error(d.error || 'Worker returned insufficient verified candles');

@@ -81,6 +81,24 @@
           <input id="cfgWorkerPassword" type="password" autocomplete="current-password" placeholder="Enter your private site password" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
         </label>
         <div class="flex items-center gap-2"><button id="unlockWorkerBtn" type="button" class="px-3 py-2 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-xs font-semibold">Unlock Worker Access</button><span id="workerAccessStatus" class="text-[10px] text-slate-400">Required for private live feeds and Eric AI.</span></div>
+        <div class="border-t border-slate-800 pt-3 space-y-2">
+          <div class="text-slate-200 font-semibold">Eric AI Voice</div>
+          <label class="block">
+            <span class="text-slate-300 font-medium">Installed voice</span>
+            <select id="cfgEricVoice" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-3 py-2 text-white">
+              <option value="">Loading installed voices…</option>
+            </select>
+          </label>
+          <label class="block">
+            <span class="flex justify-between text-slate-300 font-medium"><span>Speaking speed</span><span id="cfgEricRateValue">0.96×</span></span>
+            <input id="cfgEricRate" type="range" min="0.75" max="1.20" step="0.05" value="0.96" class="mt-1 w-full" />
+          </label>
+          <div class="flex items-center gap-2">
+            <button id="refreshEricVoicesBtn" type="button" class="px-3 py-2 rounded-lg bg-surface-800 border border-slate-700 text-slate-200">Refresh voices</button>
+            <button id="testEricVoiceBtn" type="button" class="px-3 py-2 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-semibold">Test Eric voice</button>
+          </div>
+          <p id="ericVoiceStatus" class="text-[10px] text-slate-500">Choose from voices installed on this phone. Available voices depend on Android's speech engine.</p>
+        </div>
         <label class="block">
           <span class="text-slate-300 font-medium">High-Impact News Blackout Buffer (minutes)</span>
           <input id="cfgNewsBuf" type="number" min="5" max="120" value="30" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-3 py-2 text-white tabular-nums" />
@@ -693,7 +711,7 @@
       selectedZoneId: null, zoneFilter: 'ALL', signalFilter: 'all', signals: [],
       overlays: { sd: true, fvg: true, liq: true, pa: true, plan: true, vp: true, ema: false },
       viewCount: 85, viewOffset: 0, priceScaleZoom: 1, priceScaleShift: 0, isPriceScaleDragging: false, dragStartY: 0, dragStartPriceShift: 0, isChartMaximized: false, isDragging: false, dragStartX: 0, dragStartOffset: 0, ws: null, plan: 'pro', supaUrl: '',
-      hoverIdx: -1, hoverY: -1, equityChart: null, cvdChart: null, uploadedImageDataUrl: null, dataSource: '', lastAiReply: '', ttsAudio: null,
+      hoverIdx: -1, hoverY: -1, equityChart: null, cvdChart: null, uploadedImageDataUrl: null, dataSource: '', lastAiReply: '', ttsAudio: null, ttsVoice: '', ttsRate: 0.96, voiceRequestId: 0,
       propTrades: [], alerts: [], newsEvents: [],
       forwardSignals: []
     };
@@ -708,6 +726,11 @@
       if (Array.isArray(savedNews)) state.newsEvents = savedNews;
     } catch (_) {}
 
+    try {
+      const voiceCfg = JSON.parse(localStorage.getItem('patwin_eric_voice') || '{}');
+      state.ttsVoice = voiceCfg.voice || '';
+      state.ttsRate = Number(voiceCfg.rate) || 0.96;
+    } catch (_) {}
     function persist(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch (_) {} }
 
     function showToast(msg, tone = 'emerald') {
@@ -1005,7 +1028,7 @@
           const bLow = Math.min(...base.map(c => c.low));
           const baseRange = bHigh - bLow;
           const baseBodies = base.map(c => Math.abs(c.close - c.open));
-          if (baseRange > atr * 0.82 || baseBodies.some(v => v > atr * 0.58)) continue;
+          if (baseRange > atr * 0.65 || baseBodies.some(v => v > atr * 0.48)) continue;
           const baseMid = (bHigh + bLow) / 2;
           if (baseRange < atr * 0.06) continue;
 
@@ -1018,7 +1041,7 @@
               ? (c.close - c.low) / range
               : (c.high - c.close) / range;
             const bodyRatio = body / atr;
-            if (bodyRatio >= 0.90 && range / atr >= 1.05 && closeStrength >= 0.76) {
+            if (bodyRatio >= 1.10 && range / atr >= 1.20 && closeStrength >= 0.80) {
               departureIdx = d; isBull = c.close > c.open; displacement = bodyRatio; break;
             }
           }
@@ -1048,7 +1071,7 @@
           const distal = isBull ? bLow : bHigh;
           const zoneLow = Math.min(proximal, distal), zoneHigh = Math.max(proximal, distal);
           const zoneWidth = zoneHigh - zoneLow;
-          if (zoneWidth <= 0 || zoneWidth > atr * 0.82) continue;
+          if (zoneWidth <= 0 || zoneWidth > atr * 0.65) continue;
 
           // Count distinct retests after departure; a close through distal invalidates the zone.
           let touches = 0, broken = false, inZ = false, lastTouchIdx = -1;
@@ -1117,7 +1140,7 @@
       zones.sort((a, b) => b.score - a.score);
       const bestDemand = zones.find(z => z.type === 'DEMAND');
       const bestSupply = zones.find(z => z.type === 'SUPPLY');
-      const eligibleZones = zones.filter(z => z.score >= 68 && ['FRESH','PENDING'].includes(z.setupState));
+      const eligibleZones = zones.filter(z => z.score >= 78 && z.impulseRatio >= 1.10 && z.baseWidthAtr <= 0.65 && z.structuralBreak && (z.hasFvg || z.sweepConfirmed || z.nestedHTF) && z.sMS >= 18 && ['FRESH','PENDING'].includes(z.setupState));
       const eligibleDemand = eligibleZones.find(z => z.type === 'DEMAND');
       const eligibleSupply = eligibleZones.find(z => z.type === 'SUPPLY');
       const chosen = eligibleDemand && eligibleSupply
@@ -1914,66 +1937,128 @@
       } else if (a.setup) {
         appendChat('ai', `Top Setup: ${a.setup.bias} ${a.setup.zone.pattern} (${a.setup.zone.grade}, ${a.setup.zone.score}/100). Entry ${fmtPrice(a.setup.entry)}, SL ${fmtPrice(a.setup.sl)}, TP1 ${fmtPrice(a.setup.tp1)} (50% + BE), TP2 ${fmtPrice(a.setup.tp2)} (${a.setup.rr}R).`);
       } else {
-        appendChat('ai', 'No valid 4-pillar zone meets threshold right now.');
+        appendChat('ai', 'No high-conviction zone meets the stricter displacement, structure, multi-confluence and lifecycle gates right now.');
       }
+    }
+
+    async function refreshEricVoices() {
+      const select = document.getElementById('cfgEricVoice');
+      const status = document.getElementById('ericVoiceStatus');
+      if (!select) return;
+      const selected = state.ttsVoice || select.value || '';
+      const options = [];
+      try {
+        const nativeTTS = window.Capacitor?.Plugins?.PatwinTTS;
+        if (nativeTTS?.listVoices) {
+          const result = await nativeTTS.listVoices();
+          (result?.voices || []).forEach(v => options.push({
+            value: 'native:' + v.name, label: (v.name || 'Android voice') + ' — ' + (v.locale || 'Android') + (v.networkRequired ? ' (online)' : '')
+          }));
+        }
+      } catch (_) {}
+      if ('speechSynthesis' in window) {
+        try {
+          const browserVoices = window.speechSynthesis.getVoices() || [];
+          browserVoices.forEach(v => options.push({ value: 'browser:' + v.voiceURI, label: v.name + ' — ' + v.lang + ' (WebView)' }));
+        } catch (_) {}
+      }
+      select.innerHTML = '';
+      if (!options.length) {
+        select.add(new Option('System default voice', ''));
+        status.textContent = 'No voice list was exposed by the app. Eric will use the Android system default.';
+      } else {
+        options.forEach(o => select.add(new Option(o.label, o.value)));
+        status.textContent = options.length + ' installed voice option(s) found. Voice availability depends on Android Speech Services.';
+      }
+      if (options.some(o => o.value === selected)) select.value = selected;
+      else {
+        const preferred = options.find(o => /male|daniel|david|alex/i.test(o.label)) || options.find(o => /en[-_ ]?gb/i.test(o.label)) || options[0];
+        if (preferred) select.value = preferred.value;
+      }
+      if (!state.ttsVoice && select.value) {
+        state.ttsVoice = select.value;
+        persist('patwin_eric_voice', { voice: state.ttsVoice, rate: state.ttsRate });
+      }
+    }
+
+    function speakEricWithBrowser(message, requestId) {
+      return new Promise((resolve, reject) => {
+        if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+          reject(new Error('WebView speech is unavailable.'));
+          return;
+        }
+        try {
+          const utterance = new SpeechSynthesisUtterance(message);
+          const voices = window.speechSynthesis.getVoices() || [];
+          const selected = state.ttsVoice || document.getElementById('cfgEricVoice')?.value || '';
+          let voice = null;
+          if (selected.startsWith('browser:')) voice = voices.find(v => 'browser:' + v.voiceURI === selected);
+          if (!voice) voice = voices.find(v => /male|daniel|david|alex/i.test(v.name)) || voices.find(v => /^en(-|_)/i.test(v.lang)) || null;
+          utterance.voice = voice;
+          utterance.lang = voice?.lang || 'en-GB';
+          utterance.pitch = 0.9;
+          utterance.rate = state.ttsRate || 0.96;
+          utterance.volume = 1;
+          let started = false;
+          const startTimer = setTimeout(() => { if (!started) { window.speechSynthesis.cancel(); reject(new Error('Android WebView speech did not start.')); } }, 4500);
+          utterance.onstart = () => { started = true; clearTimeout(startTimer); resolve(true); };
+          utterance.onend = () => { clearTimeout(startTimer); };
+          utterance.onerror = event => { clearTimeout(startTimer); reject(new Error(event.error || 'WebView speech failed.')); };
+          if (requestId !== state.voiceRequestId) { clearTimeout(startTimer); reject(new Error('Speech cancelled.')); return; }
+          window.speechSynthesis.speak(utterance);
+        } catch (error) { reject(error); }
+      });
     }
 
     async function speakEric(text) {
       const message = String(text || state.lastAiReply || '').trim();
       if (!message) { showToast('Ask Eric or run a chart explanation first.', 'amber'); return; }
       stopEricVoice();
-
-      // Prefer the already-installed Android TextToSpeech engine. It starts locally
-      // and avoids waiting for a round trip to Gemini before the first spoken word.
+      const requestId = state.voiceRequestId;
+      const selected = document.getElementById('cfgEricVoice')?.value || state.ttsVoice || '';
+      state.ttsVoice = selected;
+      persist('patwin_eric_voice', { voice: state.ttsVoice, rate: state.ttsRate });
       const nativeTTS = window.Capacitor?.Plugins?.PatwinTTS;
       if (nativeTTS?.speak) {
         try {
-          const task = nativeTTS.speak({ text: message.slice(0, 5800), lang: 'en-GB', rate: 0.96, pitch: 0.82 });
-          state.nativeTtsTask = task;
-          task.catch(error => {
-            if (state.nativeTtsTask === task) {
-              state.nativeTtsTask = null;
-              showToast(error?.message || 'Android voice could not start. Check Google Speech Services.', 'amber');
-            }
+          await nativeTTS.speak({
+            text: message.slice(0, 5800), lang: 'en-GB', rate: state.ttsRate || 0.96, pitch: 0.90,
+            voiceName: selected.startsWith('native:') ? selected.slice(7) : ''
           });
           return;
-        } catch (error) {
-          showToast(error?.message || 'Android voice unavailable; trying browser voice.', 'amber');
+        } catch (nativeError) {
+          if (requestId !== state.voiceRequestId) return;
+          const status = document.getElementById('ericVoiceStatus');
+          if (status) status.textContent = 'Android voice failed; switching to WebView speech…';
         }
       }
-
-      // Browser/WebView speech is also local and starts immediately; do not wait
-      // for a remote generated audio file before speaking.
-      if ('speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
-        try {
-          const utterance = new SpeechSynthesisUtterance(message);
-          const voices = window.speechSynthesis.getVoices();
-          utterance.voice = voices.find(v => /male|daniel|david|alex|google uk english male/i.test(v.name)) || voices.find(v => /^en(-|_)/i.test(v.lang)) || null;
-          utterance.lang = 'en-GB';
-          utterance.pitch = 0.82; utterance.rate = 0.96; utterance.volume = 1;
-          utterance.onerror = () => showToast('Device speech failed. Check Android Text-to-Speech settings.', 'amber');
-          window.speechSynthesis.speak(utterance);
-          return;
-        } catch (_) {}
+      try {
+        await speakEricWithBrowser(message, requestId);
+        return;
+      } catch (browserError) {
+        if (requestId !== state.voiceRequestId) return;
       }
-
-      // Last resort only: remote Gemini TTS can sound richer, but has network
-      // latency. It is intentionally not on the normal Android speak path.
-      if (state.workerUrl) {
+      // Remote generated speech is the final fallback, not the normal startup path.
+      if (state.workerUrl && requestId === state.voiceRequestId) {
         try {
-          const response = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/tts`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: message.slice(0, 5800) }) });
+          const response = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/tts`, {
+            method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: message.slice(0, 5800) })
+          });
           if (!response.ok) throw new Error('Eric voice service unavailable');
           const blob = await response.blob(), url = URL.createObjectURL(blob), audio = new Audio(url);
           state.ttsAudio = audio;
           audio.onended = () => { URL.revokeObjectURL(url); state.ttsAudio = null; };
-          audio.onerror = () => { URL.revokeObjectURL(url); state.ttsAudio = null; showToast('Audio playback failed on this device.', 'amber'); };
+          audio.onerror = () => { URL.revokeObjectURL(url); state.ttsAudio = null; showToast('Eric audio playback failed.', 'amber'); };
           await audio.play();
           return;
-        } catch (error) { showToast(error.message || 'Eric voice is unavailable.', 'amber'); }
+        } catch (error) { showToast(error.message || 'Eric voice is unavailable.', 'amber'); return; }
       }
-      showToast('Speech is unavailable. Enable Android Text-to-Speech / Speech Services by Google.', 'amber');
+      showToast('Eric could not start speech. Check the selected Android speech engine and media volume.', 'amber');
     }
+
     function stopEricVoice() {
+      state.voiceRequestId = (state.voiceRequestId || 0) + 1;
       if (state.ttsAudio) { try { state.ttsAudio.pause(); state.ttsAudio.currentTime = 0; } catch (_) {} state.ttsAudio = null; }
       if ('speechSynthesis' in window) window.speechSynthesis.cancel();
       const nativeTTS = window.Capacitor?.Plugins?.PatwinTTS;
@@ -2048,10 +2133,16 @@
       document.getElementById('cfgTwelveKey').value = state.twelveKey;
       document.getElementById('cfgWorkerUrl').value = state.workerUrl;
       document.getElementById('cfgNewsBuf').value = state.newsBufferMin;
+      document.getElementById('cfgEricRate').value = state.ttsRate || 0.96;
+      document.getElementById('cfgEricRateValue').textContent = (state.ttsRate || 0.96).toFixed(2) + '×';
       document.getElementById('settingsModal').classList.remove('hidden');
+      refreshEricVoices();
     }
 
     function initEvents() {
+      setTimeout(refreshEricVoices, 900);
+      setTimeout(refreshEricVoices, 2400);
+      if ('speechSynthesis' in window) window.speechSynthesis.onvoiceschanged = refreshEricVoices;
       document.querySelectorAll('.nav-tab').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
       document.getElementById('openSettingsBtn').addEventListener('click', openSettings);
       document.getElementById('feedStatusBtn').addEventListener('click', openSettings);
@@ -2073,12 +2164,24 @@
           loadMarketData(true);
         } catch (error) { status.textContent = error.message || 'Worker connection failed.'; }
       });
+      document.getElementById('refreshEricVoicesBtn').addEventListener('click', refreshEricVoices);
+      document.getElementById('cfgEricRate').addEventListener('input', e => {
+        state.ttsRate = Number(e.target.value) || 0.96;
+        document.getElementById('cfgEricRateValue').textContent = state.ttsRate.toFixed(2) + '×';
+      });
+      document.getElementById('cfgEricVoice').addEventListener('change', e => {
+        state.ttsVoice = e.target.value;
+        persist('patwin_eric_voice', { voice: state.ttsVoice, rate: state.ttsRate });
+      });
+      document.getElementById('testEricVoiceBtn').addEventListener('click', () => speakEric('Hello. This is Eric. Your selected voice is ready.'));
       document.getElementById('saveSettingsBtn').addEventListener('click', () => {
         state.feedSource = document.getElementById('cfgFeedSource').value;
         state.twelveKey = document.getElementById('cfgTwelveKey').value.trim();
         state.workerUrl = document.getElementById('cfgWorkerUrl').value.trim();
         state.newsBufferMin = Math.max(5, Number(document.getElementById('cfgNewsBuf').value) || 30);
         persist('pipnex_v3_cfg', { feedSource: state.feedSource, twelveKey: state.twelveKey, workerUrl: state.workerUrl, newsBufferMin: state.newsBufferMin });
+        state.ttsVoice = document.getElementById('cfgEricVoice').value || state.ttsVoice;
+        persist('patwin_eric_voice', { voice: state.ttsVoice, rate: state.ttsRate });
         document.getElementById('settingsModal').classList.add('hidden');
         loadMarketData(true);
       });

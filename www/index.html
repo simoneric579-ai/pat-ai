@@ -1826,29 +1826,63 @@
       const message = String(text || state.lastAiReply || '').trim();
       if (!message) { showToast('Ask Eric or run a chart explanation first.', 'amber'); return; }
       stopEricVoice();
+
+      // Prefer the already-installed Android TextToSpeech engine. It starts locally
+      // and avoids waiting for a round trip to Gemini before the first spoken word.
+      const nativeTTS = window.Capacitor?.Plugins?.PatwinTTS;
+      if (nativeTTS?.speak) {
+        try {
+          const task = nativeTTS.speak({ text: message.slice(0, 5800), lang: 'en-GB', rate: 0.96, pitch: 0.82 });
+          state.nativeTtsTask = task;
+          task.catch(error => {
+            if (state.nativeTtsTask === task) {
+              state.nativeTtsTask = null;
+              showToast(error?.message || 'Android voice could not start. Check Google Speech Services.', 'amber');
+            }
+          });
+          return;
+        } catch (error) {
+          showToast(error?.message || 'Android voice unavailable; trying browser voice.', 'amber');
+        }
+      }
+
+      // Browser/WebView speech is also local and starts immediately; do not wait
+      // for a remote generated audio file before speaking.
+      if ('speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
+        try {
+          const utterance = new SpeechSynthesisUtterance(message);
+          const voices = window.speechSynthesis.getVoices();
+          utterance.voice = voices.find(v => /male|daniel|david|alex|google uk english male/i.test(v.name)) || voices.find(v => /^en(-|_)/i.test(v.lang)) || null;
+          utterance.lang = 'en-GB';
+          utterance.pitch = 0.82; utterance.rate = 0.96; utterance.volume = 1;
+          utterance.onerror = () => showToast('Device speech failed. Check Android Text-to-Speech settings.', 'amber');
+          window.speechSynthesis.speak(utterance);
+          return;
+        } catch (_) {}
+      }
+
+      // Last resort only: remote Gemini TTS can sound richer, but has network
+      // latency. It is intentionally not on the normal Android speak path.
       if (state.workerUrl) {
         try {
-          const response = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/tts`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: message.slice(0, 5800) }) });
-          if (!response.ok) { const err = await response.json().catch(() => ({})); throw new Error(err.error || 'Eric voice service unavailable'); }
+          const response = await fetch(`${state.workerUrl.replace(/\\/$/, '')}/api/tts`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: message.slice(0, 5800) }) });
+          if (!response.ok) throw new Error('Eric voice service unavailable');
           const blob = await response.blob(), url = URL.createObjectURL(blob), audio = new Audio(url);
           state.ttsAudio = audio;
           audio.onended = () => { URL.revokeObjectURL(url); state.ttsAudio = null; };
           audio.onerror = () => { URL.revokeObjectURL(url); state.ttsAudio = null; showToast('Audio playback failed on this device.', 'amber'); };
           await audio.play();
           return;
-        } catch (error) { showToast(error.message || 'Gemini voice unavailable; using device voice.', 'amber'); }
+        } catch (error) { showToast(error.message || 'Eric voice is unavailable.', 'amber'); }
       }
-      if ('speechSynthesis' in window) {
-        const utterance = new SpeechSynthesisUtterance(message);
-        const voices = window.speechSynthesis.getVoices();
-        utterance.voice = voices.find(v => /male|daniel|david|alex|google uk english male/i.test(v.name)) || null;
-        utterance.pitch = 0.78; utterance.rate = 0.94; utterance.volume = 1;
-        window.speechSynthesis.speak(utterance);
-      } else showToast('Speech is not available in this Android WebView.', 'amber');
+      showToast('Speech is unavailable. Enable Android Text-to-Speech / Speech Services by Google.', 'amber');
     }
     function stopEricVoice() {
       if (state.ttsAudio) { try { state.ttsAudio.pause(); state.ttsAudio.currentTime = 0; } catch (_) {} state.ttsAudio = null; }
       if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      const nativeTTS = window.Capacitor?.Plugins?.PatwinTTS;
+      if (nativeTTS?.stop) nativeTTS.stop().catch(() => {});
+      state.nativeTtsTask = null;
     }
     async function explainChartAloud() {
       if (!state.analysis || !state.candles.length) { showToast('Verified chart data is required before Eric can explain it.', 'amber'); return; }

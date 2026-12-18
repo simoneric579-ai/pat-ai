@@ -1147,7 +1147,11 @@
         const res = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/candles?symbol=${encodeURIComponent(m.twelve)}&tf=${encodeURIComponent(tf)}&limit=${encodeURIComponent(Math.min(500, Math.max(140, limit)))}`, { credentials: 'include', headers: candleHeaders });
         if (!res.ok) {
           let detail = '';
-          try { const body = await res.clone().json(); detail = body.error || body.message || ''; } catch (_) {}
+          try {
+            const body = await res.clone().json();
+            detail = body.error || body.message || '';
+            if (body.auth_debug) detail += ` [auth header: ${body.auth_debug.authorization_header_present ? 'yes' : 'no'}; bearer: ${body.auth_debug.bearer_token_present ? 'yes' : 'no'}; cookie: ${body.auth_debug.session_cookie_present ? 'yes' : 'no'}]`;
+          } catch (_) {}
           throw new Error(`Worker HTTP ${res.status}${detail ? ': ' + detail : ''}`);
         }
         const d = await res.json();

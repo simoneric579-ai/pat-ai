@@ -1865,7 +1865,7 @@
       // latency. It is intentionally not on the normal Android speak path.
       if (state.workerUrl) {
         try {
-          const response = await fetch(`${state.workerUrl.replace(/\\/$/, '')}/api/tts`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: message.slice(0, 5800) }) });
+          const response = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/tts`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: message.slice(0, 5800) }) });
           if (!response.ok) throw new Error('Eric voice service unavailable');
           const blob = await response.blob(), url = URL.createObjectURL(blob), audio = new Audio(url);
           state.ttsAudio = audio;

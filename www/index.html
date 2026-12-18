@@ -1258,7 +1258,6 @@
         } else { state.htfAnalysis = null; }
         document.getElementById('lastUpdatedText').textContent = `Updated ${new Date().toLocaleTimeString()} • ${state.candles.length} verified candles • ${state.dataSource || 'verified feed'}${ltfRes.asOf ? ' • source time ' + new Date(ltfRes.asOf).toLocaleTimeString() : ''}${ltfRes.feedStatus === 'cached' ? ' (provider cache)' : ''}`;
         if (toastOnOk) showToast(`Live ${state.pair} (${state.tf} + ${htf}) loaded`);
-        return true;
       } catch (err) {
         state.candles = [];
         state.htfCandles = [];
@@ -1287,6 +1286,7 @@
       connectLiveWebSocket(state.pair, state.tf);
       syncLiveCalendar();
       if (!state.equityChart) runRealBacktest();
+      return true;
     }
 
     function pushSignal(a) {

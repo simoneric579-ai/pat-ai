@@ -1028,7 +1028,7 @@
           const bLow = Math.min(...base.map(c => c.low));
           const baseRange = bHigh - bLow;
           const baseBodies = base.map(c => Math.abs(c.close - c.open));
-          if (baseRange > atr * 0.65 || baseBodies.some(v => v > atr * 0.48)) continue;
+          if (baseRange > atr * 0.82 || baseBodies.some(v => v > atr * 0.58)) continue;
           const baseMid = (bHigh + bLow) / 2;
           if (baseRange < atr * 0.06) continue;
 
@@ -1041,7 +1041,7 @@
               ? (c.close - c.low) / range
               : (c.high - c.close) / range;
             const bodyRatio = body / atr;
-            if (bodyRatio >= 1.10 && range / atr >= 1.20 && closeStrength >= 0.80) {
+            if (bodyRatio >= 0.90 && range / atr >= 1.05 && closeStrength >= 0.76) {
               departureIdx = d; isBull = c.close > c.open; displacement = bodyRatio; break;
             }
           }
@@ -1071,7 +1071,7 @@
           const distal = isBull ? bLow : bHigh;
           const zoneLow = Math.min(proximal, distal), zoneHigh = Math.max(proximal, distal);
           const zoneWidth = zoneHigh - zoneLow;
-          if (zoneWidth <= 0 || zoneWidth > atr * 0.65) continue;
+          if (zoneWidth <= 0 || zoneWidth > atr * 0.82) continue;
 
           // Count distinct retests after departure; a close through distal invalidates the zone.
           let touches = 0, broken = false, inZ = false, lastTouchIdx = -1;
@@ -1140,7 +1140,7 @@
       zones.sort((a, b) => b.score - a.score);
       const bestDemand = zones.find(z => z.type === 'DEMAND');
       const bestSupply = zones.find(z => z.type === 'SUPPLY');
-      const eligibleZones = zones.filter(z => z.score >= 78 && z.impulseRatio >= 1.10 && z.baseWidthAtr <= 0.65 && z.structuralBreak && (z.hasFvg || z.sweepConfirmed || z.nestedHTF) && z.sMS >= 18 && ['FRESH','PENDING'].includes(z.setupState));
+      const eligibleZones = zones.filter(z => z.score >= 68 && ['FRESH','PENDING'].includes(z.setupState));
       const eligibleDemand = eligibleZones.find(z => z.type === 'DEMAND');
       const eligibleSupply = eligibleZones.find(z => z.type === 'SUPPLY');
       const chosen = eligibleDemand && eligibleSupply

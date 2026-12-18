@@ -2249,8 +2249,9 @@
         if (!state.isDragging) {
           const rect = canvas.getBoundingClientRect();
           const plotW = Math.max(1, rect.width - 78);
-          const visible = Math.max(1, Math.min(state.viewCount, state.candles.length - Math.max(0, state.candles.length - state.viewOffset - state.viewCount)));
-          const start = Math.max(0, state.candles.length - state.viewOffset - state.viewCount);
+          const end = Math.max(20, state.candles.length - state.viewOffset);
+          const start = Math.max(0, end - state.viewCount);
+          const visible = Math.max(1, end - start);
           const local = Math.floor(((e.clientX - rect.left - 10) / plotW) * visible);
           state.hoverIdx = e.clientX - rect.left < 10 || e.clientX - rect.left > rect.width - 68 ? -1 : start + Math.max(0, Math.min(visible - 1, local));
           state.hoverY = e.clientY - rect.top;

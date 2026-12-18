@@ -37,8 +37,8 @@ function timingSafeEqualStr(a:string,b:string):boolean{const x=new TextEncoder()
 const enc=(b:Uint8Array)=>{let s="";for(let i=0;i<b.length;i+=32768)s+=String.fromCharCode(...b.subarray(i,i+32768));return btoa(s)};
 async function ai(env:Env,contents:unknown[],system:string,schema?:any){
  if(!env.GEMINI_API_KEY)throw Error("AI_PROVIDER_UNAVAILABLE: GEMINI_API_KEY is not configured.");
- const cfg:any={temperature:.25};if(schema){cfg.responseMimeType="application/json";cfg.responseSchema=schema;}
  const model=env.GEMINI_MODEL||"gemini-2.5-flash";
+ const cfg:any={temperature:.2};if(/^gemini-2\.5/.test(model))cfg.thinkingConfig={thinkingBudget:8192};if(schema){cfg.responseMimeType="application/json";cfg.responseSchema=schema;}
  let lastError="request failed";
  for(let attempt=0;attempt<3;attempt++){
   try{
@@ -315,8 +315,8 @@ async function geminiTTS(req:Request,env:Env){
  const b:any=await req.json().catch(()=>null),text=String(b?.text||"").trim();
  if(!text)return json({error:"Speech text is required."},400);
  if(text.length>6000)return json({error:"Speech text is too long. Send a shorter explanation."},413);
- const model=env.GEMINI_TTS_MODEL||"gemini-2.5-flash-preview-tts",voice="Kore";
- const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},body:JSON.stringify({contents:[{role:"user",parts:[{text:"Speak this exactly as a warm, natural, confident female financial-market analyst. Use clear international English, a friendly conversational delivery, steady moderate pace, reassuring but professional tone. Do not add or omit words.\n\n"+text}]}],generationConfig:{responseModalities:["AUDIO"],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:voice}},languageCode:"en-US"}}})});
+ const model=env.GEMINI_TTS_MODEL||"gemini-2.5-flash-preview-tts",voice="Algenib";
+ const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},body:JSON.stringify({contents:[{role:"user",parts:[{text:"Speak this exactly as Eric, a deep, resonant, mature male market analyst. Use clear international English, a confident conversational delivery, steady deliberate pace, calm authority and a warm professional tone. Do not add or omit words.\n\n"+text}]}],generationConfig:{responseModalities:["AUDIO"],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:voice}},languageCode:"en-US"}}})});
  const d:any=await r.json().catch(()=>({}));
  if(!r.ok)return json({error:"Gemini speech service "+r.status+": "+(d.error?.message||"request failed")},502);
  const encoded=d.candidates?.[0]?.content?.parts?.find((p:any)=>p.inlineData?.data)?.inlineData?.data;
@@ -325,7 +325,7 @@ async function geminiTTS(req:Request,env:Env){
  const wav=new Uint8Array(44+raw.length),v=new DataView(wav.buffer);
  const put=(o:number,s:string)=>{for(let i=0;i<s.length;i++)wav[o+i]=s.charCodeAt(i);};
  put(0,"RIFF");v.setUint32(4,36+raw.length,true);put(8,"WAVE");put(12,"fmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,24000,true);v.setUint32(28,48000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);put(36,"data");v.setUint32(40,raw.length,true);wav.set(raw,44);
- return new Response(wav,{status:200,headers:{"Content-Type":"audio/wav","Cache-Control":"no-store","Access-Control-Allow-Origin":"*"}});
+ return new Response(wav,{status:200,headers:{"Content-Type":"audio/wav","Cache-Control":"no-store",...CORS}});
 }
 async function chat(req:Request,env:Env){const b:any=await req.json().catch(()=>null);if(!b||typeof b.message!=="string"||!b.message.trim())return json({error:"Message required."},400);const hist=Array.isArray(b.history)?b.history.slice(-10).filter((m:any)=>m&&["user","assistant"].includes(m.role)&&typeof m.text==="string").map((m:any)=>({role:m.role==="assistant"?"model":"user",parts:[{text:m.text.slice(0,4000)}]})):[];const mc=b.marketContext&&typeof b.marketContext==="object"?b.marketContext:{};const candles=Array.isArray(mc.candles)?mc.candles.slice(-60).filter((c:any)=>c&&Number.isFinite(Number(c.open))&&Number.isFinite(Number(c.high))&&Number.isFinite(Number(c.low))&&Number.isFinite(Number(c.close))).map((c:any)=>({datetime:String(c.datetime||""),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close),volume:c.volume==null?undefined:Number(c.volume)})):[];const tfData=mc.timeframes&&typeof mc.timeframes==="object"?Object.entries(mc.timeframes).filter(([k,v])=>["H4","H1","M15","M5"].includes(k)&&Array.isArray(v)).map(([k,v])=>k+" verified OHLC: "+JSON.stringify((v as any[]).slice(-40))):[];const intelligence={...analyzeMarketIntelligence(candles),institutional_structure:analyzeInstitutionalStructure(candles)};const context=["Advanced OHLC and order-flow proxy analysis: "+JSON.stringify(intelligence),tfData.length?"Multi-timeframe context (verified supplied candles): "+tfData.join("\n"):"No multi-timeframe candle context supplied.",mc.symbol?"Selected market: "+String(mc.symbol):"",mc.timeframe?"Timeframe: "+String(mc.timeframe):"",Number.isFinite(Number(mc.currentPrice))?"Verified current price: "+Number(mc.currentPrice):"No verified current price supplied.",candles.length?"Verified OHLC candles (oldest to newest): "+JSON.stringify(candles):"No candle data supplied; do not invent prices.",mc.activeSetup?"Active setup: "+JSON.stringify(mc.activeSetup).slice(0,3000):"No active setup.",b.activeSetup?"Active setup: "+JSON.stringify(b.activeSetup).slice(0,4000):"",b.newsContext?"News context: "+String(b.newsContext).slice(0,2500):""].filter(Boolean).join("\n");const reply=await ai(env,[...hist,{role:"user",parts:[{text:context+"\nQuestion: "+b.message.slice(0,4000)}]}],"You are Eric AI, Patwin AI's calm, highly capable male trading mentor. Answer with the depth and continuity of a senior institutional market analyst while remaining conversational. Answer the user's actual question first, then explain the reasoning in a clear sequence. Use only supplied verified market context. For market questions, reason through: (1) live price and candle freshness, (2) H4 directional context, (3) H1 swing structure and BOS/CHOCH, (4) M15 supply/demand origin and DBR/RBR/DBD/RBD quality, (5) liquidity pools and recent sweep/reclaim candidates, (6) displacement, imbalance/FVG and mitigation, (7) M5 trigger or the exact confirmation still missing, and (8) invalidation and risk. Distinguish observed OHLC facts from interpretations and explicitly state when a timeframe was not supplied; never imply that missing timeframe evidence was checked. Explain why a zone is strong or weak using freshness, base width, departure displacement relative to ATR, mitigation, structure, premium/discount and liquidity context. Use order-flow proxy language only: OHLC candle pressure is not executed-trade delta, footprint, depth-of-market or proof of institutional orders. Give a concise verdict, then detailed evidence, bullish case, bearish counter-case, what would confirm the idea, what invalidates it, and a practical next step. If the user asks for an entry plan, provide entry, stop and targets only when supported by verified prices; otherwise give a conditional pending trigger without pretending it is active. Never invent prices, candles, zones, news or events, never claim an order was placed, and never promise profits. Preserve conversational context and ask at most one focused follow-up only when essential. Prioritize capital protection.");return json({assistant:"Eric",reply});}
 
@@ -665,7 +665,7 @@ function intervalSeconds(i:string){const m:Record<string,number>={"1min":60,"5mi
 function cacheTtl(i:string){
  // Cache completed OHLC snapshots close to their natural candle cadence.
  // Quote freshness is checked separately; cached candles never make an old quote valid.
- const seconds:Record<string,number>={"1min":30,"5min":90,"15min":180,"30min":300,"45min":450,"1h":600,"2h":900,"4h":1800,"1day":3600};
+ const seconds:Record<string,number>={"1min":10,"5min":15,"15min":20,"30min":25,"45min":30,"1h":30,"2h":60,"4h":90,"1day":180};
  return seconds[i]||90;
 }
 async function providerCached(env:Env,key:string,ttl:number,loader:()=>Promise<any>,forceRefresh=false){
@@ -1352,7 +1352,7 @@ if(u.pathname==="/api/candles"&&request.method==="GET"){
  const intervals:Record<string,string>={M15:"15min",H1:"1h",H4:"4h",D1:"1day"};
  if(!/^[A-Z0-9]{3,20}$/.test(symbol)||!intervals[tf])return json({error:"Valid symbol and timeframe are required."},400);
  try{
-  const rows=await fetchLiveCandles(env,symbol,intervals[tf],140,true);
+  const rows=await fetchLiveCandles(env,symbol,intervals[tf],140,false);
   if(rows.feedStale||rows.length<30)return json({error:"Fresh verified candles are unavailable.",feed_status:rows.feedStale?"stale":"insufficient",source:rows.feedSource||"unknown",analysis_allowed:false},503);
   const candles=rows.map((c:any,i:number)=>({time:new Date(c.datetime).getTime(),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close),vol:Number(c.volume||0),idx:i}));
   if(candles.some((c:any)=>![c.time,c.open,c.high,c.low,c.close].every(Number.isFinite)))return json({error:"Provider returned invalid OHLC candles.",feed_status:"invalid",analysis_allowed:false},502);
@@ -1362,7 +1362,7 @@ if(u.pathname==="/api/candles"&&request.method==="GET"){
 if(u.pathname==="/api/analyze"&&request.method==="POST"){
  const b:any=await request.json().catch(()=>null);
  if(!b||typeof b.question!=="string"||!b.question.trim())return json({error:"Question required."},400);
- const bridged=new Request(request.url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:b.question,marketContext:{symbol:b.pair,timeframe:b.tf,activeSetup:b.analysis||null}})});
+ const bridged=new Request(request.url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:b.question,marketContext:{symbol:b.pair,timeframe:b.tf,currentPrice:Number.isFinite(Number(b.currentPrice))?Number(b.currentPrice):undefined,candles:Array.isArray(b.candles)?b.candles.slice(-60):[],timeframes:b.timeframes&&typeof b.timeframes==="object"?b.timeframes:{},activeSetup:b.analysis||null}})});
  return await chat(bridged,env);
 }
 if(u.pathname==="/api/calendar"&&request.method==="GET"){

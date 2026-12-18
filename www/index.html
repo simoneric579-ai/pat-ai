@@ -672,10 +672,10 @@
       };
     }));
     MARKETS['XAU/USD'].digits = 2;
-    const TIMEFRAMES = ['M15', 'H1', 'H4', 'D1'];
-    const HTF_OF = { M15: 'H4', H1: 'H4', H4: 'D1', D1: 'D1' };
-    const BINANCE_TF = { M15: '15m', H1: '1h', H4: '4h', D1: '1d' };
-    const TWELVE_TF = { M15: '15min', H1: '1h', H4: '4h', D1: '1day' };
+    const TIMEFRAMES = ['M5', 'M15', 'M30', 'H1', 'H4', 'D1'];
+    const HTF_OF = { M5: 'H1', M15: 'H4', M30: 'H4', H1: 'H4', H4: 'D1', D1: 'D1' };
+    const BINANCE_TF = { M5: '5m', M15: '15m', M30: '30m', H1: '1h', H4: '4h', D1: '1d' };
+    const TWELVE_TF = { M5: '5min', M15: '15min', M30: '30min', H1: '1h', H4: '4h', D1: '1day' };
 
     const DEFAULT_WORKER_URL = 'https://pat-ai.simoneric579.workers.dev';
     const state = {
@@ -1191,7 +1191,7 @@
     function renderSelectors() {
       const pw = document.getElementById('pairButtons');
       const selectedGroup = Object.entries(MARKET_GROUPS).find(([,pairs]) => pairs.includes(state.pair))?.[0] || 'Forex majors';
-      pw.innerHTML = `<input id="marketSearch" type="search" aria-label="Search markets" placeholder="Search 89+ markets" class="w-32 sm:w-40 bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white" /><select id="marketSelect" aria-label="Select market" class="max-w-[190px] bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white">${Object.entries(MARKET_GROUPS).map(([group,pairs]) => `<optgroup label="${group}">${pairs.map(p => `<option value="${p}" ${p === state.pair ? 'selected' : ''}>${p}</option>`).join('')}</optgroup>`).join('')}</select>`;
+      pw.innerHTML = `<input id="marketSearch" type="search" aria-label="Search markets" placeholder="Search 92+ markets" class="w-32 sm:w-40 bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white" /><select id="marketSelect" aria-label="Select market" class="max-w-[190px] bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white">${Object.entries(MARKET_GROUPS).map(([group,pairs]) => `<optgroup label="${group}">${pairs.map(p => `<option value="${p}" ${p === state.pair ? 'selected' : ''}>${p}</option>`).join('')}</optgroup>`).join('')}</select>`;
       const marketSelect = pw.querySelector('#marketSelect'), marketSearch = pw.querySelector('#marketSearch');
       marketSelect.addEventListener('change', () => { state.pair = marketSelect.value; loadMarketData(false); });
       marketSearch.addEventListener('input', () => {
@@ -1690,7 +1690,7 @@
       el.textContent = text; log.appendChild(el); log.scrollTop = log.scrollHeight; if (role === 'ai') state.lastAiReply = text;
     }
 
-    async function askAnalyst(q) {
+    async function askAnalyst(q, extraTimeframes = null) {
       if (!q.trim()) return; appendChat('user', q); document.getElementById('analystInput').value = '';
       if (state.workerUrl && state.analysis) {
         try {
@@ -1698,6 +1698,7 @@
           const toRows = rows => (rows || []).slice(-60).map(c => ({ datetime: new Date(c.time).toISOString(), open: c.open, high: c.high, low: c.low, close: c.close, volume: c.vol || 0 }));
           const tfRows = { [state.tf]: toRows(state.candles) };
           if (state.htfCandles?.length) tfRows[HTF_OF[state.tf]] = toRows(state.htfCandles);
+          if (extraTimeframes && typeof extraTimeframes === 'object') Object.assign(tfRows, extraTimeframes);
           const r = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/analyze`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q, pair: state.pair, tf: state.tf, analysis: state.analysis, candles: toRows(state.candles), timeframes: tfRows, currentPrice: current?.close }) });
           if (r.ok) { const d = await r.json(); if (d.reply) { appendChat('ai', d.reply); state.lastAiReply = d.reply; await speakEric(d.reply); return; } }
         } catch (_) {}
@@ -1747,8 +1748,17 @@
     }
     async function explainChartAloud() {
       if (!state.analysis || !state.candles.length) { showToast('Verified chart data is required before Eric can explain it.', 'amber'); return; }
-      await askAnalyst('Eric, give me a full institutional chart briefing for the selected market. Explain the verified current candle and data freshness, higher-timeframe context, market structure and BOS/CHOCH, premium or discount, supply and demand zones and their freshness/mitigation, liquidity pools and any sweep, displacement and FVG, candle-based order-flow proxies, the strongest bullish and bearish scenarios, exact pending entry/stop/targets only if defensible, invalidation, news risk, and what confirmation is still missing. Clearly separate observed facts from interpretation and explain every conclusion in plain language.');
-      if (state.lastAiReply) await speakEric(state.lastAiReply);
+      const toRows = rows => (rows || []).slice(-60).map(c => ({ datetime: new Date(c.time).toISOString(), open: c.open, high: c.high, low: c.low, close: c.close, volume: c.vol || 0 }));
+      const tfRows = {};
+      const names = ['H4', 'H1', 'M15', 'M5'];
+      await Promise.all(names.map(async tf => {
+        try {
+          if (tf === state.tf) tfRows[tf] = toRows(state.candles);
+          else if (tf === HTF_OF[state.tf] && state.htfCandles?.length) tfRows[tf] = toRows(state.htfCandles);
+          else { const result = await fetchCandles(state.pair, tf, 80); tfRows[tf] = toRows(result.candles); }
+        } catch (_) { /* Eric must explicitly disclose any timeframe that could not be verified. */ }
+      }));
+      await askAnalyst('Eric, give me a full institutional chart briefing for the selected market. Use the supplied H4, H1, M15 and M5 candles where available. Explain the verified current price and candle freshness, higher-timeframe context, market structure and BOS/CHOCH, premium or discount, supply and demand zones and their freshness/mitigation, liquidity pools and any sweep, displacement and FVG, candle-based order-flow proxies, the strongest bullish and bearish scenarios, exact pending entry/stop/targets only if defensible, invalidation, news risk, and what confirmation is still missing. Clearly separate observed facts from interpretation, identify any missing timeframe, and explain every conclusion in plain language.', tfRows);
     }
 
     async function runChartScan() {

@@ -1158,7 +1158,7 @@
         const buf = Math.max(curAtr * 0.12, chosen.baseWidthAtr * curAtr * 0.08);
         const entry = chosen.proximal;
         const sl = chosen.type === 'DEMAND' ? chosen.distal - buf : chosen.distal + buf;
-        const riskDist = Math.max(Math.abs(entry - sl), curAtr * 0.08);
+        const riskDist = Math.abs(entry - sl);
         const tp1 = chosen.type === 'DEMAND' ? entry + riskDist * 1.5 : entry - riskDist * 1.5;
         const tp2 = chosen.type === 'DEMAND' ? Math.max(ms.swingHigh, entry + riskDist * 3.0) : Math.min(ms.swingLow, entry - riskDist * 3.0);
         const rr = Math.abs(tp2 - entry) / riskDist;

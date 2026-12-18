@@ -1349,10 +1349,11 @@ if(u.pathname==="/api/candles"&&request.method==="GET"){
  const rawSymbol=String(u.searchParams.get("symbol")||"").toUpperCase();
  const symbol=rawSymbol.replace(/[^A-Z0-9]/g,"");
  const tf=String(u.searchParams.get("tf")||"H1").toUpperCase();
+ const limit=Math.min(500,Math.max(140,Number(u.searchParams.get("limit"))||140));
  const intervals:Record<string,string>={M5:"5min",M15:"15min",M30:"30min",H1:"1h",H4:"4h",D1:"1day"};
  if(!/^[A-Z0-9]{3,20}$/.test(symbol)||!intervals[tf])return json({error:"Valid symbol and timeframe are required."},400);
  try{
-  const rows=await fetchLiveCandles(env,symbol,intervals[tf],140,false);
+  const rows=await fetchLiveCandles(env,symbol,intervals[tf],limit,false);
   if(rows.feedStale||rows.length<30)return json({error:"Fresh verified candles are unavailable.",feed_status:rows.feedStale?"stale":"insufficient",source:rows.feedSource||"unknown",analysis_allowed:false},503);
   const candles=rows.map((c:any,i:number)=>({time:new Date(c.datetime).getTime(),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close),vol:Number(c.volume||0),idx:i}));
   if(candles.some((c:any)=>![c.time,c.open,c.high,c.low,c.close].every(Number.isFinite)))return json({error:"Provider returned invalid OHLC candles.",feed_status:"invalid",analysis_allowed:false},502);

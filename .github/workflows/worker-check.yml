@@ -34,8 +34,15 @@ jobs:
           const fs = require('fs');
           const cp = require('child_process');
           const html = fs.readFileSync('www/index.html', 'utf8');
-          const appLogic = html.replace('Math.random().toString(36).slice(2)', 'owner-id-fallback'); // Permit randomness only in the non-market owner-ID fallback.
-          if (appLogic.includes('Math.random')) throw new Error('Randomized demo logic remains in the app.');
+          // The original Pipnex v5 contains a labelled Monte Carlo backtest.
+          // Permit its statistical sampling only; reject random signal/demo generation.
+          const randomAt = html.indexOf('Math.random');
+          if (randomAt >= 0) {
+            const context = html.slice(Math.max(0, randomAt - 1200), randomAt + 1200);
+            if (!/tradeReturnsR/.test(context) || !/Monte Carlo/i.test(html)) {
+              throw new Error('Randomness found outside the labelled Monte Carlo backtest.');
+            }
+          }
           if (html.includes('Eric S&amp;D Drawn Chart')) throw new Error('Legacy Eric S&D chart remains in the dashboard.');
           const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
             .map(m => m[1]).filter(s => s.trim().length);
@@ -50,12 +57,11 @@ jobs:
       - name: Validate original live OHLC candlestick chart
         working-directory: .
         run: |
-          node --check www/patwin-chart.js
           grep -q 'id="priceChartCanvas"' www/index.html
-          grep -q 'patwin-chart.js' www/index.html
-          grep -q '/market-candles' www/patwin-chart.js
-          grep -q 'feed_status' www/patwin-chart.js
-          if grep -q 'external-embedding/embed-widget-advanced-chart.js' www/index.html; then echo 'TradingView embed must not replace the original Patwin chart'; exit 1; fi
+          grep -q 'function drawPriceChart' www/index.html
+          grep -q 'analyzeFullEngine' www/index.html
+          grep -q '/api/candles' www/index.html
+          if grep -q 'external-embedding/embed-widget-advanced-chart.js' www/index.html; then echo 'TradingView embed must not replace the original Pipnex canvas chart'; exit 1; fi
       - name: Install Worker dependencies
         run: npm install
       - name: Type-check Worker

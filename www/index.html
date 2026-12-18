@@ -1508,7 +1508,7 @@
         mcEl.innerHTML = `<div class="col-span-full text-center text-slate-400">Need ≥ 2 backtest trades for 500-path Monte Carlo simulation (lower min score or import more CSV bars).</div>`;
       }
 
-      document.getElementById('eaBlueprintCode').textContent = JSON.stringify({ engine: 'Patwin v3 4-Pillar S&D', pair: state.pair, tf: state.tf, minScore, partialTpAtR: usePartial ? tp1R : null, runnerTpR: tp2R, trades: tot, netPct: Number(netPct.toFixed(2)), maxDDPct: Number(maxDD.toFixed(2)) }, null, 2);
+      document.getElementById('eaBlueprintCode').textContent = JSON.stringify({ engine: 'Patwin AI v5 4-Pillar S&D', pair: state.pair, tf: state.tf, minScore, partialTpAtR: usePartial ? tp1R : null, runnerTpR: tp2R, trades: tot, netPct: Number(netPct.toFixed(2)), maxDDPct: Number(maxDD.toFixed(2)) }, null, 2);
 
       const ctx = document.getElementById('equityChart').getContext('2d');
       if (state.equityChart) state.equityChart.destroy();

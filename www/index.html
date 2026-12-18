@@ -2020,8 +2020,8 @@
       initEvents(); updateCalculator(); renderAlerts(); renderPropPass(); updateSessionAndNews();
       appendChat('ai', 'Eric AI online. Expanded multi-asset coverage is ready. I will distinguish verified OHLC facts from interpretation and explain S&D, structure, liquidity, price action and order-flow proxies.');
       loadMarketData(false);
-      // Refresh verified Worker candles every five minutes; provider-side TTLs limit API usage.
-      setInterval(() => { if (state.feedSource === 'worker' && state.workerUrl) loadMarketData(false); }, 300000);
+      // Poll the selected verified feed every 15s; Worker OHLC TTLs prevent repeat provider calls.
+      setInterval(() => { if (state.feedSource === 'worker' && state.workerUrl) loadMarketData(false); }, 15000);
       if (window.lucide) lucide.createIcons();
     });
   </script>

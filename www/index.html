@@ -693,7 +693,7 @@
       selectedZoneId: null, zoneFilter: 'ALL', signalFilter: 'all', signals: [],
       overlays: { sd: true, fvg: true, liq: true, pa: true, plan: true, vp: true, ema: false },
       viewCount: 85, viewOffset: 0, priceScaleZoom: 1, priceScaleShift: 0, isPriceScaleDragging: false, dragStartY: 0, dragStartPriceShift: 0, isChartMaximized: false, isDragging: false, dragStartX: 0, dragStartOffset: 0, ws: null, plan: 'pro', supaUrl: '',
-      hoverIdx: -1, equityChart: null, cvdChart: null, uploadedImageDataUrl: null, dataSource: '', lastAiReply: '', ttsAudio: null,
+      hoverIdx: -1, hoverY: -1, equityChart: null, cvdChart: null, uploadedImageDataUrl: null, dataSource: '', lastAiReply: '', ttsAudio: null,
       propTrades: [], alerts: [], newsEvents: [],
       forwardSignals: []
     };
@@ -1578,6 +1578,27 @@
       ctx.fillStyle = last.close >= last.open ? '#10b981' : '#f43f5e';
       ctx.fillRect(W - pad.right, ly - 9, pad.right - 2, 18);
       ctx.fillStyle = '#05080f'; ctx.font = 'bold 10px Inter, sans-serif'; ctx.fillText(fmtPrice(last.close), W - pad.right + 4, ly + 3.5);
+
+      // TradingView-style crosshair and OHLC readout for the candle under the pointer.
+      const hoverLocal = state.hoverIdx - offset;
+      if (state.hoverIdx >= 0 && hoverLocal >= 0 && hoverLocal < data.length) {
+        const hc = data[hoverLocal];
+        const hx = pad.left + hoverLocal * stepX + stepX / 2;
+        const hy = Math.max(pad.top, Math.min(pad.top + plotH, state.hoverY));
+        ctx.save();
+        ctx.strokeStyle = 'rgba(203,213,225,0.58)'; ctx.lineWidth = 1;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(hx, pad.top); ctx.lineTo(hx, pad.top + plotH); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(pad.left, hy); ctx.lineTo(W - pad.right, hy); ctx.stroke();
+        ctx.setLineDash([]);
+        const label = `O ${fmtPrice(hc.open)}  H ${fmtPrice(hc.high)}  L ${fmtPrice(hc.low)}  C ${fmtPrice(hc.close)}`;
+        ctx.font = 'bold 9px Inter, sans-serif';
+        const tw = ctx.measureText(label).width + 12;
+        ctx.fillStyle = 'rgba(15,23,42,0.94)'; ctx.fillRect(pad.left + 4, pad.top + 4, Math.min(tw, plotW - 8), 18);
+        ctx.fillStyle = hc.close >= hc.open ? '#6ee7b7' : '#fda4af';
+        ctx.fillText(label, pad.left + 10, pad.top + 16);
+        ctx.restore();
+      }
     }
 
     function drawCvdChart() {
@@ -2225,7 +2246,16 @@
           state.priceScaleShift = state.dragStartPriceShift + ((e.clientY - state.dragStartY) / Math.max(1, rect.height)) * 1.5 / Math.max(0.25, state.priceScaleZoom);
           drawPriceChart(); return;
         }
-        if (!state.isDragging) return;
+        if (!state.isDragging) {
+          const rect = canvas.getBoundingClientRect();
+          const plotW = Math.max(1, rect.width - 78);
+          const visible = Math.max(1, Math.min(state.viewCount, state.candles.length - Math.max(0, state.candles.length - state.viewOffset - state.viewCount)));
+          const start = Math.max(0, state.candles.length - state.viewOffset - state.viewCount);
+          const local = Math.floor(((e.clientX - rect.left - 10) / plotW) * visible);
+          state.hoverIdx = e.clientX - rect.left < 10 || e.clientX - rect.left > rect.width - 68 ? -1 : start + Math.max(0, Math.min(visible - 1, local));
+          state.hoverY = e.clientY - rect.top;
+          drawPriceChart(); return;
+        }
         const dx = e.clientX - state.dragStartX;
         const rect = canvas.getBoundingClientRect();
         const visibleBars = Math.max(1, state.viewCount);
@@ -2236,6 +2266,7 @@
       const stopChartDrag = () => { state.isDragging = false; state.isPriceScaleDragging = false; };
       canvas.addEventListener('pointerup', stopChartDrag);
       canvas.addEventListener('pointercancel', stopChartDrag);
+      canvas.addEventListener('pointerleave', () => { if (!state.isDragging && !state.isPriceScaleDragging) { state.hoverIdx = -1; state.hoverY = -1; drawPriceChart(); } });
       canvas.addEventListener('dblclick', () => { state.viewCount = 85; state.viewOffset = 0; state.priceScaleZoom = 1; state.priceScaleShift = 0; drawPriceChart(); });
       document.getElementById('resetZoomBtn').addEventListener('click', () => { state.viewCount = 85; state.viewOffset = 0; state.priceScaleZoom = 1; state.priceScaleShift = 0; drawPriceChart(); });
       document.getElementById('priceScaleInBtn').addEventListener('click', () => { state.priceScaleZoom = Math.min(8, state.priceScaleZoom * 1.25); drawPriceChart(); });

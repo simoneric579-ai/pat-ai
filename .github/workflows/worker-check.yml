@@ -44,6 +44,8 @@ jobs:
             }
           }
           if (html.includes('Eric S&amp;D Drawn Chart')) throw new Error('Legacy Eric S&D chart remains in the dashboard.');
+          if (html.includes('fallbackBars(')) throw new Error('Synthetic fallback candles must never be used as market data.');
+          if (!html.includes('DEFAULT_WORKER_URL') || !html.includes('/api/analyze-chart')) throw new Error('Default protected Worker connection or screenshot-analysis route is missing.');
           const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
             .map(m => m[1]).filter(s => s.trim().length);
           if (!scripts.length) throw new Error('No inline app scripts found.');

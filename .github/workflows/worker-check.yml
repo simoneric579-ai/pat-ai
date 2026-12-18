@@ -101,6 +101,15 @@ jobs:
             cat /tmp/patwin-worker.log
             exit 1
           fi
+          session_token=$(jq -r '.session_token // empty' /tmp/patwin-login.json)
+          test -n "$session_token"
+          bearer_code=$(curl --silent --output /tmp/patwin-bearer-health.json --write-out '%{http_code}' -H "Authorization: Bearer $session_token" http://127.0.0.1:8787/health)
+          if [ "$bearer_code" != "200" ] || ! grep -q '"status":"ok"' /tmp/patwin-bearer-health.json; then
+            echo "Bearer-authenticated health check failed with HTTP $bearer_code"
+            cat /tmp/patwin-bearer-health.json
+            cat /tmp/patwin-worker.log
+            exit 1
+          fi
       - name: Test OANDA and MT5 provider configuration guards
         run: |
           curl() { command curl --silent -H "Cookie: $PATWIN_TEST_COOKIE" "$@"; }

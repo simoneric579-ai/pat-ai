@@ -712,7 +712,7 @@
 
     const DEFAULT_WORKER_URL = 'https://pat-ai.simoneric579.workers.dev';
     const state = {
-      pair: 'XAU/USD', tf: 'H1', feedSource: 'worker', twelveKey: '', workerUrl: DEFAULT_WORKER_URL, newsBufferMin: 30,
+      pair: 'XAU/USD', tf: 'H1', feedSource: 'worker', twelveKey: '', workerUrl: DEFAULT_WORKER_URL, workerSessionToken: '', newsBufferMin: 30,
       dataOrigin: 'INIT', candles: [], htfCandles: [], analysis: null, htfAnalysis: null,
       selectedZoneId: null, zoneFilter: 'ALL', signalFilter: 'all', signals: [],
       overlays: { sd: true, fvg: true, liq: true, pa: true, plan: true, vp: true, ema: false },
@@ -1143,7 +1143,8 @@
     async function fetchCandles(pair, tf, limit = 140) {
       const m = MARKETS[pair];
       if (state.feedSource === 'worker' && state.workerUrl) {
-        const res = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/candles?symbol=${encodeURIComponent(m.twelve)}&tf=${encodeURIComponent(tf)}&limit=${encodeURIComponent(Math.min(500, Math.max(140, limit)))}`, { credentials: 'include' });
+        const candleHeaders = state.workerSessionToken ? { Authorization: `Bearer ${state.workerSessionToken}` } : {};
+        const res = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/candles?symbol=${encodeURIComponent(m.twelve)}&tf=${encodeURIComponent(tf)}&limit=${encodeURIComponent(Math.min(500, Math.max(140, limit)))}`, { credentials: 'include', headers: candleHeaders });
         if (!res.ok) throw new Error(`Worker HTTP ${res.status}`);
         const d = await res.json();
         if (!Array.isArray(d.candles) || d.candles.length < 30) throw new Error(d.error || 'Worker returned insufficient verified candles');
@@ -2161,7 +2162,7 @@
           if (!response.ok) throw new Error(result.error || 'Access denied');
           status.textContent = 'Worker access unlocked for this session.';
           document.getElementById('cfgWorkerPassword').value = '';
-          state.workerUrl = base; state.feedSource = 'worker';
+          state.workerUrl = base; state.feedSource = 'worker'; state.workerSessionToken = result.session_token || '';
           loadMarketData(true);
         } catch (error) { status.textContent = error.message || 'Worker connection failed.'; }
       });

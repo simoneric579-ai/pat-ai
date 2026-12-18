@@ -1399,19 +1399,15 @@
           ctx.fillRect(x, y1, W - pad.right - x, h);
           ctx.strokeStyle = dem ? (sel ? '#34d399' : 'rgba(52,211,153,0.45)') : (sel ? '#fb7185' : 'rgba(251,113,133,0.45)');
           ctx.lineWidth = sel ? 1.5 : 0.8; ctx.strokeRect(x, y1, W - pad.right - x, h);
-          ctx.fillStyle = dem ? '#6ee7b7' : '#fda4af'; ctx.font = sel ? 'bold 9px Inter, sans-serif' : '9px Inter, sans-serif';
-          ctx.fillText(`${z.pattern} ${z.grade}${z.nestedHTF ? '★' : ''} (${z.score})`, x + 4, dem ? y1 - 3 : y1 + h + 9);
+          // Keep the chart clean: label only the currently selected S&D zone.
+          if (sel) {
+            ctx.fillStyle = dem ? '#6ee7b7' : '#fda4af'; ctx.font = 'bold 9px Inter, sans-serif';
+            ctx.fillText(`${dem ? 'DEMAND' : 'SUPPLY'} • ${z.grade}`, x + 4, dem ? y1 - 3 : y1 + h + 9);
+          }
         });
       }
 
-      // Setup lines
-      if (state.overlays.plan && a?.setup) {
-        [{ l: 'TP1', p: a.setup.tp1, c: '#34d399' }, { l: 'ENTRY', p: a.setup.entry, c: '#38bdf8' }, { l: 'SL', p: a.setup.sl, c: '#fb7185' }].forEach(lv => {
-          const y = yOf(lv.p); ctx.save(); ctx.setLineDash([2, 3]); ctx.strokeStyle = lv.c;
-          ctx.beginPath(); ctx.moveTo(pad.left + plotW * 0.62, y); ctx.lineTo(W - pad.right, y); ctx.stroke(); ctx.restore();
-          ctx.fillStyle = lv.c; ctx.font = 'bold 9px Inter, sans-serif'; ctx.fillText(`${lv.l} ${fmtPrice(lv.p)}`, pad.left + plotW * 0.63, y - 3);
-        });
-      }
+      // Setup levels are drawn once in the forecast block below to avoid duplicate labels.
 
       // Forecast position drawing: reward and risk regions projected from the live setup.
       if (state.overlays.plan && a?.setup) {
@@ -1429,7 +1425,7 @@
         ctx.setLineDash([4, 3]);
         [s.entry, s.sl, s.tp1, s.tp2].forEach((p, i) => {
           const y = yOf(p); ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke();
-          const names = ['ENTRY', 'STOP', 'TP1', 'TP2'];
+          const names = ['E', 'SL', 'T1', 'T2'];
           ctx.fillStyle = i === 1 ? '#fb7185' : i === 0 ? '#38bdf8' : '#34d399';
           ctx.font = 'bold 9px Inter, sans-serif';
           ctx.fillText(`${names[i]} ${fmtPrice(p)}`, x1 + 5, Math.max(pad.top + 10, Math.min(pad.top + plotH - 3, y - 4)));
@@ -1437,7 +1433,7 @@
         ctx.setLineDash([]);
         ctx.fillStyle = isLong ? '#6ee7b7' : '#fda4af';
         ctx.font = 'bold 10px Inter, sans-serif';
-        const planLabel = `${isLong ? 'LONG' : 'SHORT'} FORECAST • ${s.zone.grade} ${s.rr}R`;
+        const planLabel = `${isLong ? 'LONG' : 'SHORT'} • ${s.rr}R`;
         ctx.fillText(planLabel, x1 + 5, Math.max(pad.top + 12, rewardTop + 12));
         ctx.restore();
       }
@@ -1450,10 +1446,10 @@
         ctx.fillRect(cx - bodyW / 2, Math.min(yOf(c.open), yOf(c.close)), bodyW, Math.max(1.5, Math.abs(yOf(c.close) - yOf(c.open))));
       });
 
-      // Liquidity levels are marked on their originating swing candles with labelled dots.
+      // Liquidity stays visible as compact dots; only the latest key events get text labels.
       if (state.overlays.liq && a?.liquidity) {
         const tailStart = Math.max(0, state.candles.length - 120);
-        const drawLiquidityDot = (idx, price, label, color, above = true) => {
+        const drawLiquidityDot = (idx, price, label, color, above = true, showLabel = false) => {
           const li = tailStart + idx - offset;
           if (li < 0 || li >= data.length || !Number.isFinite(price)) return;
           const x = pad.left + li * stepX + stepX / 2, y = yOf(price);
@@ -1461,22 +1457,26 @@
           ctx.save();
           ctx.fillStyle = color; ctx.strokeStyle = '#05080f'; ctx.lineWidth = 1.5;
           ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          ctx.font = 'bold 9px Inter, sans-serif';
-          const tw = ctx.measureText(label).width;
-          const tx = Math.max(pad.left + 2, Math.min(W - pad.right - tw - 8, x - tw / 2));
-          const ty = Math.max(pad.top + 11, Math.min(pad.top + plotH - 3, y + (above ? -10 : 16)));
-          ctx.fillStyle = 'rgba(5,8,15,0.88)'; ctx.fillRect(tx - 3, ty - 9, tw + 6, 13);
-          ctx.fillStyle = color; ctx.fillText(label, tx, ty);
+          if (showLabel) {
+            ctx.font = 'bold 8px Inter, sans-serif';
+            const tw = ctx.measureText(label).width;
+            const tx = Math.max(pad.left + 2, Math.min(W - pad.right - tw - 8, x - tw / 2));
+            const ty = Math.max(pad.top + 11, Math.min(pad.top + plotH - 3, y + (above ? -10 : 16)));
+            ctx.fillStyle = 'rgba(5,8,15,0.88)'; ctx.fillRect(tx - 3, ty - 9, tw + 6, 13);
+            ctx.fillStyle = color; ctx.fillText(label, tx, ty);
+          }
           ctx.restore();
         };
-        (a.liquidity.equalHighs || []).forEach(x => drawLiquidityDot(x.last, x.level, 'EQH • BSL', '#fbbf24', true));
-        (a.liquidity.equalLows || []).forEach(x => drawLiquidityDot(x.last, x.level, 'EQL • SSL', '#fbbf24', false));
-        (a.liquidity.sweeps || []).forEach(x => {
+        const highs = a.liquidity.equalHighs || [], lows = a.liquidity.equalLows || [];
+        highs.forEach((x, i) => drawLiquidityDot(x.last, x.level, 'EQH', '#fbbf24', true, i === highs.length - 1));
+        lows.forEach((x, i) => drawLiquidityDot(x.last, x.level, 'EQL', '#fbbf24', false, i === lows.length - 1));
+        const sweeps = a.liquidity.sweeps || [];
+        sweeps.forEach((x, i) => {
           const label = x.side.startsWith('buy') ? 'BSL SWEEP' : 'SSL SWEEP';
-          drawLiquidityDot(x.index, x.side.startsWith('buy') ? x.wick : x.wick, label, x.side.startsWith('buy') ? '#fb7185' : '#34d399', x.side.startsWith('buy'));
+          drawLiquidityDot(x.index, x.wick, label, x.side.startsWith('buy') ? '#fb7185' : '#34d399', x.side.startsWith('buy'), i === sweeps.length - 1);
         });
         (a.liquidity.traps || []).forEach(x => {
-          drawLiquidityDot(x.index, x.wick, x.confirmed ? 'TRAP? • DISPLACEMENT' : 'TRAP? • WAIT', '#c084fc', x.side.startsWith('buy'));
+          drawLiquidityDot(x.index, x.wick, '', '#c084fc', x.side.startsWith('buy'));
         });
       }
 

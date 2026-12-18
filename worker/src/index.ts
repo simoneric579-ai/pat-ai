@@ -1349,7 +1349,7 @@ if(u.pathname==="/api/candles"&&request.method==="GET"){
  const rawSymbol=String(u.searchParams.get("symbol")||"").toUpperCase();
  const symbol=rawSymbol.replace(/[^A-Z0-9]/g,"");
  const tf=String(u.searchParams.get("tf")||"H1").toUpperCase();
- const intervals:Record<string,string>={M15:"15min",H1:"1h",H4:"4h",D1:"1day"};
+ const intervals:Record<string,string>={M5:"5min",M15:"15min",M30:"30min",H1:"1h",H4:"4h",D1:"1day"};
  if(!/^[A-Z0-9]{3,20}$/.test(symbol)||!intervals[tf])return json({error:"Valid symbol and timeframe are required."},400);
  try{
   const rows=await fetchLiveCandles(env,symbol,intervals[tf],140,false);

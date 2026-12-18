@@ -6,13 +6,17 @@ import android.media.AudioAttributes;
 import android.os.Looper;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
 import java.util.Locale;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 @CapacitorPlugin(name = "PatwinTTS")
@@ -34,7 +38,7 @@ public class PatwinTTSPlugin extends Plugin implements TextToSpeech.OnInitListen
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                 .build());
             engine.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                @Override public void onStart(String id) { handler.post(() -> { /* playback has actually started */ }); }
+                @Override public void onStart(String id) { handler.post(() -> { /* native playback started */ }); }
                 @Override public void onDone(String id) { finish(id, true, null); }
                 @Override public void onError(String id) { finish(id, false, "Android speech engine failed while speaking."); }
                 @Override public void onError(String id, int errorCode) { finish(id, false, "Android speech engine error code: " + errorCode); }
@@ -51,6 +55,26 @@ public class PatwinTTSPlugin extends Plugin implements TextToSpeech.OnInitListen
         }
     }
 
+    @PluginMethod public void listVoices(PluginCall call) {
+        if (!ready || engine == null) {
+            call.resolve(new JSObject().put("voices", new JSArray()));
+            return;
+        }
+        JSArray voices = new JSArray();
+        Set<Voice> available = engine.getVoices();
+        if (available != null) for (Voice voice : available) {
+            JSObject item = new JSObject();
+            item.put("name", voice.getName());
+            item.put("locale", voice.getLocale() == null ? "" : voice.getLocale().toLanguageTag());
+            item.put("networkRequired", voice.isNetworkConnectionRequired());
+            item.put("quality", voice.getQuality());
+            voices.put(item);
+        }
+        JSObject result = new JSObject();
+        result.put("voices", voices);
+        call.resolve(result);
+    }
+
     @PluginMethod public void speak(PluginCall call) {
         String text = call.getString("text", "");
         if (text.trim().isEmpty()) {
@@ -58,17 +82,18 @@ public class PatwinTTSPlugin extends Plugin implements TextToSpeech.OnInitListen
             return;
         }
         String lang = call.getString("lang", "en-GB");
-        double rate = call.getDouble("rate", 0.90);
-        double pitch = call.getDouble("pitch", 0.78);
-        handler.post(() -> speakWhenReady(call, text, lang, rate, pitch, 0));
+        String voiceName = call.getString("voiceName", "");
+        double rate = call.getDouble("rate", 0.96);
+        double pitch = call.getDouble("pitch", 0.90);
+        handler.post(() -> speakWhenReady(call, text, lang, rate, pitch, voiceName, 0));
     }
 
-    private void speakWhenReady(PluginCall call, String text, String lang, double rate, double pitch, int attempt) {
+    private void speakWhenReady(PluginCall call, String text, String lang, double rate, double pitch, String voiceName, int attempt) {
         if (!ready || engine == null) {
             if (attempt < 50) {
-                handler.postDelayed(() -> speakWhenReady(call, text, lang, rate, pitch, attempt + 1), 100);
+                handler.postDelayed(() -> speakWhenReady(call, text, lang, rate, pitch, voiceName, attempt + 1), 100);
             } else {
-                call.reject("Android Text-to-Speech did not become ready. Check that Speech Services by Google is enabled and has an English voice installed.");
+                call.reject("Android Text-to-Speech initialization timed out. Reopen Patwin AI and check the installed speech engine.");
             }
             return;
         }
@@ -76,11 +101,28 @@ public class PatwinTTSPlugin extends Plugin implements TextToSpeech.OnInitListen
             Locale locale = Locale.forLanguageTag(lang);
             int languageResult = engine.setLanguage(locale);
             if (languageResult == TextToSpeech.LANG_MISSING_DATA || languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-                call.reject("English voice data is missing. Install an English voice in Android Text-to-Speech settings.");
+                call.reject("The requested language is not supported by the installed Android speech engine.");
                 return;
             }
-            engine.setSpeechRate((float)Math.max(0.5, Math.min(1.5, rate)));
-            engine.setPitch((float)Math.max(0.5, Math.min(1.5, pitch)));
+            if (voiceName != null && !voiceName.trim().isEmpty()) {
+                Set<Voice> available = engine.getVoices();
+                Voice selected = null;
+                if (available != null) for (Voice voice : available) {
+                    if (voiceName.equals(voice.getName())) { selected = voice; break; }
+                }
+                if (selected == null) {
+                    call.reject("The selected Android voice is no longer installed. Refresh the voice list and choose another.");
+                    return;
+                }
+                int selectedLanguage = engine.setLanguage(selected.getLocale());
+                if (selectedLanguage == TextToSpeech.LANG_MISSING_DATA || selectedLanguage == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    call.reject("The selected voice language is unavailable. Choose another installed voice.");
+                    return;
+                }
+                engine.setVoice(selected);
+            }
+            engine.setSpeechRate((float)Math.max(0.65, Math.min(1.35, rate)));
+            engine.setPitch((float)Math.max(0.65, Math.min(1.35, pitch)));
             String id = UUID.randomUUID().toString();
             synchronized (this) { pending.put(id, call); }
             Bundle speechParams = new Bundle();
@@ -88,13 +130,10 @@ public class PatwinTTSPlugin extends Plugin implements TextToSpeech.OnInitListen
             int result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, speechParams, id);
             if (result == TextToSpeech.ERROR) {
                 synchronized (this) { pending.remove(id); }
-                call.reject("Android Text-to-Speech could not start. Check the installed speech engine.");
+                call.reject("Android Text-to-Speech could not start this voice.");
             } else {
-                // Avoid leaving the app stuck on "Eric is speaking" if Android
-                // never sends an utterance completion or error callback.
-                long timeoutMs = Math.max(8000L, Math.min(60000L, text.length() * 120L));
-                handler.postDelayed(() -> finish(id, false,
-                    "Android speech did not report completion. Check media volume and the selected speech engine."), timeoutMs);
+                long timeoutMs = Math.max(10000L, Math.min(90000L, text.length() * 150L));
+                handler.postDelayed(() -> finish(id, false, "Android speech timed out before completion."), timeoutMs);
             }
         } catch (Exception ex) {
             call.reject("Android voice error: " + ex.getMessage());

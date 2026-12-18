@@ -57,7 +57,9 @@ public class PatwinTTSPlugin extends Plugin implements TextToSpeech.OnInitListen
 
     @PluginMethod public void listVoices(PluginCall call) {
         if (!ready || engine == null) {
-            call.resolve(new JSObject().put("voices", new JSArray()));
+            JSObject empty = new JSObject();
+            empty.put("voices", new JSArray());
+            call.resolve(empty);
             return;
         }
         JSArray voices = new JSArray();

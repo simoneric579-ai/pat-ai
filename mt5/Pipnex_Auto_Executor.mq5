@@ -178,8 +178,8 @@ void PlaceSignal(const string json)
 
    string symbol=JsonValue(json,"symbol");
    if(symbol=="" || symbol!=_Symbol) return;
-   string direction=StringUpper(JsonValue(json,"direction"));
-   if(direction=="") direction=StringUpper(JsonValue(json,"type"));
+   string direction=JsonValue(json,"direction");\n   StringToUpper(direction);
+   if(direction=="") { direction=JsonValue(json,"type"); StringToUpper(direction); }
    double entry=JsonNumber(json,"entry",JsonNumber(json,"entry_price",0));
    double sl=JsonNumber(json,"sl",JsonNumber(json,"stop_loss",0));
    double tp1=JsonNumber(json,"tp1",JsonNumber(json,"take_profit_1",0));

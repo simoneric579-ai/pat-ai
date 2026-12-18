@@ -47,15 +47,15 @@ jobs:
           });
           console.log('Checked ' + scripts.length + ' inline JavaScript blocks.');
           NODE
-      - name: Validate official TradingView Advanced Chart integration
+      - name: Validate original live OHLC candlestick chart
         working-directory: .
         run: |
-          node --check www/tradingview-chart.js
-          grep -q 'tradingview-chart.js' www/index.html
-          grep -q 'PatwinTradingViewChart' www/tradingview-chart.js
-          grep -q 'external-embedding/embed-widget-advanced-chart.js' www/tradingview-chart.js
-          grep -q 'allow_symbol_change:false' www/tradingview-chart.js
-          if grep -qi 'vela-chart\|PatwinVelaChart' www/index.html www/tradingview-chart.js; then echo 'Legacy Vela chart references remain'; exit 1; fi
+          node --check www/patwin-chart.js
+          grep -q 'id="priceChartCanvas"' www/index.html
+          grep -q 'patwin-chart.js' www/index.html
+          grep -q '/market-candles' www/patwin-chart.js
+          grep -q 'feed_status' www/patwin-chart.js
+          if grep -q 'external-embedding/embed-widget-advanced-chart.js' www/index.html; then echo 'TradingView embed must not replace the original Patwin chart'; exit 1; fi
       - name: Install Worker dependencies
         run: npm install
       - name: Type-check Worker

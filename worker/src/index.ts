@@ -10,7 +10,26 @@ const privateLoginPage=(status:string)=>`<!doctype html><html lang="en"><meta na
 function b64url(bytes:Uint8Array){let s="";for(let i=0;i<bytes.length;i++)s+=String.fromCharCode(bytes[i]);return btoa(s).replace(/=/g,"").replaceAll("+","-").replaceAll("/","_");}
 function fromB64url(value:string){const s=value.replace(/-/g,"+").replace(/_/g,"/");const raw=atob(s+"=".repeat((4-s.length%4)%4));return Uint8Array.from(raw,ch=>ch.charCodeAt(0));}
 async function privateSignature(secret:string,expiry:string){const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);return b64url(new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(expiry))));}
-async function validPrivateSession(request:Request,secret:string){try{const authorization=request.headers.get("Authorization")||"",bearer=authorization.match(/^Bearer\s+(.+)$/i)?.[1];let token=bearer||"";if(!token){const raw=request.headers.get("Cookie")||"",match=raw.split(";").map(x=>x.trim()).find(x=>x.startsWith(PRIVATE_COOKIE+"="));if(!match)return false;token=decodeURIComponent(match.slice(PRIVATE_COOKIE.length+1));}const parts=token.split(".");if(parts.length!==2)return false;const expiry=Number(parts[0]);if(!Number.isSafeInteger(expiry)||expiry<=Math.floor(Date.now()/1000)||expiry>Math.floor(Date.now()/1000)+PRIVATE_SESSION_SECONDS+60)return false;const expected=await privateSignature(secret,parts[0]);return timingSafeEqualStr(parts[1],expected);}catch{return false;}}
+async function validPrivateSession(request:Request,secret:string){
+ const candidates:string[]=[];
+ const authorization=request.headers.get("Authorization")||"";
+ const bearer=authorization.match(/^Bearer\s+(.+)$/i)?.[1];
+ if(bearer)candidates.push(bearer.trim());
+ const raw=request.headers.get("Cookie")||"";
+ const match=raw.split(";").map(x=>x.trim()).find(x=>x.startsWith(PRIVATE_COOKIE+"="));
+ if(match){try{candidates.push(decodeURIComponent(match.slice(PRIVATE_COOKIE.length+1)));}catch{}}
+ for(const token of candidates){
+  try{
+   const parts=token.split(".");
+   if(parts.length!==2)continue;
+   const expiry=Number(parts[0]),now=Math.floor(Date.now()/1000);
+   if(!Number.isSafeInteger(expiry)||expiry<=now||expiry>now+PRIVATE_SESSION_SECONDS+60)continue;
+   const expected=await privateSignature(secret,parts[0]);
+   if(timingSafeEqualStr(parts[1],expected))return true;
+  }catch{}
+ }
+ return false;
+}
 function privateJson(data:unknown,status=200,headers:Record<string,string>={}){return new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...CORS,...headers}});}
 async function privateAccess(request:Request,env:Env):Promise<Response|null>{
  const url=new URL(request.url),path=url.pathname;
@@ -26,7 +45,11 @@ async function privateAccess(request:Request,env:Env):Promise<Response|null>{
  if(path==="/access/logout"){return new Response(null,{status:303,headers:{"Location":"/access/login","Set-Cookie":PRIVATE_COOKIE+"=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax","Cache-Control":"no-store"}});}
  if(!env.PATWIN_SITE_PASSWORD||!env.PATWIN_SESSION_SECRET)return new Response(privateLoginPage("Private mode is locked. Owner setup is required before the site can be used."),{status:503,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow"}});
  if(!(await validPrivateSession(request,env.PATWIN_SESSION_SECRET))){
-  if(path.startsWith("/api/")||path==="/market-data"||path==="/market-candles"||path==="/chat"||path==="/health")return privateJson({error:"Private Patwin AI access required.",login_url:"/access/login"},401);
+  if(path.startsWith("/api/")||path==="/market-data"||path==="/market-candles"||path==="/chat"||path==="/health"){
+   const auth=request.headers.get("Authorization")||"";
+   const cookie=request.headers.get("Cookie")||"";
+   return privateJson({error:"Private Patwin AI access required.",login_url:"/access/login",auth_debug:{authorization_header_present:!!auth,bearer_token_present:/^Bearer\\s+\\S+/i.test(auth),session_cookie_present:cookie.split(";").some(x=>x.trim().startsWith(PRIVATE_COOKIE+"="))}},401);
+  }
   return new Response(privateLoginPage("This Patwin AI site is private. Enter your access password."),{status:401,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow"}});
  }
  return null;

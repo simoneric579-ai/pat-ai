@@ -1147,7 +1147,8 @@
       const bestDemand = zones.find(z => z.type === 'DEMAND');
       const bestSupply = zones.find(z => z.type === 'SUPPLY');
       const eligibleZones = zones.filter(z => z.score >= 68 && z.impulseRatio >= 1.10 && z.baseWidthAtr <= 0.82 && z.structuralBreak && (z.hasFvg || z.sweepConfirmed || z.nestedHTF || z.sMS >= 18) && ['FRESH','PENDING','RUNNING','TESTED'].includes(z.setupState));
-      eligibleZones.sort((a,b) => ({FRESH:0,PENDING:1,RUNNING:2,TESTED:3}[a.setupState] - ({FRESH:0,PENDING:1,RUNNING:2,TESTED:3}[b.setupState]) || b.score - a.score);
+      const lifecycleRank = { FRESH: 0, PENDING: 1, RUNNING: 2, TESTED: 3 };
+      eligibleZones.sort((a,b) => (lifecycleRank[a.setupState] ?? 9) - (lifecycleRank[b.setupState] ?? 9) || b.score - a.score);
       const eligibleDemand = eligibleZones.find(z => z.type === 'DEMAND');
       const eligibleSupply = eligibleZones.find(z => z.type === 'SUPPLY');
       const chosen = eligibleDemand && eligibleSupply

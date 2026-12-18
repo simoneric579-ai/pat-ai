@@ -241,6 +241,7 @@
           <div id="chartShell" class="relative w-full h-[330px] sm:h-[395px] rounded-lg bg-surface-950/90 border border-slate-800/80 overflow-hidden">
             <div class="chart-plot-area relative w-full h-full"><canvas id="priceChartCanvas"></canvas></div>
             <div id="chartHoverTip" class="pointer-events-none hidden absolute top-2 left-2 bg-surface-900/95 border border-slate-700 rounded-md px-2.5 py-1.5 text-[11px] tabular-nums shadow-xl z-10"></div>
+            </div>
           </div>
 
           <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-400">
@@ -1377,36 +1378,6 @@
         ctx.fillStyle = '#f0abfc'; ctx.font = 'bold 9px Inter, sans-serif'; ctx.fillText(`POC ${fmtPrice(vp.poc)}`, pad.left + 6, yp - 3);
       }
 
-      // Liquidity levels are marked on their originating swing candles with labelled dots.
-      if (state.overlays.liq && a?.liquidity) {
-        const tailStart = Math.max(0, state.candles.length - 120);
-        const drawLiquidityDot = (idx, price, label, color, above = true) => {
-          const li = tailStart + idx - offset;
-          if (li < 0 || li >= data.length || !Number.isFinite(price)) return;
-          const x = pad.left + li * stepX + stepX / 2, y = yOf(price);
-          if (y < pad.top - 3 || y > pad.top + plotH + 3) return;
-          ctx.save();
-          ctx.fillStyle = color; ctx.strokeStyle = '#05080f'; ctx.lineWidth = 1.5;
-          ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          ctx.font = 'bold 9px Inter, sans-serif';
-          const tw = ctx.measureText(label).width;
-          const tx = Math.max(pad.left + 2, Math.min(W - pad.right - tw - 8, x - tw / 2));
-          const ty = Math.max(pad.top + 11, Math.min(pad.top + plotH - 3, y + (above ? -10 : 16)));
-          ctx.fillStyle = 'rgba(5,8,15,0.88)'; ctx.fillRect(tx - 3, ty - 9, tw + 6, 13);
-          ctx.fillStyle = color; ctx.fillText(label, tx, ty);
-          ctx.restore();
-        };
-        (a.liquidity.equalHighs || []).forEach(x => drawLiquidityDot(x.last, x.level, 'EQH • BSL', '#fbbf24', true));
-        (a.liquidity.equalLows || []).forEach(x => drawLiquidityDot(x.last, x.level, 'EQL • SSL', '#fbbf24', false));
-        (a.liquidity.sweeps || []).forEach(x => {
-          const label = x.side.startsWith('buy') ? 'BSL SWEEP' : 'SSL SWEEP';
-          drawLiquidityDot(x.index, x.side.startsWith('buy') ? x.wick : x.wick, label, x.side.startsWith('buy') ? '#fb7185' : '#34d399', x.side.startsWith('buy'));
-        });
-        (a.liquidity.traps || []).forEach(x => {
-          drawLiquidityDot(x.index, x.wick, x.confirmed ? 'TRAP? • DISPLACEMENT' : 'TRAP? • WAIT', '#c084fc', x.side.startsWith('buy'));
-        });
-      }
-
       // FVGs
       if (state.overlays.fvg && a) {
         a.fvgs.forEach(f => {
@@ -1477,6 +1448,36 @@
         ctx.beginPath(); ctx.moveTo(cx, yOf(c.high)); ctx.lineTo(cx, yOf(c.low)); ctx.stroke();
         ctx.fillRect(cx - bodyW / 2, Math.min(yOf(c.open), yOf(c.close)), bodyW, Math.max(1.5, Math.abs(yOf(c.close) - yOf(c.open))));
       });
+
+      // Liquidity levels are marked on their originating swing candles with labelled dots.
+      if (state.overlays.liq && a?.liquidity) {
+        const tailStart = Math.max(0, state.candles.length - 120);
+        const drawLiquidityDot = (idx, price, label, color, above = true) => {
+          const li = tailStart + idx - offset;
+          if (li < 0 || li >= data.length || !Number.isFinite(price)) return;
+          const x = pad.left + li * stepX + stepX / 2, y = yOf(price);
+          if (y < pad.top - 3 || y > pad.top + plotH + 3) return;
+          ctx.save();
+          ctx.fillStyle = color; ctx.strokeStyle = '#05080f'; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.font = 'bold 9px Inter, sans-serif';
+          const tw = ctx.measureText(label).width;
+          const tx = Math.max(pad.left + 2, Math.min(W - pad.right - tw - 8, x - tw / 2));
+          const ty = Math.max(pad.top + 11, Math.min(pad.top + plotH - 3, y + (above ? -10 : 16)));
+          ctx.fillStyle = 'rgba(5,8,15,0.88)'; ctx.fillRect(tx - 3, ty - 9, tw + 6, 13);
+          ctx.fillStyle = color; ctx.fillText(label, tx, ty);
+          ctx.restore();
+        };
+        (a.liquidity.equalHighs || []).forEach(x => drawLiquidityDot(x.last, x.level, 'EQH • BSL', '#fbbf24', true));
+        (a.liquidity.equalLows || []).forEach(x => drawLiquidityDot(x.last, x.level, 'EQL • SSL', '#fbbf24', false));
+        (a.liquidity.sweeps || []).forEach(x => {
+          const label = x.side.startsWith('buy') ? 'BSL SWEEP' : 'SSL SWEEP';
+          drawLiquidityDot(x.index, x.side.startsWith('buy') ? x.wick : x.wick, label, x.side.startsWith('buy') ? '#fb7185' : '#34d399', x.side.startsWith('buy'));
+        });
+        (a.liquidity.traps || []).forEach(x => {
+          drawLiquidityDot(x.index, x.wick, x.confirmed ? 'TRAP? • DISPLACEMENT' : 'TRAP? • WAIT', '#c084fc', x.side.startsWith('buy'));
+        });
+      }
 
       // Price Action Markers
       if (state.overlays.pa && a) {

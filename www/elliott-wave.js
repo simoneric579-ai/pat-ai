@@ -1,85 +1,110 @@
 (function(){
   'use strict';
-  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+  const EPS=1e-10;
+  const num=x=>Number.isFinite(x)?x:0;
   function atr(candles,period=14){
     const tr=candles.map((c,i)=>i?Math.max(c.high-c.low,Math.abs(c.high-candles[i-1].close),Math.abs(c.low-candles[i-1].close)):c.high-c.low);
-    const out=[]; for(let i=0;i<tr.length;i++){const a=tr.slice(Math.max(0,i-period+1),i+1);out[i]=a.reduce((x,y)=>x+y,0)/a.length;} return out;
+    return tr.map((_,i)=>{const a=tr.slice(Math.max(0,i-period+1),i+1);return a.reduce((x,y)=>x+y,0)/a.length;});
   }
   function pivots(candles,atrArr){
-    const out=[]; const n=candles.length;
-    for(let i=2;i<n-2;i++){
-      const c=candles[i], left=candles.slice(i-2,i), right=candles.slice(i+1,i+3);
-      const hi=left.every(x=>c.high>=x.high)&&right.every(x=>c.high>=x.high);
-      const lo=left.every(x=>c.low<=x.low)&&right.every(x=>c.low<=x.low);
-      if(hi===lo) continue;
-      const p={i,price:hi?c.high:c.low,type:hi?'H':'L'};
-      const last=out[out.length-1];
-      if(last&&last.type===p.type){if((p.type==='H'&&p.price>last.price)||(p.type==='L'&&p.price<last.price))out[out.length-1]=p;}
-      else out.push(p);
+    const raw=[];
+    for(let i=2;i<candles.length-2;i++){
+      const c=candles[i],left=candles.slice(i-2,i),right=candles.slice(i+1,i+3);
+      const high=left.every(x=>c.high>=x.high)&&right.every(x=>c.high>=x.high);
+      const low=left.every(x=>c.low<=x.low)&&right.every(x=>c.low<=x.low);
+      if(high===low)continue;
+      const p={i,price:high?c.high:c.low,type:high?'H':'L'};
+      const last=raw[raw.length-1];
+      if(last&&last.type===p.type){
+        if((p.type==='H'&&p.price>last.price)||(p.type==='L'&&p.price<last.price))raw[raw.length-1]=p;
+      }else raw.push(p);
     }
-    // Require a meaningful reversal to suppress micro-swings.
-    const filtered=[];
-    for(const p of out){const prev=filtered[filtered.length-1];if(!prev){filtered.push(p);continue;}
-      const threshold=Math.max((atrArr[p.i]||0)*0.55,Math.abs(prev.price)*0.00001);
-      if(Math.abs(p.price-prev.price)>=threshold)filtered.push(p);
+    const out=[];
+    for(const p of raw){
+      const prev=out[out.length-1];
+      if(!prev){out.push(p);continue;}
+      const minMove=Math.max((atrArr[p.i]||0)*0.45,Math.abs(prev.price)*0.000005);
+      if(Math.abs(p.price-prev.price)>=minMove)out.push(p);
     }
-    return filtered;
+    return out;
   }
   function validateImpulse(w){
-    if(w.length!==6)return {valid:false,reasons:[]};
-    const up=w[1].price>w[0].price;
-    const dir=up?1:-1;
-    const p=w.map(x=>x.price);
-    const wave1=Math.abs(p[1]-p[0]), wave2=Math.abs(p[2]-p[1]), wave3=Math.abs(p[3]-p[2]), wave4=Math.abs(p[4]-p[3]), wave5=Math.abs(p[5]-p[4]);
+    if(w.length!==6)return {valid:false,reasons:['Six alternating pivots are required.']};
+    const up=w[1].price>w[0].price,p=w.map(x=>x.price),d=up?1:-1;
+    const len=[Math.abs(p[1]-p[0]),Math.abs(p[2]-p[1]),Math.abs(p[3]-p[2]),Math.abs(p[4]-p[3]),Math.abs(p[5]-p[4])];
+    const rule2=d>0?p[2]>p[0]:p[2]<p[0];
+    const rule3=d>0?p[3]>p[1]:p[3]<p[1];
+    const rule4=d>0?p[4]>p[1]:p[4]<p[1];
+    const rule5=d>0?p[5]>p[3]:p[5]<p[3];
+    const rule3Length=len[2]>Math.min(len[0],len[4])+EPS;
     const reasons=[];
-    const cond2=dir>0?p[2]>p[0]:p[2]<p[0];
-    const cond3=dir>0?p[3]>p[1]:p[3]<p[1];
-    const cond4=dir>0?p[4]>p[1]:p[4]<p[1];
-    const cond5=dir>0?p[5]>p[3]:p[5]<p[3];
-    if(!cond2)reasons.push('Wave 2 retraces beyond the origin of Wave 1.');
-    if(!cond3)reasons.push('Wave 3 does not extend beyond the end of Wave 1.');
-    if(!cond4)reasons.push('Wave 4 overlaps Wave 1 territory; standard impulse count invalid (diagonal not assumed).');
-    if(!cond5)reasons.push('Wave 5 does not extend beyond the end of Wave 3.');
-    if(wave3<=Math.min(wave1,wave5))reasons.push('Wave 3 is the shortest of Waves 1, 3 and 5.');
-    if(cond2&&cond3&&cond4&&cond5&&wave3>Math.min(wave1,wave5)){
-      reasons.push('All three hard impulse rules pass: Wave 2 stays above/below Wave 1 origin, Wave 3 is not shortest, and Wave 4 does not overlap Wave 1.');
-      reasons.push('Alternating swing sequence and Wave 5 extension are present.');
-    }
-    return {valid:cond2&&cond3&&cond4&&cond5&&wave3>Math.min(wave1,wave5),up,dir,reasons,wave1,wave2,wave3,wave4,wave5};
+    if(!rule2)reasons.push('Invalid: Wave 2 moves beyond the origin of Wave 1.');
+    if(!rule3)reasons.push('Invalid: Wave 3 does not move beyond the end of Wave 1.');
+    if(!rule4)reasons.push('Invalid standard impulse: Wave 4 overlaps Wave 1 price territory.');
+    if(!rule5)reasons.push('Invalid: Wave 5 does not move beyond the end of Wave 3 (a truncated fifth requires separate context).');
+    if(!rule3Length)reasons.push('Invalid: Wave 3 is the shortest of Waves 1, 3 and 5.');
+    if(!reasons.length)reasons.push('All three mandatory standard-impulse rules pass; the five-wave sequence is structurally valid.');
+    return {valid:rule2&&rule3&&rule4&&rule5&&rule3Length,up,dir:d,lengths:len,wave1:len[0],wave2:len[1],wave3:len[2],wave4:len[3],wave5:len[4],rules:{wave2:rule2,wave3:rule3,wave4:rule4,wave5:rule5,wave3NotShortest:rule3Length},reasons};
+  }
+  function classifyABC(origin,abc,up){
+    if(abc.length<3)return null;
+    const [A,B,C]=abc, a=Math.abs(A.price-origin.price), b=Math.abs(B.price-A.price), c=Math.abs(C.price-B.price);
+    if(a<EPS||b<EPS||c<EPS)return null;
+    const zig=up
+      ? A.price<origin.price&&B.price>A.price&&B.price<origin.price&&C.price<A.price
+      : A.price>origin.price&&B.price<A.price&&B.price>origin.price&&C.price>A.price;
+    const flat=up
+      ? A.price<origin.price&&B.price>=origin.price-0.1*a&&C.price<=B.price
+      : A.price>origin.price&&B.price<=origin.price+0.1*a&&C.price>=B.price;
+    if(zig&&b/a>=0.1&&b/a<1&&c/a>=0.618&&c/a<=2.618)return {type:'ZIGZAG',valid:true,points:abc,ratios:{B_A:b/a,C_A:c/a},reason:'A-B-C zigzag candidate: B remains inside the start of A and C extends beyond A. Typical Fibonacci proportions support, but do not prove, the count.'};
+    if(flat&&b/a>=0.9&&c/a>=0.618)return {type:B.price*(up?1:-1)>origin.price*(up?1:-1)?'EXPANDED_FLAT':'REGULAR_FLAT',valid:true,points:abc,ratios:{B_A:b/a,C_A:c/a},reason:'A-B-C flat candidate: B retraces at least 90% of A; C completes the correction.'};
+    return null;
+  }
+  function classifyTriangle(points){
+    if(points.length<5)return null;
+    const p=points.slice(0,5), highs=p.filter(x=>x.type==='H').map(x=>x.price), lows=p.filter(x=>x.type==='L').map(x=>x.price);
+    if(highs.length<2||lows.length<2)return null;
+    const descending=highs[highs.length-1]<highs[0],ascending=lows[lows.length-1]>lows[0];
+    if(descending&&ascending)return {type:'CONTRACTING_TRIANGLE_CANDIDATE',valid:true,points:p,reason:'Five alternating A-B-C-D-E pivots form converging boundaries. Triangle subwaves still require lower-degree 3-wave confirmation; no entry is issued until a confirmed breakout.'};
+    return null;
   }
   function analyze(candles){
     if(!Array.isArray(candles)||candles.length<35)return {status:'INSUFFICIENT_DATA',pivots:[],labels:[],reasons:['At least 35 verified candles are required.'],setup:null};
-    const aa=atr(candles), ps=pivots(candles,aa), last=candles.length-1;
-    if(ps.length<6)return {status:'COUNT_UNCLEAR',pivots:ps,labels:[],reasons:['Not enough confirmed alternating swing pivots for a rule-checked impulse count.'],setup:null};
+    const aa=atr(candles),ps=pivots(candles,aa),last=candles.length-1;
+    if(ps.length<6)return {status:'COUNT_UNCLEAR',pivots:ps,labels:[],reasons:['Not enough confirmed alternating swing pivots for an Elliott count.'],setup:null};
     let impulse=null;
     for(let end=ps.length-1;end>=5;end--){
-      const w=ps.slice(end-5,end+1), v=validateImpulse(w);
+      const w=ps.slice(end-5,end+1),v=validateImpulse(w);
       if(v.valid){impulse={waves:w,validation:v};break;}
     }
-    if(!impulse)return {status:'NO_VALID_IMPULSE',pivots:ps,labels:[],reasons:['No six-pivot standard impulse passed all mandatory Elliott rules. The engine will not force a count.'],setup:null};
-    const {waves,validation:v}=impulse, labels=waves.map((p,i)=>({i:p.i,price:p.price,label:String(i),type:p.type}));
+    if(!impulse)return {status:'NO_VALID_STANDARD_IMPULSE',pivots:ps,labels:[],reasons:['No six-pivot standard impulse passed every mandatory rule. Overlapping structures are not mislabeled as standard impulses.'],setup:null};
+    const {waves,validation:v}=impulse,labels=waves.map((p,i)=>({i:p.i,price:p.price,label:i===0?'0':String(i),type:p.type}));
     const after=ps.filter(p=>p.i>waves[5].i);
-    let correction=null,setup=null,status='IMPULSE_VALID';
+    let correction=null,setup=null,status='IMPULSE_VALID_WAIT_CORRECTION';
     if(after.length>=3){
-      const abc=after.slice(0,3), [A,B,C]=abc;
-      const correctiveShape=v.up ? A.price<waves[5].price&&B.price>A.price&&B.price<waves[5].price&&C.price<A.price : A.price>waves[5].price&&B.price<A.price&&B.price>waves[5].price&&C.price>A.price;
-      // ABC alternation is required; B may not exceed the impulse extreme for this simple zigzag candidate.
-      const bWithin=v.up ? B.price<waves[5].price : B.price>waves[5].price;
-      const cBeyondA=v.up ? C.price<A.price : C.price>A.price;
-      if(correctiveShape&&bWithin&&cBeyondA){
-        correction={A,B,C,type:'ZIGZAG_CANDIDATE'};
-        const trigger=B.price, entry=trigger, sl=v.up?C.price-(aa[last]||0)*0.15:C.price+(aa[last]||0)*0.15;
-        const risk=Math.abs(entry-sl), direction=v.up?'BUY':'SELL';
-        const target1=v.up?C.price+v.wave1:C.price-v.wave1;
-        const target2=v.up?C.price+v.wave1*1.618:C.price-v.wave1*1.618;
-        const triggered=v.up?candles[last].close>trigger:candles[last].close<trigger;
-        setup={direction,entry,sl,tp1:target1,tp2:target2,rr:risk?Number((Math.abs(target2-entry)/risk).toFixed(2)):null,triggered,state:triggered?'ENTRY_CONFIRMED':'PENDING_BREAK_OF_B',invalidation:C.price,reason:'Valid standard impulse followed by an alternating A-B-C zigzag candidate. Entry requires a close beyond the B-wave pivot in the impulse direction; stop is beyond C.'};
-        labels.push({i:A.i,price:A.price,label:'A',type:A.type},{i:B.i,price:B.price,label:'B',type:B.type},{i:C.i,price:C.price,label:'C',type:C.type});
-        status='ABC_CORRECTION';
-      } else status='IMPULSE_VALID_WAIT_CORRECTION';
+      correction=classifyABC(waves[5],after.slice(0,3),v.up);
+      if(!correction){
+        const tri=classifyTriangle(after);
+        if(tri)correction=tri;
+      }
+      if(correction){
+        correction.points.forEach((p,i)=>labels.push({i:p.i,price:p.price,label:correction.type==='CONTRACTING_TRIANGLE_CANDIDATE'?['A','B','C','D','E'][i]:['A','B','C'][i],type:p.type}));
+        status=correction.type;
+        if(correction.type!=='CONTRACTING_TRIANGLE_CANDIDATE'){
+          const A=correction.points[0],B=correction.points[1],C=correction.points[2];
+          const entry=B.price, sl=v.up?C.price-(aa[last]||0)*0.15:C.price+(aa[last]||0)*0.15;
+          const risk=Math.abs(entry-sl), direction=v.up?'BUY':'SELL';
+          const tp1=v.up?C.price+v.wave1:C.price-v.wave1;
+          const tp2=v.up?C.price+v.wave1*1.618:C.price-v.wave1*1.618;
+          const tp3=v.up?C.price+v.wave1*2.618:C.price-v.wave1*2.618;
+          const triggered=v.up?candles[last].close>entry:candles[last].close<entry;
+          const invalidated=v.up?candles[last].close<C.price:candles[last].close>C.price;
+          setup={direction,entry,sl,tp1,tp2,tp3,rr:risk?Number((Math.abs(tp2-entry)/risk).toFixed(2)):null,triggered,invalidated,state:invalidated?'INVALIDATED':triggered?'ENTRY_TRIGGERED':'PENDING_BREAK_OF_B',invalidation:C.price,exitPlan:'Scale partial profits at TP1; reduce risk or move stop only after a confirmed structure shift; take further profit at TP2/TP3. Exit immediately if the C-wave invalidation level is breached before entry.',reason:correction.reason+' Entry is a candle close beyond B in the impulse direction. Stop is beyond C; projected targets use Wave 1 length multiples and are objectives, not guarantees.'};
+        }
+      }else status='IMPULSE_VALID_WAIT_CORRECTION';
     }
     const fib={wave2:v.wave2/v.wave1,wave3:v.wave3/v.wave1,wave4:v.wave4/v.wave3,wave5:v.wave5/v.wave1};
-    return {status,direction:v.up?'BULLISH':'BEARISH',pivots:ps,labels,impulse,correction,setup,fib,reasons:[...v.reasons,correction?'A-B-C corrective zigzag candidate detected.':'Waiting for a valid A-B-C correction; no Elliott entry is confirmed.','Wave counts are provisional until the relevant swing pivots are confirmed by subsequent candles.']};
+    return {status,direction:v.up?'BULLISH':'BEARISH',pivots:ps,labels,impulse,correction,setup,fib,reasons:[...v.reasons,correction?correction.reason:'No fully qualified correction identified yet; wait rather than forcing an Elliott setup.','Pivots use a two-candle confirmation on each side, so the newest swing can only be labelled after confirmation.']};
   }
-  window.PatwinElliott={analyze};
+  window.PatwinElliott={analyze,validateImpulse};
 })();

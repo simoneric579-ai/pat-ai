@@ -89,7 +89,7 @@
     if(zig&&b/a<1&&c/a>=0.618&&c/a<=2.618)return {type:'ZIGZAG',valid:true,points:[A,B,C],reason:'Zigzag candidate: B remains inside the start of A and C extends beyond A; Fibonacci proportions are supportive, not proof.'};
     const retr=b/a, cBeyond=up?C.price<A.price:C.price>A.price, bBeyond=up?B.price>start:B.price<start;
     if(retr>=0.9&&retr<=1.618){
-      const type=!cBeyond?'RUNNING_FLAT':bBeyond?'EXPANDED_FLAT':'REGULAR_FLAT';
+      const type=bBeyond&&!cBeyond?'RUNNING_FLAT':bBeyond?'EXPANDED_FLAT':'REGULAR_FLAT';
       return {type,valid:true,points:[A,B,C],reason:type.replaceAll('_',' ')+' candidate: B retracement is '+retr.toFixed(2)+' of A; C '+(cBeyond?'extends beyond':'does not extend beyond')+' A.'};
     }
     return null;
@@ -131,8 +131,9 @@
     const after=ps.filter(p=>p.i>waves[5].i);
     let correction=null,setup=null,status='IMPULSE_VALID_WAIT_CORRECTION';
     if(after.length>=3){
-      const first=after.slice(0,3);first.originPrice=waves[5].price;correction=classifyCorrection(first);
-      if(!correction)correction=classifyCombination(after,waves[5].price);
+      const first=after.slice(0,3);first.originPrice=waves[5].price;
+      correction=classifyCombination(after,waves[5].price);
+      if(!correction)correction=classifyCorrection(first);
       if(!correction)correction=triangleCandidate(after);
       if(correction){
         correction.points.forEach((p,i)=>labels.push({i:p.i,price:p.price,label:correction.type.includes('TRIANGLE')?['A','B','C','D','E'][i]:correction.type==='W-X-Y'?['W-A','W-B','W-C','X','Y-A','Y-B','Y-C'][i]:correction.type==='W-X-Y-X-Z'?['W-A','W-B','W-C','X','Y-A','Y-B','Y-C','X','Z-A','Z-B','Z-C'][i]:['A','B','C'][i],type:p.type}));

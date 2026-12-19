@@ -68,29 +68,76 @@
     if(descending&&ascending)return {type:'CONTRACTING_TRIANGLE_CANDIDATE',valid:true,points:p,reason:'Five alternating A-B-C-D-E pivots form converging boundaries. Triangle subwaves still require lower-degree 3-wave confirmation; no entry is issued until a confirmed breakout.'};
     return null;
   }
+
+  function validateDiagonal(w){
+    if(w.length!==6)return {valid:false,reasons:['Six alternating pivots are required.']};
+    const p=w.map(x=>x.price),up=p[1]>p[0],d=up?1:-1;
+    const lengths=[1,2,3,4,5].map(i=>Math.abs(p[i]-p[i-1]));
+    const wave2=d>0?p[2]>p[0]:p[2]<p[0], wave3=d>0?p[3]>p[1]:p[3]<p[1], wave5=d>0?p[5]>p[3]:p[5]<p[3];
+    const overlap=d>0?p[4]<=p[1]:p[4]>=p[1], notShortest=lengths[2]>Math.min(lengths[0],lengths[4])+EPS;
+    const contracting=lengths[4]<lengths[2]&&lengths[2]<lengths[0]&&lengths[3]<lengths[1];
+    const expanding=lengths[4]>lengths[2]&&lengths[2]>lengths[0]&&lengths[3]>lengths[1];
+    const valid=wave2&&wave3&&wave5&&overlap&&notShortest&&(contracting||expanding);
+    return {valid,up,dir:d,lengths,kind:contracting?'CONTRACTING_DIAGONAL':'EXPANDING_DIAGONAL',reasons:valid?['Diagonal geometry candidate passes Wave 2, Wave 3, Wave 5, Wave 1/Wave 4 overlap, Wave 3 length and wedge checks. Lower-degree subdivisions still require manual/ lower-timeframe confirmation.']:['Diagonal candidate failed one or more structural or wedge checks.']};
+  }
+  function classifyCorrection(points){
+    if(!Array.isArray(points)||points.length<3)return null;
+    const [A,B,C]=points, start=Number.isFinite(points.originPrice)?points.originPrice:(A.type==='H'?A.price+Math.abs(A.price-B.price):A.price-Math.abs(A.price-B.price));
+    const a=Math.abs(A.price-start),b=Math.abs(B.price-A.price),c=Math.abs(C.price-B.price);
+    if(!a||!b||!c)return null;
+    const up=start>A.price, zig=up?A.price<start&&B.price>A.price&&B.price<start&&C.price<A.price:A.price>start&&B.price<A.price&&B.price>start&&C.price>A.price;
+    if(zig&&b/a<1&&c/a>=0.618&&c/a<=2.618)return {type:'ZIGZAG',valid:true,points:[A,B,C],reason:'Zigzag candidate: B remains inside the start of A and C extends beyond A; Fibonacci proportions are supportive, not proof.'};
+    const retr=b/a, cBeyond=up?C.price<A.price:C.price>A.price, bBeyond=up?B.price>start:B.price<start;
+    if(retr>=0.9&&retr<=1.618){
+      const type=!cBeyond?'RUNNING_FLAT':bBeyond?'EXPANDED_FLAT':'REGULAR_FLAT';
+      return {type,valid:true,points:[A,B,C],reason:type.replaceAll('_',' ')+' candidate: B retracement is '+retr.toFixed(2)+' of A; C '+(cBeyond?'extends beyond':'does not extend beyond')+' A.'};
+    }
+    return null;
+  }
+  function triangleCandidate(points){
+    if(points.length<5)return null;
+    const p=points.slice(0,5),hs=p.filter(x=>x.type==='H'),ls=p.filter(x=>x.type==='L');
+    if(hs.length<2||ls.length<2)return null;
+    const contracting=hs.at(-1).price<hs[0].price&&ls.at(-1).price>ls[0].price;
+    const expanding=hs.at(-1).price>hs[0].price&&ls.at(-1).price<ls[0].price;
+    if(!contracting&&!expanding)return null;
+    return {type:contracting?'CONTRACTING_TRIANGLE':'EXPANDING_TRIANGLE',valid:true,points:p,reason:'Five A-B-C-D-E pivots form '+(contracting?'converging':'diverging')+' boundaries. Elliott triangle legs must each subdivide into three; pivot geometry alone cannot prove this.'};
+  }
+  function classifyCombination(points,originPrice){
+    for(const legCount of [3,2]){
+      const required=legCount===3?9:5;if(points.length<required)continue;
+      const p=points.slice(0,required),legs=[];let ok=true;
+      for(let k=0;k<legCount;k++){
+        const i=k*2, leg=p.slice(i,i+3);leg.originPrice=k===0?originPrice:p[i-1].price;
+        const c=classifyCorrection(leg);if(!c){ok=false;break;}legs.push(c);
+      }
+      if(ok)return {type:legCount===3?'W-X-Y-X-Z':'W-X-Y',valid:true,points:p,legs,reason:(legCount===3?'W-X-Y-X-Z':'W-X-Y')+' combination candidate: corrective legs are separated by X-wave connectors. Degree and internal subdivisions still need lower-timeframe confirmation.'};
+    }
+    return null;
+  }
+
   function analyze(candles){
     if(!Array.isArray(candles)||candles.length<35)return {status:'INSUFFICIENT_DATA',pivots:[],labels:[],reasons:['At least 35 verified candles are required.'],setup:null};
     const aa=atr(candles),ps=pivots(candles,aa),last=candles.length-1;
     if(ps.length<6)return {status:'COUNT_UNCLEAR',pivots:ps,labels:[],reasons:['Not enough confirmed alternating swing pivots for an Elliott count.'],setup:null};
-    let impulse=null;
+    let impulse=null, diagonal=null;
     for(let end=ps.length-1;end>=5;end--){
       const w=ps.slice(end-5,end+1),v=validateImpulse(w);
-      if(v.valid){impulse={waves:w,validation:v};break;}
+      if(v.valid){impulse={waves:w,validation:v};break;} const dv=validateDiagonal(w);if(dv.valid&&!diagonal)diagonal={waves:w,validation:dv};
     }
-    if(!impulse)return {status:'NO_VALID_STANDARD_IMPULSE',pivots:ps,labels:[],reasons:['No six-pivot standard impulse passed every mandatory rule. Overlapping structures are not mislabeled as standard impulses.'],setup:null};
+    if(!impulse&&diagonal){const labels=diagonal.waves.map((p,i)=>({i:p.i,price:p.price,label:i===0?'0':String(i),type:p.type}));return {status:diagonal.validation.kind+'_CANDIDATE',direction:diagonal.validation.up?'BULLISH':'BEARISH',pivots:ps,labels,impulse:null,diagonal,correction:null,setup:null,reasons:[...diagonal.validation.reasons,'Diagonal subdivisions cannot be verified from swing geometry alone.']};}
+    if(!impulse)return {status:'NO_VALID_STANDARD_IMPULSE',pivots:ps,labels:[],reasons:['No six-pivot standard impulse or diagonal candidate passed validation. Ambiguous counts remain unlabelled.'],setup:null};
     const {waves,validation:v}=impulse,labels=waves.map((p,i)=>({i:p.i,price:p.price,label:i===0?'0':String(i),type:p.type}));
     const after=ps.filter(p=>p.i>waves[5].i);
     let correction=null,setup=null,status='IMPULSE_VALID_WAIT_CORRECTION';
     if(after.length>=3){
-      correction=classifyABC(waves[5],after.slice(0,3),v.up);
-      if(!correction){
-        const tri=classifyTriangle(after);
-        if(tri)correction=tri;
-      }
+      const first=after.slice(0,3);first.originPrice=waves[5].price;correction=classifyCorrection(first);
+      if(!correction)correction=classifyCombination(after,waves[5].price);
+      if(!correction)correction=triangleCandidate(after);
       if(correction){
-        correction.points.forEach((p,i)=>labels.push({i:p.i,price:p.price,label:correction.type==='CONTRACTING_TRIANGLE_CANDIDATE'?['A','B','C','D','E'][i]:['A','B','C'][i],type:p.type}));
+        correction.points.forEach((p,i)=>labels.push({i:p.i,price:p.price,label:correction.type.includes('TRIANGLE')?['A','B','C','D','E'][i]:correction.type.includes('W-X-Y')?['W','X','Y','X','Z','X','Y','X','Z'][i]:['A','B','C'][i],type:p.type}));
         status=correction.type;
-        if(correction.type!=='CONTRACTING_TRIANGLE_CANDIDATE'){
+        if(!correction.type.includes('TRIANGLE')){
           const A=correction.points[0],B=correction.points[1],C=correction.points[2];
           const entry=B.price, sl=v.up?C.price-(aa[last]||0)*0.15:C.price+(aa[last]||0)*0.15;
           const risk=Math.abs(entry-sl), direction=v.up?'BUY':'SELL';
@@ -106,5 +153,5 @@
     const fib={wave2:v.wave2/v.wave1,wave3:v.wave3/v.wave1,wave4:v.wave4/v.wave3,wave5:v.wave5/v.wave1};
     return {status,direction:v.up?'BULLISH':'BEARISH',pivots:ps,labels,impulse,correction,setup,fib,reasons:[...v.reasons,correction?correction.reason:'No fully qualified correction identified yet; wait rather than forcing an Elliott setup.','Pivots use a two-candle confirmation on each side, so the newest swing can only be labelled after confirmation.']};
   }
-  window.PatwinElliott={analyze,validateImpulse};
+  window.PatwinElliott={analyze,validateImpulse,validateDiagonal,classifyCorrection,triangleCandidate,classifyCombination};
 })();

@@ -104,18 +104,18 @@
     return {type:contracting?'CONTRACTING_TRIANGLE':'EXPANDING_TRIANGLE',valid:true,points:p,reason:'Five A-B-C-D-E pivots form '+(contracting?'converging':'diverging')+' boundaries. Elliott triangle legs must each subdivide into three; pivot geometry alone cannot prove this.'};
   }
   function classifyCombination(points,originPrice){
+    // A corrective leg is represented by A-B-C; one X-wave pivot separates legs.
     for(const legCount of [3,2]){
-      const required=legCount===3?9:5;if(points.length<required)continue;
+      const required=legCount===3?11:7;if(points.length<required)continue;
       const p=points.slice(0,required),legs=[];let ok=true;
       for(let k=0;k<legCount;k++){
-        const i=k*2, leg=p.slice(i,i+3);leg.originPrice=k===0?originPrice:p[i-1].price;
-        const c=classifyCorrection(leg);if(!c){ok=false;break;}legs.push(c);
+        const i=k*4, leg=p.slice(i,i+3);leg.originPrice=k===0?originPrice:p[i-1].price;
+        const candidate=classifyCorrection(leg);if(!candidate){ok=false;break;}legs.push(candidate);
       }
-      if(ok)return {type:legCount===3?'W-X-Y-X-Z':'W-X-Y',valid:true,points:p,legs,reason:(legCount===3?'W-X-Y-X-Z':'W-X-Y')+' combination candidate: corrective legs are separated by X-wave connectors. Degree and internal subdivisions still need lower-timeframe confirmation.'};
+      if(ok)return {type:legCount===3?'W-X-Y-X-Z':'W-X-Y',valid:true,points:p,legs,reason:(legCount===3?'W-X-Y-X-Z':'W-X-Y')+' combination candidate: complete A-B-C corrective legs are separated by X-wave connectors. Degree and internal subdivisions still need lower-timeframe confirmation.'};
     }
     return null;
   }
-
   function analyze(candles){
     if(!Array.isArray(candles)||candles.length<35)return {status:'INSUFFICIENT_DATA',pivots:[],labels:[],reasons:['At least 35 verified candles are required.'],setup:null};
     const aa=atr(candles),ps=pivots(candles,aa),last=candles.length-1;

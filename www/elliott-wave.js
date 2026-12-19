@@ -138,7 +138,17 @@
       if(correction){
         correction.points.forEach((p,i)=>labels.push({i:p.i,price:p.price,label:correction.type.includes('TRIANGLE')?['A','B','C','D','E'][i]:correction.type==='W-X-Y'?['W-A','W-B','W-C','X','Y-A','Y-B','Y-C'][i]:correction.type==='W-X-Y-X-Z'?['W-A','W-B','W-C','X','Y-A','Y-B','Y-C','X','Z-A','Z-B','Z-C'][i]:['A','B','C'][i],type:p.type}));
         status=correction.type;
-        if(!correction.type.includes('TRIANGLE')){
+        if(correction.type.includes('TRIANGLE')){
+          const highs=correction.points.filter(p=>p.type==='H'),lows=correction.points.filter(p=>p.type==='L');
+          const line=(arr,x)=>{const a=arr[0],b=arr[arr.length-1];return a&&b&&b.i!==a.i?a.price+(b.price-a.price)*(x-a.i)/(b.i-a.i):null;};
+          const boundary=line(v.up?highs:lows,last),E=correction.points[4],height=Math.abs(highs[0].price-lows[0].price);
+          if(boundary!==null&&height>0){
+            const entry=boundary,sl=v.up?E.price-(aa[last]||0)*0.15:E.price+(aa[last]||0)*0.15,risk=Math.abs(entry-sl);
+            const tp1=entry+(v.up?1:-1)*height,tp2=entry+(v.up?1:-1)*height*1.618,tp3=entry+(v.up?1:-1)*height*2.618;
+            const triggered=v.up?candles[last].close>entry:candles[last].close<entry,invalidated=v.up?candles[last].close<E.price:candles[last].close>E.price;
+            setup={direction:v.up?'BUY':'SELL',entry,sl,tp1,tp2,tp3,rr:risk?Number((Math.abs(tp2-entry)/risk).toFixed(2)):null,triggered,invalidated,state:invalidated?'INVALIDATED':triggered?'ENTRY_TRIGGERED':'PENDING_TRIANGLE_BREAKOUT',invalidation:E.price,exitPlan:'Do not enter inside the triangle. Enter only after a candle closes beyond the projected boundary in the impulse direction. Stop beyond E; scale out at measured-move targets and exit if E is invalidated.',reason:correction.reason+' Entry is the projected triangle boundary at the current candle; targets use the triangle height as a measured move.'};
+          }
+        }else{
           const tradePoints=correction.type.includes('W-X-Y')?correction.points.slice(-3):correction.points;
           const A=tradePoints[0],B=tradePoints[1],C=tradePoints[2];
           const entry=B.price, sl=v.up?C.price-(aa[last]||0)*0.15:C.price+(aa[last]||0)*0.15;

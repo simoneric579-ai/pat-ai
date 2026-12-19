@@ -135,10 +135,11 @@
       if(!correction)correction=classifyCombination(after,waves[5].price);
       if(!correction)correction=triangleCandidate(after);
       if(correction){
-        correction.points.forEach((p,i)=>labels.push({i:p.i,price:p.price,label:correction.type.includes('TRIANGLE')?['A','B','C','D','E'][i]:correction.type.includes('W-X-Y')?['W','X','Y','X','Z','X','Y','X','Z'][i]:['A','B','C'][i],type:p.type}));
+        correction.points.forEach((p,i)=>labels.push({i:p.i,price:p.price,label:correction.type.includes('TRIANGLE')?['A','B','C','D','E'][i]:correction.type==='W-X-Y'?['W-A','W-B','W-C','X','Y-A','Y-B','Y-C'][i]:correction.type==='W-X-Y-X-Z'?['W-A','W-B','W-C','X','Y-A','Y-B','Y-C','X','Z-A','Z-B','Z-C'][i]:['A','B','C'][i],type:p.type}));
         status=correction.type;
         if(!correction.type.includes('TRIANGLE')){
-          const A=correction.points[0],B=correction.points[1],C=correction.points[2];
+          const tradePoints=correction.type.includes('W-X-Y')?correction.points.slice(-3):correction.points;
+          const A=tradePoints[0],B=tradePoints[1],C=tradePoints[2];
           const entry=B.price, sl=v.up?C.price-(aa[last]||0)*0.15:C.price+(aa[last]||0)*0.15;
           const risk=Math.abs(entry-sl), direction=v.up?'BUY':'SELL';
           const tp1=v.up?C.price+v.wave1:C.price-v.wave1;

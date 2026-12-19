@@ -62,7 +62,7 @@
     let correction=null,setup=null,status='IMPULSE_VALID';
     if(after.length>=3){
       const abc=after.slice(0,3), [A,B,C]=abc;
-      const correctiveShape=v.up ? A.price<waves[5].price&&B.price<A.price&&B.price>waves[5].price&&C.price<B.price : A.price>waves[5].price&&B.price>A.price&&B.price<waves[5].price&&C.price>B.price;
+      const correctiveShape=v.up ? A.price<waves[5].price&&B.price>A.price&&B.price<waves[5].price&&C.price<A.price : A.price>waves[5].price&&B.price<A.price&&B.price>waves[5].price&&C.price>A.price;
       // ABC alternation is required; B may not exceed the impulse extreme for this simple zigzag candidate.
       const bWithin=v.up ? B.price<waves[5].price : B.price>waves[5].price;
       const cBeyondA=v.up ? C.price<A.price : C.price>A.price;

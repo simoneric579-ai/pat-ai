@@ -131,7 +131,7 @@ async function brokerSnapshot(request: Request, env: FlipEnv): Promise<Response>
     const fresh = tickAgeMs >= -30000 && tickAgeMs <= 15000;
     return json({
       connected: true, verified: true, executionReady: false, symbol,
-      account: { broker: account.broker || null, server: account.server || null, currency: account.currency, balance: account.balance, equity: account.equity, freeMargin: account.freeMargin ?? null, leverage: account.leverage ?? null, tradeAllowed: account.tradeAllowed, accountType: account.type || null },
+      account: { broker: account.broker || null, server: account.server || null, currency: account.currency, balance: account.balance, equity: account.equity, freeMargin: account.freeMargin ?? null, leverage: account.leverage ?? null, tradeAllowed: account.tradeAllowed, accountType: account.type || null, currencyDigits: account.currencyDigits ?? null },
       specification: { tickSize: specification.tickSize, digits: specification.digits, minVolume: specification.minVolume, maxVolume: specification.maxVolume, volumeStep: specification.volumeStep, contractSize: specification.contractSize, profitCurrency: specification.profitCurrency || null, allowedOrderTypes: specification.allowedOrderTypes || [] },
       quote: { bid: price.bid, ask: price.ask, spread: Number((price.ask - price.bid).toPrecision(8)), profitTickValue: price.profitTickValue, lossTickValue: price.lossTickValue, time: price.time, ageMs: tickAgeMs, fresh },
       execution: { enabled: false, reason: "Preview only: daily/total drawdown ledger, consecutive-loss lockout, signal idempotency and explicit live authorization are not yet active." }

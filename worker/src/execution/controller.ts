@@ -1,24 +1,46 @@
 import { MetaApiBroker } from "./metaApiBroker";
 import type { D1Database } from "./d1Ledger";
 import { refreshAccountMonitor } from "./accountMonitor";
-/**
- * Single entry point for all broker execution.
- *
- * This controller deliberately remains fail-closed until durable idempotency,
- * account/symbol locking, fresh broker risk checks, fill reconciliation and
- * emergency-close handling are implemented and verified.
- *
- * Do not add broker write calls to route handlers. Broker writes belong behind
- * this controller only after the full activation gate has passed.
- */
+import { checkNewsGate, type NewsEvent } from "./newsGate";
+
 export interface ControlledExecutionEnv {
   MT5_EXECUTION_SECRET?: string;
   METAAPI_TOKEN?: string;
   METAAPI_ACCOUNT_ID?: string;
-  EQUITY_STATE?: unknown;
   METAAPI_REGION_URL?: string;
   FLIP_AUTO_EXECUTION_ENABLED?: string;
   FLIP_DB?: D1Database;
+}
+
+export interface TradeInstruction {
+  signalId: string;
+  strategyId: string;
+  signalBucket: string;
+  symbol: string;
+  side: "BUY" | "SELL";
+  requestedVolumeLots: number;
+  stopLoss: number;
+  takeProfit: number;
+  expiresAt: string;
+  estimatedRequiredMarginUsc: number;
+}
+
+export interface InstructionExecutionDependencies {
+  db: D1Database;
+  broker: MetaApiBroker;
+  env: ControlledExecutionEnv;
+  fetchNewsFeed: () => Promise<{ fetchedAtMs: number; events: NewsEvent[] }>;
+  onAlert: (message: string) => Promise<void> | void;
+}
+
+export interface InstructionPreflightResult {
+  status: "PREFLIGHT_BLOCKED" | "PREFLIGHT_ONLY";
+  brokerOrderSubmitted: false;
+  executable: false;
+  signalId: string;
+  monitor?: Awaited<ReturnType<typeof refreshAccountMonitor>>;
+  news?: Awaited<ReturnType<typeof checkNewsGate>>;
+  reason: string;
 }
 
 async function constantTimeSecretMatch(provided: string, expected: string): Promise<boolean> {
@@ -35,57 +57,124 @@ async function constantTimeSecretMatch(provided: string, expected: string): Prom
   return diff === 0;
 }
 
+function validateInstruction(ix: TradeInstruction): string | null {
+  if (!ix || typeof ix !== "object") return "Trade instruction is missing.";
+  if (!/^[A-Za-z0-9._:-]{8,100}$/.test(ix.signalId)) return "Invalid signalId.";
+  if (!/^[A-Za-z0-9._:-]{1,80}$/.test(ix.strategyId)) return "Invalid strategyId.";
+  if (!/^[A-Z0-9._-]{3,24}$/.test(ix.symbol)) return "Invalid symbol.";
+  if (ix.side !== "BUY" && ix.side !== "SELL") return "Invalid trade side.";
+  if (![ix.requestedVolumeLots, ix.stopLoss, ix.takeProfit, ix.estimatedRequiredMarginUsc]
+      .every(Number.isFinite) ||
+      ix.requestedVolumeLots <= 0 || ix.stopLoss <= 0 || ix.takeProfit <= 0 ||
+      ix.estimatedRequiredMarginUsc < 0) return "Invalid volume, SL/TP or server margin estimate.";
+  const expiry = Date.parse(ix.expiresAt);
+  if (!Number.isFinite(expiry) || expiry <= Date.now() || expiry > Date.now() + 10 * 60_000) {
+    return "Trade instruction is expired or exceeds the 10-minute maximum lifetime.";
+  }
+  if (!ix.signalBucket || ix.signalBucket.length > 80) return "Invalid signal bucket.";
+  return null;
+}
+
 /**
- * The only authorized gateway into the future execution pipeline.
- * Client flags, client lot sizing and client account identifiers are ignored.
+ * Typed instruction gateway used by server routes after request authentication
+ * and server-side plan construction. It performs monitor/news preflight only.
+ * It deliberately does not submit orders: risk sizing, durable reservation,
+ * fill verification, protective SL/TP reconciliation and settlement must all
+ * be integrated and tested before this can become an execution gateway.
  */
+export async function executeControlledTrade(
+  instruction: TradeInstruction,
+  dependencies: InstructionExecutionDependencies
+): Promise<InstructionPreflightResult>;
+
+/** Authenticated legacy HTTP status route. */
 export async function executeControlledTrade(
   request: Request,
   env: ControlledExecutionEnv
-): Promise<Response> {
-  if (!env.MT5_EXECUTION_SECRET) {
-    return Response.json(
-      { error: "Execution is locked: server execution authentication is not configured." },
-      { status: 503, headers: { "Cache-Control": "no-store" } }
-    );
-  }
+): Promise<Response>;
 
-  const supplied = request.headers.get("X-Execution-Secret") || "";
-  let authenticated = false;
-  try {
-    authenticated = await constantTimeSecretMatch(supplied, env.MT5_EXECUTION_SECRET);
-  } catch {
-    authenticated = false;
-  }
-  if (!authenticated) {
-    return Response.json(
-      { error: "Unauthorized execution request." },
-      { status: 401, headers: { "Cache-Control": "no-store" } }
-    );
-  }
-
-  // Refresh the isolated-allocation monitor before reporting execution state.
-  // This is still read-only: the controller does not submit broker orders.
-  let monitor: any = { healthy: false };
-  try {
-    if (!env.FLIP_DB) throw new Error("D1 execution ledger is not configured.");
-    const api = new MetaApiBroker(env);
-    monitor = await refreshAccountMonitor(env.FLIP_DB, api);
-  } catch (error) {
-    monitor = {
-      healthy: false,
-      error: error instanceof Error ? error.message : "Headway account monitor failed."
-    };
-  }
-
-  return Response.json(
-    {
+export async function executeControlledTrade(
+  input: Request | TradeInstruction,
+  context: ControlledExecutionEnv | InstructionExecutionDependencies
+): Promise<Response | InstructionPreflightResult> {
+  if (input instanceof Request) {
+    const request = input;
+    const env = context as ControlledExecutionEnv;
+    if (!env.MT5_EXECUTION_SECRET) {
+      return Response.json(
+        { error: "Execution is locked: server execution authentication is not configured." },
+        { status: 503, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+    const supplied = request.headers.get("X-Execution-Secret") || "";
+    let authenticated = false;
+    try {
+      authenticated = await constantTimeSecretMatch(supplied, env.MT5_EXECUTION_SECRET);
+    } catch {
+      authenticated = false;
+    }
+    if (!authenticated) {
+      return Response.json(
+        { error: "Unauthorized execution request." },
+        { status: 401, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+    let monitor: unknown;
+    try {
+      if (!env.FLIP_DB) throw new Error("D1 execution ledger is not configured.");
+      monitor = await refreshAccountMonitor(env.FLIP_DB, new MetaApiBroker(env));
+    } catch (error) {
+      monitor = { healthy: false, error: error instanceof Error ? error.message : "Headway account monitor failed." };
+    }
+    return Response.json({
       status: "EXECUTION_LOCKED",
       execution_enabled: false,
       broker_order_submitted: false,
       monitor,
-      reason: "MetaApi is now bound to the execution gateway. Live submission remains locked until server-side news gating, pre-order risk checks, reservation-to-submit transition, broker fill verification, post-fill SL/TP reconciliation, emergency-close handling and settlement are wired and tested."
-    },
-    { status: 423, headers: { "Cache-Control": "no-store" } }
-  );
+      reason: "Read-only monitor route. News gating, pre-order risk sizing, intent reservation, fill verification, SL/TP reconciliation, emergency-close handling and settlement are not yet connected."
+    }, { status: 423, headers: { "Cache-Control": "no-store" } });
+  }
+
+  const ix = input;
+  const deps = context as InstructionExecutionDependencies;
+  const invalid = validateInstruction(ix);
+  if (invalid) {
+    return { status: "PREFLIGHT_BLOCKED", brokerOrderSubmitted: false, executable: false, signalId: ix?.signalId || "", reason: invalid };
+  }
+  if (!deps?.db || !deps?.broker || !deps?.env?.METAAPI_TOKEN || !deps.env.METAAPI_ACCOUNT_ID ||
+      !deps.fetchNewsFeed || !deps.onAlert) {
+    return { status: "PREFLIGHT_BLOCKED", brokerOrderSubmitted: false, executable: false, signalId: ix.signalId, reason: "Execution dependencies are incomplete." };
+  }
+
+  let monitor: Awaited<ReturnType<typeof refreshAccountMonitor>>;
+  try {
+    monitor = await refreshAccountMonitor(deps.db, deps.broker);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "Account monitor failed.";
+    await deps.onAlert("Patwin execution blocked: " + reason);
+    return { status: "PREFLIGHT_BLOCKED", brokerOrderSubmitted: false, executable: false, signalId: ix.signalId, reason };
+  }
+  if (monitor.killSwitchActive) {
+    const reason = monitor.killSwitchReason || "Headway allocation kill switch is active.";
+    await deps.onAlert("Patwin execution blocked: " + reason);
+    return { status: "PREFLIGHT_BLOCKED", brokerOrderSubmitted: false, executable: false, signalId: ix.signalId, monitor, reason };
+  }
+
+  const news = await checkNewsGate({ symbol: ix.symbol, fetchFeed: deps.fetchNewsFeed });
+  if (!news.healthy || news.blackoutActive) {
+    const reason = news.reason || "News gate blocked the setup.";
+    await deps.onAlert("Patwin execution blocked: " + reason);
+    return { status: "PREFLIGHT_BLOCKED", brokerOrderSubmitted: false, executable: false, signalId: ix.signalId, monitor, news, reason };
+  }
+
+  const reason = "Account monitor and news gate passed. Order submission remains disabled until live broker pre-order sizing, D1 intent reservation, fill verification, SL/TP reconciliation, emergency-close handling and deal settlement are integrated.";
+  return {
+    status: "PREFLIGHT_ONLY",
+    brokerOrderSubmitted: false,
+    executable: false,
+    signalId: ix.signalId,
+    monitor,
+    news,
+    reason
+  };
 }

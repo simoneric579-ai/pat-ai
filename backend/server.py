@@ -1,6 +1,7 @@
 import hmac
 import logging
 import os
+from pathlib import Path
 from contextlib import asynccontextmanager
 from typing import Optional
 
@@ -27,7 +28,16 @@ async def lifespan(app: FastAPI):
         )
         await pool.open()
         app.state.db_pool = pool
-        logger.info("PostgreSQL connection pool opened")
+        migration_path = Path(__file__).parent / "migrations" / "001_flip_execution_ledger.sql"
+        migration_sql = migration_path.read_text(encoding="utf-8")
+        async with pool.connection() as conn:
+            async with conn.cursor() as cur:
+                await cur.execute(migration_sql)
+            await conn.commit()
+        app.state.database_migrated = True
+        logger.info("PostgreSQL connection pool opened and Flip Mode ledger migration applied")
+    else:
+        app.state.database_migrated = False
     try:
         yield
     finally:
@@ -78,7 +88,9 @@ async def health_check(request: Request):
         "status": "ok",
         "database": "connected",
         "metaapi_configured": bool(os.getenv("METAAPI_TOKEN") and os.getenv("METAAPI_ACCOUNT_ID")),
-        "execution_enabled": os.getenv("MT5_LIVE_TRADING_ENABLED", "false").lower() == "true",
+        "execution_enabled": False,
+        "ledger_migrated": bool(getattr(request.app.state, "database_migrated", False)),
+        "execution_lock_reason": "Live execution remains locked until broker-history ingestion, atomic order claims, and post-fill protection reconciliation are implemented and verified.",
     }
 
 

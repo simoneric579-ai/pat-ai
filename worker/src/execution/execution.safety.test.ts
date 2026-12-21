@@ -149,6 +149,9 @@ describe("D1 idempotency reservation", () => {
     const replay = await reserveTradeIntent(db, input);
     expect(first.result).toBe("RESERVED");
     expect(replay.result).toBe("DUPLICATE");
+    if (first.result !== "RESERVED" || replay.result !== "DUPLICATE") {
+      throw new Error("Expected first reservation and duplicate replay.");
+    }
     expect(replay).toMatchObject({ intentId: first.intentId, status: "PENDING" });
   });
 });

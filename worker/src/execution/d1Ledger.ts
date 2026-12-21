@@ -56,7 +56,7 @@ export async function reserveTradeIntent(
       SELECT ?, ?, ?, ?, ?, ?, 'PENDING', ?
       WHERE NOT EXISTS (
         SELECT 1 FROM trade_intents
-        WHERE status IN ('SUBMITTING','UNKNOWN','VERIFYING_FILL','UNPROTECTED_CRITICAL')
+        WHERE status IN ('PENDING','SUBMITTING','UNKNOWN','VERIFYING_FILL','UNPROTECTED_CRITICAL')
       )
       AND EXISTS (
         SELECT 1 FROM account_execution_state
@@ -99,7 +99,7 @@ export async function reserveTradeIntent(
     SELECT
       CASE WHEN kill_switch_active = 1 THEN 1 ELSE 0 END AS kill_switch,
       (SELECT COUNT(*) FROM trade_intents
-       WHERE status IN ('SUBMITTING','UNKNOWN','VERIFYING_FILL','UNPROTECTED_CRITICAL')) AS unresolved
+       WHERE status IN ('PENDING','SUBMITTING','UNKNOWN','VERIFYING_FILL','UNPROTECTED_CRITICAL')) AS unresolved
     FROM account_execution_state
     WHERE account_key = 'headway-real-cent'
   `).bind().first<{ kill_switch: number; unresolved: number }>();

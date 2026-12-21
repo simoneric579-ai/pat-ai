@@ -113,7 +113,7 @@ export async function reconcileAndProtect(params: {
   }
 
   // Repair protection with a strict bounded retry count.
-  for (let attempt = 0; !snapshot.protected && attempt < modifyRetries; attempt++) {
+  for (let attempt = 0; snapshot !== null && !snapshot.protected && attempt < modifyRetries; attempt++) {
     try {
       await broker.modifyPosition(accountId, positionId, intendedSl, intendedTp);
       await sleep(300);

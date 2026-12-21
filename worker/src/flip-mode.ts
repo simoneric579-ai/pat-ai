@@ -182,7 +182,7 @@ async function brokerSizePreview(request: Request, env: FlipEnv): Promise<Respon
     estimatedLots: reasons.length ? 0 : normalizedLots,
     estimatedRiskCash: reasons.length ? 0 : Number((lossPerLot * normalizedLots).toFixed(8)),
     minimumVolumeRiskCash: Number(minimumVolumeRiskCash.toFixed(8)),
-    minimumVolumeRiskPct: Number.isFinite(minimumVolumeRiskPct) ? Number(minimumVolumeRiskPct.toFixed(4)) : null,
+    minimumVolumeRiskPct: minimumVolumeRiskPct !== null && Number.isFinite(minimumVolumeRiskPct) ? Number(minimumVolumeRiskPct.toFixed(4)) : null,
     volumeStep: step, minVolume: min, maxVolume: max, tickSize,
     quoteTime: snapshot.quote.time, reasons,
     executionEnabled: false,

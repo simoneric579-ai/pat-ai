@@ -3,6 +3,9 @@ export interface FlipEnv {
   EQUITY_STATE?: { get(key: string): Promise<string | null>; put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void> };
   MAX_DAILY_DD_PCT?: string;
   MAX_TOTAL_DD_PCT?: string;
+  METAAPI_TOKEN?: string;
+  METAAPI_ACCOUNT_ID?: string;
+  METAAPI_REGION_URL?: string;
 }
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
@@ -94,7 +97,92 @@ export function twelveTickStream(request: Request, env: FlipEnv): Response {
   return new Response(null, { status: 101, webSocket: client } as ResponseInit & { webSocket: WebSocket });
 }
 
+
+async function metaApiGet(env: FlipEnv, path: string): Promise<any> {
+  if (!env.METAAPI_TOKEN || !env.METAAPI_ACCOUNT_ID) throw new Error("MetaApi token or account ID is not configured in Worker secrets.");
+  const base = (env.METAAPI_REGION_URL || "https://mt-client-api-v1.new-york.agiliumtrade.ai").replace(/\/+$/, "");
+  const response = await fetch(base + "/users/current/accounts/" + encodeURIComponent(env.METAAPI_ACCOUNT_ID) + path, {
+    headers: { "auth-token": env.METAAPI_TOKEN, "Accept": "application/json" }
+  });
+  const data: any = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error("MetaApi request failed (" + response.status + "): " + String(data.message || data.error || "account data unavailable").slice(0, 180));
+  return data;
+}
+
+async function brokerSnapshot(request: Request, env: FlipEnv): Promise<Response> {
+  const symbol = (new URL(request.url).searchParams.get("symbol") || "XAUUSD").toUpperCase();
+  if (!/^[A-Z0-9._-]{3,24}$/.test(symbol)) return json({ error: "Invalid broker symbol." }, 400);
+  try {
+    const [account, specification, price] = await Promise.all([
+      metaApiGet(env, "/account-information?refreshTerminalState=true"),
+      metaApiGet(env, "/symbols/" + encodeURIComponent(symbol) + "/specification"),
+      metaApiGet(env, "/symbols/" + encodeURIComponent(symbol) + "/current-price")
+    ]);
+    const requiredAccount = Number.isFinite(Number(account.balance)) && Number.isFinite(Number(account.equity)) &&
+      typeof account.currency === "string" && account.currency.length > 0 && account.tradeAllowed === true;
+    const requiredSpec = Number(specification.tickSize) > 0 && Number(specification.minVolume) > 0 &&
+      Number(specification.volumeStep) > 0 && Number(specification.maxVolume) >= Number(specification.minVolume);
+    const requiredPrice = Number(price.bid) > 0 && Number(price.ask) >= Number(price.bid) &&
+      Number(price.lossTickValue) > 0 && Number(price.time ? Date.parse(price.time) : NaN) > 0;
+    if (!requiredAccount || !requiredSpec || !requiredPrice) {
+      return json({ connected: false, verified: false, executionReady: false, symbol, reason: "Broker returned incomplete account, symbol or tick-value data. Execution remains locked.", account: { currency: account.currency || null, balance: account.balance ?? null, equity: account.equity ?? null, tradeAllowed: account.tradeAllowed ?? null }, specification, quoteTime: price.time || null }, 503);
+    }
+    const tickAgeMs = Date.now() - Date.parse(price.time);
+    const fresh = tickAgeMs >= -30000 && tickAgeMs <= 15000;
+    return json({
+      connected: true, verified: true, executionReady: false, symbol,
+      account: { broker: account.broker || null, server: account.server || null, currency: account.currency, balance: account.balance, equity: account.equity, freeMargin: account.freeMargin ?? null, leverage: account.leverage ?? null, tradeAllowed: account.tradeAllowed, accountType: account.type || null },
+      specification: { tickSize: specification.tickSize, digits: specification.digits, minVolume: specification.minVolume, maxVolume: specification.maxVolume, volumeStep: specification.volumeStep, contractSize: specification.contractSize, profitCurrency: specification.profitCurrency || null, allowedOrderTypes: specification.allowedOrderTypes || [] },
+      quote: { bid: price.bid, ask: price.ask, spread: Number((price.ask - price.bid).toPrecision(8)), profitTickValue: price.profitTickValue, lossTickValue: price.lossTickValue, time: price.time, ageMs: tickAgeMs, fresh },
+      execution: { enabled: false, reason: "Preview only: daily/total drawdown ledger, consecutive-loss lockout, signal idempotency and explicit live authorization are not yet active." }
+    });
+  } catch (error) {
+    return json({ connected: false, verified: false, executionReady: false, symbol, error: error instanceof Error ? error.message : "MetaApi broker data unavailable." }, 503);
+  }
+}
+
+async function brokerSizePreview(request: Request, env: FlipEnv): Promise<Response> {
+  const body: any = await request.json().catch(() => null);
+  if (!body || typeof body !== "object") return json({ error: "Provide a side, symbol and stop-loss price." }, 400);
+  const symbol = String(body.symbol || "XAUUSD").toUpperCase();
+  const side = String(body.side || "").toUpperCase();
+  const stopLoss = Number(body.stopLoss);
+  if (!/^[A-Z0-9._-]{3,24}$/.test(symbol) || !["BUY", "SELL"].includes(side) || !Number.isFinite(stopLoss) || stopLoss <= 0) return json({ error: "Invalid symbol, side or stop-loss price." }, 400);
+  const snapshotResponse = await brokerSnapshot(new Request(new URL("/api/flip-mode/broker-status?symbol=" + encodeURIComponent(symbol), request.url)), env);
+  const snapshot: any = await snapshotResponse.json();
+  if (!snapshotResponse.ok || !snapshot.verified) return json({ allowed: false, executionEnabled: false, reasons: [snapshot.error || snapshot.reason || "Broker account is not verified."] }, 503);
+  const entry = side === "BUY" ? Number(snapshot.quote.ask) : Number(snapshot.quote.bid);
+  const validStop = side === "BUY" ? stopLoss < entry : stopLoss > entry;
+  if (!validStop) return json({ allowed: false, executionEnabled: false, reasons: ["Stop loss is on the wrong side of the live broker entry price."] }, 400);
+  if (!snapshot.quote.fresh) return json({ allowed: false, executionEnabled: false, reasons: ["Broker quote is stale; no sizing or execution is allowed."] }, 409);
+  const tickSize = Number(snapshot.specification.tickSize);
+  const lossTickValue = Number(snapshot.quote.lossTickValue);
+  const lossPerLot = Math.abs(entry - stopLoss) / tickSize * lossTickValue;
+  const riskCash = Number(snapshot.account.balance) * 0.01;
+  const rawLots = riskCash / lossPerLot;
+  const step = Number(snapshot.specification.volumeStep), min = Number(snapshot.specification.minVolume), max = Number(snapshot.specification.maxVolume);
+  const lots = Math.floor((Math.min(rawLots, max) + 1e-10) / step) * step;
+  const normalizedLots = Number(lots.toFixed(8));
+  const reasons: string[] = [];
+  if (!Number.isFinite(lossPerLot) || lossPerLot <= 0) reasons.push("Broker loss-per-lot calculation is invalid.");
+  if (normalizedLots < min) reasons.push("Minimum broker volume would exceed the 1% risk budget. Skip this setup.");
+  return json({
+    allowed: reasons.length === 0, status: reasons.length ? "BLOCKED" : "BROKER_SIZED_PREVIEW_ONLY",
+    symbol, side, entry, stopLoss, stopDistancePrice: Math.abs(entry - stopLoss),
+    riskPct: 1, riskCash: Number(riskCash.toFixed(8)), accountCurrency: snapshot.account.currency,
+    lossPerLot: Number(lossPerLot.toFixed(8)), estimatedLots: reasons.length ? 0 : normalizedLots,
+    estimatedRiskCash: reasons.length ? 0 : Number((lossPerLot * normalizedLots).toFixed(8)),
+    volumeStep: step, minVolume: min, maxVolume: max, tickSize,
+    quoteTime: snapshot.quote.time, reasons,
+    executionEnabled: false,
+    disclaimer: "Broker-derived sizing preview only. No order is sent. Daily/total drawdown history and live authorization are still required."
+  });
+}
+
 export async function flipModeRoute(request: Request, env: FlipEnv): Promise<Response> {
+  const routePath = new URL(request.url).pathname;
+  if (routePath === "/api/flip-mode/broker-status" && request.method === "GET") return brokerSnapshot(request, env);
+  if (routePath === "/api/flip-mode/size-preview" && request.method === "POST") return brokerSizePreview(request, env);
   const dailyLimit = Math.min(5, Math.max(0.1, Number(env.MAX_DAILY_DD_PCT || 5)));
   const totalLimit = Math.min(10, Math.max(0.1, Number(env.MAX_TOTAL_DD_PCT || 10)));
 

@@ -690,6 +690,7 @@
           <div class="bg-surface-900 rounded-lg p-3"><div class="text-slate-400">Total DD cap</div><div class="font-bold text-white mt-1">10%</div><div class="text-[10px] text-slate-500">Server enforced in planner</div></div>
         </div>
         <div class="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-200"><strong>Execution locked:</strong> no orders can be sent from Flip Mode. Automatic execution stays disabled until MetaApi is connected and live account equity, margin, symbol contract size and stop-loss data are independently verified.</div>
+        <div class="rounded-lg border border-slate-700 bg-surface-900 p-3 text-xs space-y-1"><div class="flex items-center justify-between"><strong class="text-slate-200">Headway / MetaApi broker link</strong><span id="flipBrokerStatus" class="text-amber-300 font-bold">CHECKING</span></div><div id="flipBrokerDetails" class="text-slate-400">Checking broker account, currency, equity and symbol specifications…</div><button id="flipBrokerRefreshBtn" class="mt-2 px-3 py-1.5 rounded-lg bg-slate-700 text-white font-semibold">Refresh broker verification</button></div>
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -712,6 +713,7 @@
 
         <div class="glass-card rounded-xl p-4 space-y-3">
           <h3 class="font-bold text-sm">Protected 1% risk planner</h3>
+          <div class="rounded-lg border border-sky-500/20 bg-sky-500/5 p-3 space-y-2"><div class="text-xs font-semibold text-sky-200">Automatic broker-based lot sizing preview</div><div class="grid grid-cols-2 gap-2"><label class="text-[11px] text-slate-400">Broker symbol<input id="flipBrokerSymbol" value="XAUUSD" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-2 py-2 text-white"/></label><label class="text-[11px] text-slate-400">Direction<select id="flipBrokerSide" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-2 py-2 text-white"><option>BUY</option><option>SELL</option></select></label><label class="col-span-2 text-[11px] text-slate-400">Stop-loss price<input id="flipBrokerSL" type="number" step="any" placeholder="Enter Eric setup stop price" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-2 py-2 text-white"/></label></div><button id="flipBrokerSizeBtn" class="w-full py-2 rounded-lg bg-sky-500/20 border border-sky-400/30 text-sky-200 font-bold text-xs">Calculate from live broker data</button><div id="flipBrokerSizeResult" class="text-[11px] text-slate-300">Requires a verified MetaApi account and fresh broker tick. Preview only; no orders placed.</div></div>
           <p class="text-[11px] text-slate-400">Estimate position size from your account currency and broker contract specifications. This planner never places an order.</p>
           <div class="grid grid-cols-2 gap-2 text-xs">
             <label><span class="text-slate-400">Account balance</span><input id="flipBalance" type="number" min="1" step="any" value="20" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white"/></label>

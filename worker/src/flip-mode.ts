@@ -3,6 +3,7 @@ export interface FlipEnv {
   EQUITY_STATE?: { get(key: string): Promise<string | null>; put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void> };
   MAX_DAILY_DD_PCT?: string;
   MAX_TOTAL_DD_PCT?: string;
+  FLIP_GROWTH_ALLOCATION_CASH?: string;
   METAAPI_TOKEN?: string;
   METAAPI_ACCOUNT_ID?: string;
   METAAPI_REGION_URL?: string;
@@ -161,7 +162,16 @@ async function brokerSizePreview(request: Request, env: FlipEnv): Promise<Respon
   const tickSize = Number(snapshot.specification.tickSize);
   const lossTickValue = Number(snapshot.quote.lossTickValue);
   const lossPerLot = Math.abs(entry - stopLoss) / tickSize * lossTickValue;
-  const riskCash = Number(snapshot.account.balance) * 0.01;
+  const growthAllocationCash = Number(env.FLIP_GROWTH_ALLOCATION_CASH || "2.69");
+  const cashBalance = Number(snapshot.account.balance);
+  if (!Number.isFinite(growthAllocationCash) || growthAllocationCash <= 0 ||
+      !Number.isFinite(cashBalance) || cashBalance <= 0) {
+    return json({ allowed: false, executionEnabled: false, reasons: ["The separate Flip Growth allocation or broker cash balance is invalid."] }, 503);
+  }
+  // The 1% cap applies to the smaller of broker cash and the isolated growth allocation.
+  // Broker credit is deliberately excluded from the risk base.
+  const riskBaseCash = Math.min(cashBalance, growthAllocationCash);
+  const riskCash = riskBaseCash * 0.01;
   const rawLots = riskCash / lossPerLot;
   const step = Number(snapshot.specification.volumeStep), min = Number(snapshot.specification.minVolume), max = Number(snapshot.specification.maxVolume);
   const lots = Math.floor((Math.min(rawLots, max) + 1e-10) / step) * step;
@@ -177,7 +187,8 @@ async function brokerSizePreview(request: Request, env: FlipEnv): Promise<Respon
   return json({
     allowed: reasons.length === 0, status: reasons.length ? "BLOCKED" : "BROKER_SIZED_PREVIEW_ONLY",
     symbol, side, entry, stopLoss, stopDistancePrice: Math.abs(entry - stopLoss),
-    riskPct: 1, riskCash: Number(riskCash.toFixed(8)), accountCurrency: snapshot.account.currency,
+    riskPct: 1, riskBaseCash: Number(riskBaseCash.toFixed(8)), growthAllocationCash: Number(growthAllocationCash.toFixed(8)),
+    riskCash: Number(riskCash.toFixed(8)), accountCurrency: snapshot.account.currency,
     accountBalance: snapshot.account.balance, accountCredit: snapshot.account.credit, accountEquity: snapshot.account.equity,
     accountMargin: snapshot.account.margin, accountFreeMargin: snapshot.account.freeMargin,
     marginLevel: snapshot.account.marginLevel ?? null, currencyDigits: snapshot.account.currencyDigits ?? null,

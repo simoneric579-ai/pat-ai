@@ -18,14 +18,35 @@ permissions:
 jobs:
   risk-engine-tests:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: patwin
+          POSTGRES_PASSWORD: patwin_test
+          POSTGRES_DB: patwin_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U patwin -d patwin_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://patwin:patwin_test@localhost:5432/patwin_test
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+      - name: Install backend test dependencies
+        run: pip install "psycopg[binary]>=3.2,<4"
       - name: Compile backend modules
         working-directory: backend
         run: python -m compileall -q .
       - name: Run deterministic risk-engine tests
         working-directory: backend
         run: python -m unittest discover -s tests -v
+      - name: Run PostgreSQL lifecycle and concurrency tests
+        working-directory: backend
+        run: python -m unittest discover -s tests -p 'test_trade_intents_postgres.py' -v

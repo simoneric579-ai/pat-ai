@@ -32,7 +32,10 @@ export interface NewsStatus {
 }
 
 export interface AccountPolicy {
+  /** Initial isolated allocation. This is a baseline, not a permanent growth cap. */
   allocatedCapitalUsc: number;
+  /** Current isolated allocation equity, updated only from broker-confirmed realized P/L. */
+  allocationEquityUsc?: number;
   excludedCreditUsc: number;
   dailyStartRealEq: number;
   peakRealEq: number;
@@ -87,6 +90,7 @@ export function evaluatePreOrderGates(params: {
 
   if (
     !positive(policy.allocatedCapitalUsc) ||
+    (policy.allocationEquityUsc !== undefined && !positive(policy.allocationEquityUsc)) ||
     !positive(policy.dailyStartRealEq) ||
     !positive(policy.peakRealEq) ||
     !positive(policy.maxRiskPctPerTrade) ||
@@ -148,10 +152,14 @@ export function evaluatePreOrderGates(params: {
     return rejected(`High-impact news blackout active: ${news.reason || "event window"}.`);
   }
 
-  // 3. Exclude the full broker credit and cap risk capital to the dedicated allocation.
+  // 3. Exclude broker credit. Risk is limited to the isolated allocation's
+  // current equity, which must be updated from broker-confirmed realized P/L.
+  // The initial 2.69 USC allocation is NOT a permanent ceiling: profits can
+  // compound toward the 15 USC target without admitting unrelated account funds.
   const excludedCredit = Math.max(snap.credit, policy.excludedCreditUsc);
   const rawRealEquity = Math.max(0, snap.equity - excludedCredit);
-  const realEquity = Math.min(rawRealEquity, policy.allocatedCapitalUsc);
+  const allocationEquity = policy.allocationEquityUsc ?? policy.allocatedCapitalUsc;
+  const realEquity = Math.min(rawRealEquity, allocationEquity);
   if (rawRealEquity <= 0 || realEquity <= 0) {
     return { ...rejected("Real equity is depleted after excluding broker credit.", true), rawRealEquity };
   }

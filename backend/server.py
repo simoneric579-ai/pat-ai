@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from psycopg_pool import AsyncConnectionPool
 
 from mt5_bridge import place_mt5_market_order
+from flip_preflight import router as flip_preflight_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("patwin-mt5")
@@ -44,6 +45,8 @@ app = FastAPI(
     version="1.1.0",
     lifespan=lifespan,
 )
+
+app.include_router(flip_preflight_router)
 
 allowed_origins = [
     origin.strip()

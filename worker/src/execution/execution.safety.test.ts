@@ -190,6 +190,40 @@ describe("MetaApi adapter authorization", () => {
   });
 });
 
+describe("MetaApi margin estimation", () => {
+  it("uses the documented account calculate-margin endpoint and validates the result", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toContain("/calculate-margin");
+      expect(init?.method).toBe("POST");
+      expect(JSON.parse(String(init?.body))).toMatchObject({
+        symbol: "XAUUSD", type: "ORDER_TYPE_BUY", volume: 0.01, openPrice: 2000,
+      });
+      return new Response(JSON.stringify({ margin: 12.5 }), {
+        status: 200, headers: { "Content-Type": "application/json" },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const broker = new MetaApiBroker({
+      METAAPI_TOKEN: "test-token", METAAPI_ACCOUNT_ID: "test-account",
+    });
+    await expect(broker.calculateMargin({
+      symbol: "XAUUSD", side: "BUY", volume: 0.01, openPrice: 2000,
+    })).resolves.toBe(12.5);
+  });
+
+  it("fails closed on an invalid margin response", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({}), {
+      status: 200, headers: { "Content-Type": "application/json" },
+    })));
+    const broker = new MetaApiBroker({
+      METAAPI_TOKEN: "test-token", METAAPI_ACCOUNT_ID: "test-account",
+    });
+    await expect(broker.calculateMargin({
+      symbol: "XAUUSD", side: "BUY", volume: 0.01, openPrice: 2000,
+    })).rejects.toThrow("invalid margin estimate");
+  });
+});
+
 describe("MetaApi history correlation", () => {
   it("correlates fills through the documented MetaApi history-deals time-range endpoint", async () => {
     const now = Date.now();

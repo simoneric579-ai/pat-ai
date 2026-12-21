@@ -134,7 +134,7 @@ async function runStream() {
 const server = http.createServer((req, res) => {
   res.setHeader("cache-control", "no-store");
   res.setHeader("content-type", "application/json; charset=utf-8");
-  if (req.url === "/health" || req.url === "/status") {
+  if (req.url === "/health" || req.url === "/status" || req.url === "/api/mt5/feed/status") {
     res.writeHead(200).end(JSON.stringify({ ...state, symbols, configured: !!(token && accountId && workerUrl && relaySecret) }));
     return;
   }

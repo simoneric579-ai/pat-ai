@@ -22,6 +22,16 @@ class TradeIntentPostgresTests(unittest.TestCase):
             conn.commit()
 
     def setUp(self):
+        # Each test gets an isolated logical account state. The production
+        # unresolved-intent guard is intentionally global for this one-account
+        # deployment, so clear prior test fixtures to terminal states.
+        with psycopg.connect(DATABASE_URL) as conn:
+            conn.execute(
+                """UPDATE public.trade_intents
+                   SET status='PROTECTED', reconciled_at=NOW(), updated_at=NOW()
+                   WHERE status IN ('SUBMITTING','UNKNOWN','VERIFYING_FILL','UNPROTECTED_CRITICAL')"""
+            )
+            conn.commit()
         self.key = "ci-" + os.urandom(12).hex()
 
     def reserve(self, key):

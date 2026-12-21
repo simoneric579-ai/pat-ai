@@ -118,20 +118,23 @@ async function brokerSnapshot(request: Request, env: FlipEnv): Promise<Response>
       metaApiGet(env, "/symbols/" + encodeURIComponent(symbol) + "/specification"),
       metaApiGet(env, "/symbols/" + encodeURIComponent(symbol) + "/current-price")
     ]);
-    const requiredAccount = Number.isFinite(Number(account.balance)) && Number.isFinite(Number(account.equity)) &&
+    const requiredAccount = Number.isFinite(Number(account.balance)) && Number(account.balance) > 0 &&
+      Number.isFinite(Number(account.equity)) && Number.isFinite(Number(account.credit)) &&
+      Number.isFinite(Number(account.margin)) && Number.isFinite(Number(account.freeMargin)) &&
       typeof account.currency === "string" && account.currency.length > 0 && account.tradeAllowed === true;
     const requiredSpec = Number(specification.tickSize) > 0 && Number(specification.minVolume) > 0 &&
-      Number(specification.volumeStep) > 0 && Number(specification.maxVolume) >= Number(specification.minVolume);
+      Number(specification.volumeStep) > 0 && Number(specification.maxVolume) >= Number(specification.minVolume) &&
+      Number(specification.contractSize) > 0;
     const requiredPrice = Number(price.bid) > 0 && Number(price.ask) >= Number(price.bid) &&
       Number(price.lossTickValue) > 0 && Number(price.time ? Date.parse(price.time) : NaN) > 0;
     if (!requiredAccount || !requiredSpec || !requiredPrice) {
-      return json({ connected: false, verified: false, executionReady: false, symbol, reason: "Broker returned incomplete account, symbol or tick-value data. Execution remains locked.", account: { currency: account.currency || null, balance: account.balance ?? null, equity: account.equity ?? null, tradeAllowed: account.tradeAllowed ?? null }, specification, quoteTime: price.time || null }, 503);
+      return json({ connected: false, verified: false, executionReady: false, symbol, reason: "Broker returned incomplete account, symbol or tick-value data. Execution remains locked.", account: { currency: account.currency || null, balance: account.balance ?? null, credit: account.credit ?? null, equity: account.equity ?? null, margin: account.margin ?? null, freeMargin: account.freeMargin ?? null, tradeAllowed: account.tradeAllowed ?? null }, specification, quoteTime: price.time || null }, 503);
     }
     const tickAgeMs = Date.now() - Date.parse(price.time);
     const fresh = tickAgeMs >= -30000 && tickAgeMs <= 15000;
     return json({
       connected: true, verified: true, executionReady: false, symbol,
-      account: { broker: account.broker || null, server: account.server || null, currency: account.currency, balance: account.balance, equity: account.equity, freeMargin: account.freeMargin ?? null, leverage: account.leverage ?? null, tradeAllowed: account.tradeAllowed, accountType: account.type || null, currencyDigits: account.currencyDigits ?? null },
+      account: { broker: account.broker || null, server: account.server || null, currency: account.currency, balance: account.balance, credit: account.credit, equity: account.equity, margin: account.margin, freeMargin: account.freeMargin, marginLevel: account.marginLevel ?? null, leverage: account.leverage ?? null, tradeAllowed: account.tradeAllowed, accountType: account.type || null, currencyDigits: account.currencyDigits ?? null, equityLessBalanceAndCredit: Number((Number(account.equity) - Number(account.balance) - Number(account.credit)).toFixed(8)) },
       specification: { tickSize: specification.tickSize, digits: specification.digits, minVolume: specification.minVolume, maxVolume: specification.maxVolume, volumeStep: specification.volumeStep, contractSize: specification.contractSize, profitCurrency: specification.profitCurrency || null, allowedOrderTypes: specification.allowedOrderTypes || [] },
       quote: { bid: price.bid, ask: price.ask, spread: Number((price.ask - price.bid).toPrecision(8)), profitTickValue: price.profitTickValue, lossTickValue: price.lossTickValue, time: price.time, ageMs: tickAgeMs, fresh },
       execution: { enabled: false, reason: "Preview only: daily/total drawdown ledger, consecutive-loss lockout, signal idempotency and explicit live authorization are not yet active." }
@@ -175,9 +178,11 @@ async function brokerSizePreview(request: Request, env: FlipEnv): Promise<Respon
     allowed: reasons.length === 0, status: reasons.length ? "BLOCKED" : "BROKER_SIZED_PREVIEW_ONLY",
     symbol, side, entry, stopLoss, stopDistancePrice: Math.abs(entry - stopLoss),
     riskPct: 1, riskCash: Number(riskCash.toFixed(8)), accountCurrency: snapshot.account.currency,
-    accountBalance: snapshot.account.balance, accountEquity: snapshot.account.equity,
-    accountFreeMargin: snapshot.account.freeMargin, currencyDigits: snapshot.account.currencyDigits ?? null,
+    accountBalance: snapshot.account.balance, accountCredit: snapshot.account.credit, accountEquity: snapshot.account.equity,
+    accountMargin: snapshot.account.margin, accountFreeMargin: snapshot.account.freeMargin,
+    marginLevel: snapshot.account.marginLevel ?? null, currencyDigits: snapshot.account.currencyDigits ?? null,
     balanceEquityDifference: Number((Number(snapshot.account.equity) - Number(snapshot.account.balance)).toFixed(8)),
+    equityLessBalanceAndCredit: Number((Number(snapshot.account.equity) - Number(snapshot.account.balance) - Number(snapshot.account.credit)).toFixed(8)),
     lossPerLot: Number(lossPerLot.toFixed(8)), rawLots: Number.isFinite(rawLots) ? Number(rawLots.toFixed(8)) : null,
     estimatedLots: reasons.length ? 0 : normalizedLots,
     estimatedRiskCash: reasons.length ? 0 : Number((lossPerLot * normalizedLots).toFixed(8)),
@@ -186,7 +191,7 @@ async function brokerSizePreview(request: Request, env: FlipEnv): Promise<Respon
     volumeStep: step, minVolume: min, maxVolume: max, tickSize,
     quoteTime: snapshot.quote.time, reasons,
     executionEnabled: false,
-    disclaimer: "Broker-derived sizing preview only. Risk budget uses the broker-reported balance, not equity. Confirm account denomination and reconcile balance/equity before relying on this estimate. No order is sent."
+    disclaimer: "Broker-derived sizing preview only. The 1% risk budget uses broker cash balance and excludes broker credit; credit, equity and margin are displayed separately. Floating P/L can also affect equity. No order is sent."
   });
 }
 

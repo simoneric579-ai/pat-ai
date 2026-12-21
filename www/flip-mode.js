@@ -117,7 +117,7 @@
       const data=await response.json();
       if(!response.ok||!data.verified)throw new Error(data.error||data.reason||"Broker data not verified.");
       if(statusEl){statusEl.textContent="BROKER VERIFIED • EXECUTION LOCKED";statusEl.className="text-amber-300 font-bold";}
-      if(detail)detail.textContent=(data.account.broker||"Headway")+" • "+(data.account.server||"MT5")+" • "+data.account.currency+" • Balance "+fmt(data.account.balance)+" • Equity "+fmt(data.account.equity)+" • "+symbol+" bid "+data.quote.bid+" / ask "+data.quote.ask+" • "+(data.quote.fresh?"fresh broker tick":"STALE TICK");
+      if(detail)detail.textContent=(data.account.broker||"Headway")+" • "+(data.account.server||"MT5")+" • "+data.account.currency+" • Cash balance "+fmt(data.account.balance)+" • Credit bonus "+fmt(data.account.credit)+" • Equity "+fmt(data.account.equity)+" • Used margin "+fmt(data.account.margin)+" • Free margin "+fmt(data.account.freeMargin)+" • "+symbol+" bid "+data.quote.bid+" / ask "+data.quote.ask+" • "+(data.quote.fresh?"fresh broker tick":"STALE TICK");
       if($("flipBalance"))$("flipBalance").value=data.account.balance;
     } catch(error) {
       if(statusEl){statusEl.textContent="NOT VERIFIED";statusEl.className="text-rose-300 font-bold";}
@@ -137,9 +137,11 @@
       output.append(title);
       const lines=[];
       if(data.entry!=null)lines.push("Entry / SL: "+data.entry+" / "+data.stopLoss+" • distance "+fmt(data.stopDistancePrice));
-      if(data.accountCurrency)lines.push("Account: "+data.accountCurrency+" • balance "+fmt(data.accountBalance)+" • equity "+fmt(data.accountEquity)+" • free margin "+fmt(data.accountFreeMargin));
+      if(data.accountCurrency)lines.push("Account: "+data.accountCurrency+" • cash balance "+fmt(data.accountBalance)+" • credit bonus "+fmt(data.accountCredit)+" • equity "+fmt(data.accountEquity));
+      if(data.accountMargin!=null||data.accountFreeMargin!=null)lines.push("Used margin / free margin: "+fmt(data.accountMargin)+" / "+fmt(data.accountFreeMargin)+" • margin level "+(data.marginLevel==null?"unavailable":fmt(data.marginLevel)+"%"));
+      if(data.equityLessBalanceAndCredit!=null)lines.push("Equity change after balance + credit: "+fmt(data.equityLessBalanceAndCredit)+" (floating P/L and other account adjustments may affect this).");
       if(data.currencyDigits!=null)lines.push("Broker currency digits: "+data.currencyDigits);
-      if(data.riskCash!=null)lines.push("1% risk budget (balance basis): "+fmt(data.riskCash)+" "+(data.accountCurrency||""));
+      if(data.riskCash!=null)lines.push("1% risk budget (cash balance only; credit excluded): "+fmt(data.riskCash)+" "+(data.accountCurrency||""));
       if(data.lossPerLot!=null)lines.push("Estimated loss per 1.00 lot: "+fmt(data.lossPerLot)+" "+(data.accountCurrency||""));
       if(data.minVolume!=null)lines.push("Broker minimum volume / step: "+data.minVolume+" / "+data.volumeStep);
       if(data.minimumVolumeRiskCash!=null)lines.push("Estimated loss at minimum volume: "+fmt(data.minimumVolumeRiskCash)+" "+(data.accountCurrency||"")+" ("+fmt(data.minimumVolumeRiskPct)+"% of reported balance)");

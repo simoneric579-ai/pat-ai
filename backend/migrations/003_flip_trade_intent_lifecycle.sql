@@ -139,6 +139,38 @@ BEGIN
     RAISE EXCEPTION 'Invalid trade-intent reservation arguments';
   END IF;
 
+  -- Serialize new reservations and block every new key while any previous
+  -- broker outcome or protection state remains unresolved. This advisory lock
+  -- is global because the current deployment has one configured broker account.
+  PERFORM pg_advisory_xact_lock(hashtext('patwin-flip-execution-global'));
+
+  -- Handle a repeated key first so duplicate attempts are still audited even
+  -- while its original intent is SUBMITTING/UNKNOWN.
+  SELECT ti.id, ti.status INTO v_id, v_status
+  FROM public.trade_intents ti
+  WHERE ti.idempotency_key = p_idempotency_key
+  FOR UPDATE;
+
+  IF v_id IS NOT NULL THEN
+    UPDATE public.trade_intents
+    SET duplicate_count = duplicate_count + 1,
+        last_duplicate_at = NOW(),
+        updated_at = NOW()
+    WHERE id = v_id;
+    INSERT INTO public.trade_intent_duplicates(intent_id,idempotency_key,source_request)
+    VALUES (v_id,p_idempotency_key,COALESCE(p_source_request,'{}'::jsonb));
+    RETURN QUERY SELECT 'DUPLICATE'::TEXT, v_id, v_status;
+    RETURN;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM public.trade_intents
+    WHERE status IN ('SUBMITTING','UNKNOWN','VERIFYING_FILL','UNPROTECTED_CRITICAL')
+  ) THEN
+    RETURN QUERY SELECT 'BLOCKED_UNRESOLVED'::TEXT, NULL::UUID, NULL::TEXT;
+    RETURN;
+  END IF;
+
   INSERT INTO public.trade_intents
     (idempotency_key, signal_id, symbol, side, request_payload, status)
   VALUES
@@ -152,27 +184,9 @@ BEGIN
     RETURN;
   END IF;
 
-  -- A concurrent INSERT waits on the unique index; this SELECT sees its
-  -- committed winner and locks it while updating duplicate counters/audit.
-  SELECT ti.id, ti.status INTO v_id, v_status
-  FROM public.trade_intents ti
-  WHERE ti.idempotency_key = p_idempotency_key
-  FOR UPDATE;
-
-  IF v_id IS NULL THEN
-    RAISE EXCEPTION 'Idempotency conflict could not be reconciled; fail closed';
-  END IF;
-
-  UPDATE public.trade_intents
-  SET duplicate_count = duplicate_count + 1,
-      last_duplicate_at = NOW(),
-      updated_at = NOW()
-  WHERE id = v_id;
-
-  INSERT INTO public.trade_intent_duplicates(intent_id,idempotency_key,source_request)
-  VALUES (v_id,p_idempotency_key,COALESCE(p_source_request,'{}'::jsonb));
-
-  RETURN QUERY SELECT 'DUPLICATE'::TEXT, v_id, v_status;
+  -- Advisory transaction lock serializes reservations; this conflict branch
+  -- is retained as a fail-closed safeguard for callers bypassing the function.
+  RAISE EXCEPTION 'Unexpected idempotency conflict; reservation denied';
 END;
 $$;
 

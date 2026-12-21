@@ -1426,7 +1426,7 @@ async function runFlipAutoCycle(env:Env){
    lossStreak={consecutive,closed_deals:closed.length,checked_at:new Date().toISOString(),expires_at:Date.now()+60000};
    await env.EQUITY_STATE.put(streakKey,JSON.stringify(lossStreak),{expirationTtl:120});
   }
- }catch(e){return blocked("Broker deal history could not verify the consecutive-loss lockout: "+(e instanceof Error?e.message:"unknown error"),{symbol});}
+ }catch(e){return blocked("Broker deal history could not verify the consecutive-loss lockout: "+(e instanceof Error?e.message:"unknown error"));}
  if(Number(lossStreak.consecutive)>=3)return blocked("Three consecutive closed losses: Flip is paused.",{consecutive_losses:lossStreak.consecutive});
 
  const symbols=["XAUUSD","EURUSD","GBPUSD","USDJPY"];

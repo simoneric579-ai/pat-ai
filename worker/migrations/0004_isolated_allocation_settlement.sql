@@ -1,17 +1,7 @@
 -- Isolated allocation accounting and idempotent broker-deal settlement.
--- This is storage only. It does not turn on the kill switch or authorize trading.
+-- Allocation anchor columns are created by 0003_allocation_monitor_anchors.sql.
+-- This migration adds only the settlement ledger and does not authorize trading.
 PRAGMA foreign_keys = ON;
-
-ALTER TABLE account_execution_state
-  ADD COLUMN allocation_day_key TEXT NOT NULL DEFAULT '1970-01-01';
-
-ALTER TABLE account_execution_state
-  ADD COLUMN allocation_daily_start_usc REAL NOT NULL DEFAULT 2.69
-    CHECK (allocation_daily_start_usc > 0);
-
-ALTER TABLE account_execution_state
-  ADD COLUMN allocation_peak_usc REAL NOT NULL DEFAULT 2.69
-    CHECK (allocation_peak_usc > 0);
 
 CREATE TABLE IF NOT EXISTS allocation_settlements (
   deal_id TEXT PRIMARY KEY,

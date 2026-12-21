@@ -70,10 +70,8 @@ export class MetaApiRelay extends DurableObject<MetaApiFeedEnv> {
     try {
       this.starting ??= this.ensureStarted().finally(() => { this.starting = undefined; });
       await this.starting;
-      const incoming = new URL(request.url);
-      incoming.protocol = "http:";
-      incoming.host = "container";
-      return await this.ctx.container.getTcpPort(8080).fetch(new Request(incoming, request));
+      const incoming = new URL("http://container/status");
+      return await this.ctx.container.getTcpPort(8080).fetch(new Request(incoming, { method: "GET" }));
     } catch (error) {
       return json({ error: error instanceof Error ? error.message : "MetaApi relay unavailable", feed_status: "unavailable" }, 503);
     }

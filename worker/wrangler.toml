@@ -12,6 +12,12 @@ MAX_TOTAL_DD_PCT = "10.0"
 NEWS_LOOKAHEAD_HOURS = "24"
 GEMINI_MODEL = "gemini-2.5-flash"
 
+[[d1_databases]]
+binding = "FLIP_DB"
+database_name = "patwin-flip-ledger"
+database_id = "3dd093b4-d794-4683-ada5-a796ce0b3109"
+migrations_dir = "migrations"
+
 [[kv_namespaces]]
 binding = "EQUITY_STATE"
 id = "c64d9ed6eabf4e629fa54c6db65336b3"

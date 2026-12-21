@@ -1387,16 +1387,17 @@ async function runFlipAutoCycle(env:Env){
  const accountId=String(env.METAAPI_ACCOUNT_ID),base=(env.METAAPI_REGION_URL||"https://mt-client-api-v1.new-york.agiliumtrade.ai").replace(/\/+$/,"");
  const headers={"Accept":"application/json","auth-token":env.METAAPI_TOKEN};
  const get=async(url:string)=>{const r=await fetch(url,{headers,signal:AbortSignal.timeout(12000)});const d:any=await r.json().catch(()=>null);if(!r.ok)throw new Error("MetaApi HTTP "+r.status);return d;};
- let account:any,positions:any[],orders:any[];
+ let account:any,accountInfo:any,positions:any[],orders:any[];
  try{
-  [account,positions,orders]=await Promise.all([
+  [account,accountInfo,positions,orders]=await Promise.all([
    get(base+"/users/current/accounts/"+encodeURIComponent(accountId)),
+   get(base+"/users/current/accounts/"+encodeURIComponent(accountId)+"/account-information?refreshTerminalState=true"),
    get(base+"/users/current/accounts/"+encodeURIComponent(accountId)+"/positions?refreshTerminalState=true"),
    get(base+"/users/current/accounts/"+encodeURIComponent(accountId)+"/orders?refreshTerminalState=true")
   ]);
  }catch(e){return blocked("Could not verify live broker connection, positions and pending orders: "+(e instanceof Error?e.message:"unknown error"),{daily_drawdown_pct:metrics.dailyDrawdownPct,total_drawdown_pct:metrics.totalDrawdownPct});}
  const connection=String(account.connectionStatus||account.connection_status||"").toUpperCase();
- const tradeAllowed=account.tradeAllowed===true;
+ const tradeAllowed=account.tradeAllowed===true||accountInfo.tradeAllowed===true;
  if(connection!=="CONNECTED"||!tradeAllowed)return blocked("Headway account is not fully connected and trade-enabled in MetaApi.",{connection_status:connection,trade_allowed:tradeAllowed,daily_drawdown_pct:metrics.dailyDrawdownPct,total_drawdown_pct:metrics.totalDrawdownPct});
  if(metrics.dailyDrawdownPct>=Math.min(5,Number(env.MAX_DAILY_DD_PCT||5)))return blocked("Daily drawdown limit reached.",{daily_drawdown_pct:metrics.dailyDrawdownPct,total_drawdown_pct:metrics.totalDrawdownPct});
  if(metrics.totalDrawdownPct>=Math.min(10,Number(env.MAX_TOTAL_DD_PCT||10)))return blocked("Total drawdown limit reached.",{daily_drawdown_pct:metrics.dailyDrawdownPct,total_drawdown_pct:metrics.totalDrawdownPct});
@@ -1467,7 +1468,7 @@ async function runFlipAutoCycle(env:Env){
  if(Array.isArray(positions)&&positions.some((p:any)=>String(p.symbol||"").toUpperCase()===symbol))reasons.push("An open position already exists for this symbol.");
  if(Array.isArray(orders)&&orders.some((o:any)=>String(o.symbol||"").toUpperCase()===symbol))reasons.push("A pending order already exists for this symbol.");
  if(metrics.dailyDrawdownPct>=5||metrics.totalDrawdownPct>=10)reasons.push("Server-side drawdown limit reached.");
- const result={status:reasons.length?"BLOCKED_PREFLIGHT":"PREFLIGHT_PASSED_NO_ORDER_SENT",execution_enabled:false,symbol,side,proposal:{entry,stop_loss:stop,take_profit:target,confidence:proposal.confidence,setup_grade:proposal.setup_grade,reward_risk:Number(rr.toFixed(2)),rationale:proposal.rationale,evidence:proposal.evidence},broker:{balance:metrics.balance,equity:metrics.equity,currency:account.currency||null,credit:account.credit??null,trade_allowed:tradeAllowed,quote:{bid:price.bid,ask:price.ask,time:price.time,age_ms:quoteAge},volume:{calculated:volume,minimum:min,step,max}},risk:{growth_allocation_cash:allocation,risk_base_cash:Number(allocationBase.toFixed(8)),risk_pct:1,risk_cash:Number(riskCash.toFixed(8)),daily_drawdown_pct:Number(metrics.dailyDrawdownPct.toFixed(3)),total_drawdown_pct:Number(metrics.totalDrawdownPct.toFixed(3))},calendar_source:calendar.source,open_positions:Array.isArray(positions)?positions.length:null,pending_orders:Array.isArray(orders)?orders.length:null,reasons,checked_at:new Date().toISOString(),note:"Real Headway account is monitored. No demo account and no order has been placed. Automatic order submission remains disabled pending atomic idempotency and broker fill/SL/TP reconciliation."};
+ const result={status:reasons.length?"BLOCKED_PREFLIGHT":"PREFLIGHT_PASSED_NO_ORDER_SENT",execution_enabled:false,symbol,side,proposal:{entry,stop_loss:stop,take_profit:target,confidence:proposal.confidence,setup_grade:proposal.setup_grade,reward_risk:Number(rr.toFixed(2)),rationale:proposal.rationale,evidence:proposal.evidence},broker:{balance:metrics.balance,equity:metrics.equity,currency:accountInfo.currency||account.currency||null,credit:accountInfo.credit??account.credit??null,trade_allowed:tradeAllowed,quote:{bid:price.bid,ask:price.ask,time:price.time,age_ms:quoteAge},volume:{calculated:volume,minimum:min,step,max}},risk:{growth_allocation_cash:allocation,risk_base_cash:Number(allocationBase.toFixed(8)),risk_pct:1,risk_cash:Number(riskCash.toFixed(8)),daily_drawdown_pct:Number(metrics.dailyDrawdownPct.toFixed(3)),total_drawdown_pct:Number(metrics.totalDrawdownPct.toFixed(3))},calendar_source:calendar.source,open_positions:Array.isArray(positions)?positions.length:null,pending_orders:Array.isArray(orders)?orders.length:null,reasons,checked_at:new Date().toISOString(),note:"Real Headway account is monitored. No demo account and no order has been placed. Automatic order submission remains disabled pending atomic idempotency and broker fill/SL/TP reconciliation."};
  return save(result);
 }
 

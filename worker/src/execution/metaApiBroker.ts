@@ -19,7 +19,7 @@ export class MetaApiBroker {
     if (!env.METAAPI_TOKEN || !env.METAAPI_ACCOUNT_ID) {
       throw new Error("MetaApi credentials are not configured on the Worker.");
     }
-    this.base = (env.METAAPI_REGION_URL || "https://mt-client-api-v1.new-york.agiliumtrade.ai").replace(/\\/+$/, "") +
+    this.base = (env.METAAPI_REGION_URL || "https://mt-client-api-v1.new-york.agiliumtrade.ai").replace(/\/+$/, "") +
       "/users/current/accounts/" + encodeURIComponent(env.METAAPI_ACCOUNT_ID);
   }
   private async request(path: string, init: RequestInit = {}): Promise<any> {

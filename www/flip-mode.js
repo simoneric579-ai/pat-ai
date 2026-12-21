@@ -38,6 +38,7 @@
   function startStream() {
     stopStream();
     const symbols = selectedSymbols();
+    selected = symbols[0] || selected;
     if (!symbols.length) return status("ADD SYMBOLS", "amber");
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
     stream = new WebSocket(proto + "//" + location.host + "/api/market/ticks?symbols=" + encodeURIComponent(symbols.join(",")));
@@ -58,12 +59,13 @@
       const price = Number(d.price), timestamp = Number(d.timestamp) * 1000;
       if (!Number.isFinite(timestamp) || timestamp <= 0) return;
       lastTickAt = Date.now();
+      ["1m","5m","15m","30m","1h","4h","1day"].forEach(tf => makeCandle(symbol, tf, price, timestamp));
+      if (symbol !== selected) return;
       if ($("flipLiveSymbol")) $("flipLiveSymbol").textContent = symbol;
       if ($("flipLivePrice")) $("flipLivePrice").textContent = fmt(price);
       if ($("flipLiveStamp")) $("flipLiveStamp").textContent = new Date(timestamp).toLocaleTimeString();
       if ($("flipBidAsk")) $("flipBidAsk").textContent = d.bid != null && d.ask != null ? "Bid " + fmt(d.bid) + " • Ask " + fmt(d.ask) : "Bid/Ask unavailable";
-      ["1m","5m","15m","30m","1h","4h","1day"].forEach(tf => makeCandle(symbol, tf, price, timestamp));
-      if (symbol === selected) status("LIVE TICKS • " + Math.round(Date.now() - lastTickAt) + "ms", "green");
+      status("LIVE TICKS", "green");
     });
     stream.addEventListener("close", () => { if (stream) status("STREAM CLOSED — RECONNECT", "red"); });
     stream.addEventListener("error", () => status("STREAM ERROR — CHECK KEY/PLAN", "red"));

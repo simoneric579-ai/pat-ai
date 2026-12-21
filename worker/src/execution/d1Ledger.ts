@@ -58,9 +58,10 @@ export async function reserveTradeIntent(
         SELECT 1 FROM trade_intents
         WHERE status IN ('SUBMITTING','UNKNOWN','VERIFYING_FILL','UNPROTECTED_CRITICAL')
       )
-      AND NOT EXISTS (
+      AND EXISTS (
         SELECT 1 FROM account_execution_state
-        WHERE account_key = 'headway-real-cent' AND kill_switch_active = 1
+        WHERE account_key = 'headway-real-cent'
+          AND kill_switch_active = 0
       )
     `).bind(intentId, key, token, signalId, symbol, input.side, payload),
     db.prepare(`

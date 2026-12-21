@@ -21,7 +21,7 @@ CREATE INDEX IF NOT EXISTS flip_execution_attempts_signal_idx
 CREATE TABLE IF NOT EXISTS flip_risk_snapshots (
     id BIGSERIAL PRIMARY KEY,
     broker_account_id TEXT NOT NULL,
-    cash_balance NUMERIC(24, 8) NOT NULL,
+    cash_balance NUMERIC(24, 8) NOT NULL,\n    growth_allocation_cash NUMERIC(24, 8) NOT NULL DEFAULT 2.69,
     credit NUMERIC(24, 8) NOT NULL DEFAULT 0,
     equity NUMERIC(24, 8) NOT NULL,
     daily_drawdown_pct NUMERIC(12, 6) NOT NULL,

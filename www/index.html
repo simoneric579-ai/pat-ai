@@ -633,46 +633,29 @@
       </div>
     </section>
 
-    <!-- ==================== TAB 7: PROPPASS & JOURNAL ==================== -->
+    <!-- ==================== TAB 7: LIVE BROKER PROP PASS MONITOR ==================== -->
     <section id="tab-proppass" class="tab-panel space-y-4">
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div class="lg:col-span-5 glass-card rounded-xl p-4 space-y-4">
-          <div class="flex items-center justify-between">
-            <div><h2 class="text-lg font-bold flex items-center gap-2"><i data-lucide="shield-check" class="w-5 h-5 text-emerald-400"></i>PropPass &amp; Trade Journal</h2><p class="text-xs text-slate-400">Tracks drawdown limits + win rate by S&amp;D pattern.</p></div>
-            <span id="propStatusBadge" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30">ACTIVE</span>
-          </div>
-          <div class="grid grid-cols-2 gap-2 text-xs">
-            <label class="block"><span class="text-slate-400">Account ($)</span><select id="propSize" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white"><option value="10000">$10,000</option><option value="25000">$25,000</option><option value="50000" selected>$50,000</option><option value="100000">$100,000</option></select></label>
-            <label class="block"><span class="text-slate-400">Target (%)</span><input id="propTargetPct" type="number" min="2" max="20" value="8" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white tabular-nums" /></label>
-            <label class="block"><span class="text-slate-400">Daily DD (%)</span><input id="propDailyPct" type="number" min="1" max="10" step="0.5" value="5" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white tabular-nums" /></label>
-            <label class="block"><span class="text-slate-400">Max DD (%)</span><input id="propMaxPct" type="number" min="2" max="20" step="0.5" value="10" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white tabular-nums" /></label>
-          </div>
-          <div class="pt-3 border-t border-slate-800 space-y-2 text-xs">
-            <div class="font-semibold text-slate-300">Log Trade (or auto-sync via MT5 Bridge EA)</div>
-            <div class="grid grid-cols-3 gap-1.5">
-              <input id="propTradePair" type="text" value="XAU/USD" class="bg-surface-900 border border-slate-700 rounded-lg px-2 py-2 text-white" />
-              <select id="propTradePattern" class="bg-surface-900 border border-slate-700 rounded-lg px-1.5 py-2 text-white"><option>DBR</option><option>RBR</option><option>RBD</option><option>DBD</option></select>
-              <input id="propTradePnl" type="number" step="any" placeholder="P&L $" class="bg-surface-900 border border-slate-700 rounded-lg px-2 py-2 text-white tabular-nums" />
-            </div>
-            <div class="flex gap-2">
-              <button id="addPropTradeBtn" class="flex-1 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-surface-950 font-bold">Log Trade</button>
-              <button id="resetPropBtn" class="py-2 px-3 rounded-lg bg-surface-800 hover:bg-surface-700 border border-slate-700">Reset</button>
-            </div>
-          </div>
+      <div class="glass-card rounded-xl p-4 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div><h2 class="text-lg font-bold flex items-center gap-2"><i data-lucide="shield-check" class="w-5 h-5 text-emerald-400"></i>PropPass • Live Headway Risk Monitor</h2><p class="text-xs text-slate-400">Actual MetaApi / Headway account metrics. No simulated challenge balance or manually entered P&amp;L.</p></div>
+          <div class="flex items-center gap-2"><span id="propStatusBadge" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">CHECKING BROKER</span><button id="propRefreshBtn" type="button" class="px-3 py-1.5 rounded-lg bg-surface-800 border border-slate-700 text-xs font-semibold">Refresh</button></div>
         </div>
-        <div class="lg:col-span-7 glass-card rounded-xl p-4 space-y-4">
-          <div class="grid grid-cols-3 gap-2">
-            <div class="bg-surface-900/90 border border-slate-800 rounded-lg p-3"><div class="text-[10px] uppercase text-slate-400">Balance</div><div id="propBalanceVal" class="text-xl font-extrabold tabular-nums mt-0.5">--</div></div>
-            <div class="bg-surface-900/90 border border-slate-800 rounded-lg p-3"><div class="text-[10px] uppercase text-slate-400">Closed P&amp;L</div><div id="propPnlVal" class="text-xl font-extrabold tabular-nums text-emerald-400 mt-0.5">--</div></div>
-            <div class="bg-surface-900/90 border border-slate-800 rounded-lg p-3"><div class="text-[10px] uppercase text-slate-400">To Pass</div><div id="propRemainVal" class="text-xl font-extrabold tabular-nums text-sky-400 mt-0.5">--</div></div>
-          </div>
-          <div class="space-y-2.5 text-xs">
-            <div><div class="flex justify-between mb-1"><span>Profit Target</span><span id="propTargetText" class="font-semibold text-emerald-400 tabular-nums">0%</span></div><div class="h-2 bg-slate-800 rounded-full overflow-hidden"><div id="propTargetBar" class="h-full bg-emerald-500 transition-all" style="width:0%"></div></div></div>
-            <div><div class="flex justify-between mb-1"><span>Overall Drawdown Used</span><span id="propDdText" class="font-semibold text-slate-300 tabular-nums">0%</span></div><div class="h-2 bg-slate-800 rounded-full overflow-hidden"><div id="propDdBar" class="h-full bg-rose-500 transition-all" style="width:0%"></div></div></div>
-          </div>
-          <div id="journalPatternStats" class="grid grid-cols-4 gap-1.5 text-[10px]"></div>
-          <div id="propTradesList" class="space-y-1.5 max-h-48 overflow-y-auto pr-1 text-xs"></div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+          <div class="bg-surface-900/90 border border-slate-800 rounded-lg p-3"><div class="text-[10px] uppercase text-slate-400">Cash balance</div><div id="propBalanceVal" class="text-lg font-extrabold tabular-nums mt-1">--</div></div>
+          <div class="bg-surface-900/90 border border-slate-800 rounded-lg p-3"><div class="text-[10px] uppercase text-slate-400">Credit bonus</div><div id="propCreditVal" class="text-lg font-extrabold tabular-nums mt-1">--</div></div>
+          <div class="bg-surface-900/90 border border-slate-800 rounded-lg p-3"><div class="text-[10px] uppercase text-slate-400">Equity</div><div id="propEquityVal" class="text-lg font-extrabold tabular-nums mt-1">--</div></div>
+          <div class="bg-surface-900/90 border border-slate-800 rounded-lg p-3"><div class="text-[10px] uppercase text-slate-400">Free margin</div><div id="propFreeMarginVal" class="text-lg font-extrabold tabular-nums mt-1">--</div></div>
         </div>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div class="bg-surface-900/90 border border-slate-800 rounded-lg p-3"><div class="flex justify-between"><span class="text-slate-400">Daily drawdown</span><b id="propDailyDDVal" class="tabular-nums">--</b></div><div class="h-2 bg-slate-800 rounded-full overflow-hidden mt-2"><div id="propDailyDDBar" class="h-full bg-rose-500" style="width:0%"></div></div><div class="text-[10px] text-slate-500 mt-1">Limit 5%</div></div>
+          <div class="bg-surface-900/90 border border-slate-800 rounded-lg p-3"><div class="flex justify-between"><span class="text-slate-400">Total drawdown</span><b id="propTotalDDVal" class="tabular-nums">--</b></div><div class="h-2 bg-slate-800 rounded-full overflow-hidden mt-2"><div id="propTotalDDBar" class="h-full bg-rose-500" style="width:0%"></div></div><div class="text-[10px] text-slate-500 mt-1">Limit 10%</div></div>
+        </div>
+        <div class="rounded-lg border border-slate-700 bg-surface-900/70 p-3 text-xs space-y-1">
+          <div id="propAccountDetail" class="text-slate-200">Waiting for a verified private Worker session and Headway account response.</div>
+          <div id="propExecutionDetail" class="text-amber-300">Automatic execution status has not been verified.</div>
+          <div id="propCheckedAt" class="text-[10px] text-slate-500">Not yet refreshed.</div>
+        </div>
+        <p class="text-[10px] text-slate-500">This is a live broker risk monitor, not a separate funded prop-firm challenge. The broker credit bonus is displayed separately and is not counted as cash balance for risk sizing. Live execution remains independently locked until its protections are verified.</p>
       </div>
     </section>
 
@@ -1955,33 +1938,49 @@
       document.getElementById('resPipVal').textContent = `${m.s}${pv.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp })}`;
     }
 
-    function renderPropPass() {
-      const size = +document.getElementById('propSize').value || 50000;
-      const target = size * ((+document.getElementById('propTargetPct').value || 8) / 100);
-      const maxDd = size * ((+document.getElementById('propMaxPct').value || 10) / 100);
-      const pnl = state.propTrades.reduce((a, t) => a + t.pnl, 0);
-      document.getElementById('propBalanceVal').textContent = `$${(size + pnl).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
-      const pe = document.getElementById('propPnlVal');
-      pe.textContent = `${pnl >= 0 ? '+' : '-'}$${Math.abs(pnl).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
-      pe.className = `text-xl font-extrabold tabular-nums mt-0.5 ${pnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
-      document.getElementById('propRemainVal').textContent = `$${Math.max(0, target - pnl).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
-      const pr = Math.max(0, Math.min(100, (pnl / target) * 100)), dd = pnl < 0 ? Math.min(100, (Math.abs(pnl) / maxDd) * 100) : 0;
-      document.getElementById('propTargetText').textContent = `${pr.toFixed(1)}%`; document.getElementById('propTargetBar').style.width = `${pr}%`;
-      document.getElementById('propDdText').textContent = `${dd.toFixed(1)}%`; document.getElementById('propDdBar').style.width = `${dd}%`;
-      const st = document.getElementById('propStatusBadge');
-      st.textContent = pnl >= target ? 'PASSED' : pnl <= -maxDd ? 'BREACHED' : 'ACTIVE';
-
-      const ps = { DBR: { w: 0, t: 0 }, RBR: { w: 0, t: 0 }, RBD: { w: 0, t: 0 }, DBD: { w: 0, t: 0 } };
-      state.propTrades.forEach(t => { if (ps[t.pattern]) { ps[t.pattern].t++; if (t.pnl >= 0) ps[t.pattern].w++; } });
-      document.getElementById('journalPatternStats').innerHTML = Object.entries(ps).map(([k, v]) => `<div class="bg-surface-900/80 border border-slate-800 rounded p-1.5 text-center"><div class="text-slate-400 font-semibold">${k}</div><div class="font-bold text-slate-200">${v.t ? Math.round((v.w / v.t) * 100) + '%' : '—'} (${v.t})</div></div>`).join('');
-
-      const list = document.getElementById('propTradesList');
-      list.innerHTML = state.propTrades.length ? state.propTrades.slice().reverse().map(t => `
-        <div class="flex items-center justify-between bg-surface-900/90 border border-slate-800 rounded-lg px-3 py-2">
-          <div><span class="font-bold">${t.pair}</span> <span class="px-1 py-0.5 rounded text-[9px] bg-slate-800 text-sky-300 ml-1">${t.pattern || 'S&D'}</span> <span class="text-[10px] text-slate-500 ml-1">${t.time}</span></div>
-          <div class="flex items-center gap-3"><span class="font-bold tabular-nums ${t.pnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${t.pnl >= 0 ? '+' : '-'}$${Math.abs(t.pnl).toLocaleString()}</span><button data-tid="${t.id}" class="del-prop text-slate-500 hover:text-rose-400">×</button></div>
-        </div>`).join('') : `<div class="text-slate-500 text-center py-3">No logged trades yet.</div>`;
-      list.querySelectorAll('.del-prop').forEach(b => b.addEventListener('click', () => { state.propTrades = state.propTrades.filter(t => t.id !== Number(b.dataset.tid)); persist('pipnex_v3_trades', state.propTrades); renderPropPass(); }));
+    async function renderPropPass() {
+      const badge=document.getElementById('propStatusBadge');
+      const detail=document.getElementById('propAccountDetail');
+      const execDetail=document.getElementById('propExecutionDetail');
+      if(badge)badge.textContent='CHECKING BROKER';
+      if(detail)detail.textContent='Requesting live Headway account metrics from the private Worker…';
+      const base=(state.workerUrl||DEFAULT_WORKER_URL).replace(/\/$/,'');
+      const headers=state.workerSessionToken?{Authorization:'Bearer '+state.workerSessionToken}:{};
+      const money=(value,currency)=>Number.isFinite(Number(value))?Number(value).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' '+(currency||''): '--';
+      const set=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value;};
+      try{
+        const response=await fetch(base+'/api/mt5/status',{method:'GET',credentials:'include',cache:'no-store',headers});
+        const data=await response.json().catch(()=>({}));
+        if(!response.ok)throw new Error(data.message||data.error||('Broker status HTTP '+response.status));
+        const currency=data.currency||'USC';
+        set('propBalanceVal',money(data.balance,currency));
+        set('propCreditVal',money(data.credit,currency));
+        set('propEquityVal',money(data.equity,currency));
+        set('propFreeMarginVal',money(data.freeMargin,currency));
+        const daily=Number(data.dailyDrawdownPct),total=Number(data.totalDrawdownPct);
+        set('propDailyDDVal',Number.isFinite(daily)?daily.toFixed(2)+'%':'UNAVAILABLE');
+        set('propTotalDDVal',Number.isFinite(total)?total.toFixed(2)+'%':'UNAVAILABLE');
+        const db=document.getElementById('propDailyDDBar'),tb=document.getElementById('propTotalDDBar');
+        if(db)db.style.width=Number.isFinite(daily)?Math.max(0,Math.min(100,daily/5*100))+'%':'0%';
+        if(tb)tb.style.width=Number.isFinite(total)?Math.max(0,Math.min(100,total/10*100))+'%':'0%';
+        if(data.connected&&data.funded&&data.riskMonitorReady){
+          badge.textContent=data.canExecute?'LIVE • RISK MONITOR READY':'LIVE MONITOR • EXECUTION LOCKED';
+          badge.className='px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+        }else{
+          badge.textContent=data.status==='not_deployed'?'METAAPI NOT DEPLOYED':data.connected?'ACCOUNT CONNECTED • MONITOR INCOMPLETE':'NOT VERIFIED';
+          badge.className='px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30';
+        }
+        detail.textContent=(data.broker||'Headway')+' • '+(data.server||'MT5')+' • '+currency+' • '+(data.tradeAllowed===true?'Trading allowed':'Trading permission not confirmed')+' • Used margin '+money(data.margin,currency);
+        execDetail.textContent=data.canExecute?'Server risk controls and execution prerequisites are present. Automatic strategy execution is still a separate activation and safety check.':(data.riskMonitorError||data.message||'Live order execution remains locked.');
+        set('propCheckedAt','Last broker check: '+(data.checkedAt?new Date(data.checkedAt).toLocaleString():'unknown')+' • Daily baseline: '+(data.dailyStartEquity!=null?money(data.dailyStartEquity,currency):'unavailable')+' • Initial cash reference: '+(data.initialBalance!=null?money(data.initialBalance,currency):'unavailable'));
+      }catch(error){
+        badge.textContent='LIVE DATA UNAVAILABLE';
+        badge.className='px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-500/15 text-rose-300 border border-rose-500/30';
+        detail.textContent=error.message||'Could not retrieve live Headway metrics.';
+        execDetail.textContent='No broker metrics means PropPass cannot verify drawdown and execution must remain locked.';
+        set('propCheckedAt','Check the private Worker session and MetaApi account connection.');
+        ['propBalanceVal','propCreditVal','propEquityVal','propFreeMarginVal','propDailyDDVal','propTotalDDVal'].forEach(id=>set(id,'--'));
+      }
     }
 
     function appendChat(role, text) {
@@ -2413,16 +2412,7 @@
       document.getElementById('scanLiveBtn').addEventListener('click', runChartScan);
       document.getElementById('analyzeUploadBtn').addEventListener('click', runChartScan);
 
-      ['propSize', 'propTargetPct', 'propDailyPct', 'propMaxPct'].forEach(id => document.getElementById(id).addEventListener('input', renderPropPass));
-      document.getElementById('addPropTradeBtn').addEventListener('click', () => {
-        const pair = document.getElementById('propTradePair').value.trim().toUpperCase() || state.pair;
-        const pattern = document.getElementById('propTradePattern').value;
-        const pnl = parseFloat(document.getElementById('propTradePnl').value);
-        if (isNaN(pnl)) { showToast('Enter valid P&L', 'rose'); return; }
-        state.propTrades.push({ id: Date.now(), pair, pattern, pnl, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
-        document.getElementById('propTradePnl').value = ''; persist('pipnex_v3_trades', state.propTrades); renderPropPass();
-      });
-      document.getElementById('resetPropBtn').addEventListener('click', () => { state.propTrades = []; persist('pipnex_v3_trades', state.propTrades); renderPropPass(); });
+      document.getElementById('propRefreshBtn').addEventListener('click', renderPropPass);
       document.getElementById('logActiveFwdBtn').addEventListener('click', () => {
         if (!state.analysis?.setup) { showToast('No active setup to log', 'amber'); return; }
         const s = state.analysis.setup;
@@ -2531,6 +2521,7 @@
       loadMarketData(false);
       // Poll the selected verified feed every 15s; Worker OHLC TTLs prevent repeat provider calls.
       setInterval(() => { if (state.feedSource === 'worker' && state.workerUrl) loadMarketData(false); }, 15000);
+      setInterval(renderPropPass, 30000);
       if (window.lucide) lucide.createIcons();
     });
   </script>

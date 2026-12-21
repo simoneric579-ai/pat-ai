@@ -707,9 +707,9 @@
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div class="glass-card rounded-xl p-4 space-y-3">
-          <div class="flex items-center justify-between"><h3 class="font-bold text-sm">Twelve Data live ticks</h3><span id="flipFeedStatus" class="text-xs font-semibold text-amber-300">DISCONNECTED</span></div>
-          <label class="block text-xs"><span class="text-slate-400">Symbols (maximum 8 per connection)</span><input id="flipSymbols" value="BTC/USD,EUR/USD,XAU/USD,GBP/USD" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-3 py-2 text-white" /></label>
-          <div class="flex gap-2"><button id="flipConnectBtn" class="flex-1 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-surface-950 font-bold text-xs">Connect live stream</button><button id="flipDisconnectBtn" class="px-3 py-2 rounded-lg bg-surface-800 border border-slate-700 text-xs">Disconnect</button></div>
+          <div class="flex items-center justify-between"><h3 class="font-bold text-sm">Headway MT5 broker ticks</h3><span id="flipFeedStatus" class="text-xs font-semibold text-amber-300">DISCONNECTED</span></div>
+          <label class="block text-xs"><span class="text-slate-400">Symbols (broker symbols (comma-separated))</span><input id="flipSymbols" value="XAUUSD,EURUSD,GBPUSD,USDJPY" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-3 py-2 text-white" /></label>
+          <div class="flex gap-2"><button id="flipConnectBtn" class="flex-1 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-surface-950 font-bold text-xs">Connect broker feed</button><button id="flipDisconnectBtn" class="px-3 py-2 rounded-lg bg-surface-800 border border-slate-700 text-xs">Disconnect</button></div>
           <div class="rounded-lg bg-surface-900 p-3">
             <div class="flex justify-between text-[10px] text-slate-400"><span id="flipLiveSymbol">—</span><span id="flipLiveStamp">Waiting for ticks</span></div>
             <div id="flipLivePrice" class="text-2xl font-extrabold tabular-nums mt-1">—</div>
@@ -719,7 +719,7 @@
             <div><div class="text-slate-400 mb-1">M1 current candle</div><div id="flipCandle1m" class="font-mono text-slate-200">O — H — L — C —</div></div>
             <div><div class="text-slate-400 mb-1">M5 current candle</div><div id="flipCandle5m" class="font-mono text-slate-200">O — H — L — C —</div></div>
             <div><div class="text-slate-400 mb-1">M15 current candle</div><div id="flipCandle15m" class="font-mono text-slate-200">O — H — L — C —</div></div>
-            <p class="text-slate-500">Candles shown here are provisional candles aggregated from received ticks. They are not historical OHLC; a missed/disconnected interval must be backfilled from verified candles before structural analysis.</p>
+            <p class="text-slate-500">Prices and candles are received from your Headway MT5 account through MetaApi. If the broker feed is stale or disconnected, analysis must pause; historical gaps require broker backfill.</p>
           </div>
         </div>
 

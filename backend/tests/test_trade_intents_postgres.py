@@ -72,6 +72,18 @@ class TradeIntentPostgresTests(unittest.TestCase):
             conn.commit()
             self.assertFalse(conn.execute("SELECT public.has_unresolved_trade_intents()").fetchone()[0])
 
+    def test_unresolved_unknown_blocks_new_reservation(self):
+        original = self.reserve(self.key)
+        with psycopg.connect(DATABASE_URL) as conn:
+            conn.execute(
+                "UPDATE public.trade_intents SET status='UNKNOWN' WHERE id=%s",
+                (original[1],),
+            )
+            conn.commit()
+        blocked = self.reserve(self.key + "-new")
+        self.assertEqual(blocked[0], "BLOCKED_UNRESOLVED")
+        self.assertIsNone(blocked[1])
+
 
 if __name__ == "__main__":
     unittest.main()

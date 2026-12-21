@@ -29,6 +29,9 @@ jobs:
       - name: Typecheck Worker
         working-directory: worker
         run: npm run typecheck
+      - name: Run execution safety tests
+        working-directory: worker
+        run: npm test
 
   deploy-worker:
     name: Deploy Cloudflare Worker and static app

@@ -37,8 +37,13 @@ export interface AccountPolicy {
   /** Current isolated allocation equity, updated only from broker-confirmed realized P/L. */
   allocationEquityUsc?: number;
   excludedCreditUsc: number;
-  dailyStartRealEq: number;
-  peakRealEq: number;
+  /** Allocation-only UTC day-start equity, from the settlement ledger. */
+  allocationDailyStartUsc?: number;
+  /** Allocation-only high-water mark, from the settlement ledger. */
+  allocationPeakUsc?: number;
+  /** Legacy real-account anchors are retained for read compatibility only. */
+  dailyStartRealEq?: number;
+  peakRealEq?: number;
   maxRiskPctPerTrade: number;
   maxDailyDdPct: number;
   maxTotalDdPct: number;
@@ -84,15 +89,17 @@ export function evaluatePreOrderGates(params: {
   snap: BrokerSnapshot;
   news: NewsStatus;
   policy: AccountPolicy;
+  nowMs?: number;
 }): PreOrderGateResult {
   const { side, stopLoss, takeProfit, requestedVolumeLots,
     estimatedRequiredMarginUsc, snap, news, policy } = params;
+  const nowMs = params.nowMs ?? Date.now();
 
   if (
     !positive(policy.allocatedCapitalUsc) ||
     (policy.allocationEquityUsc !== undefined && !positive(policy.allocationEquityUsc)) ||
-    !positive(policy.dailyStartRealEq) ||
-    !positive(policy.peakRealEq) ||
+    !positive(policy.allocationDailyStartUsc ?? policy.dailyStartRealEq ?? 0) ||
+    !positive(policy.allocationPeakUsc ?? policy.peakRealEq ?? 0) ||
     !positive(policy.maxRiskPctPerTrade) ||
     policy.maxRiskPctPerTrade > 1 ||
     !positive(policy.maxDailyDdPct) || policy.maxDailyDdPct > 1 ||
@@ -135,7 +142,7 @@ export function evaluatePreOrderGates(params: {
   }
   const quoteTime = snap.price.time instanceof Date
     ? snap.price.time.getTime() : new Date(snap.price.time).getTime();
-  const quoteAgeMs = Date.now() - quoteTime;
+  const quoteAgeMs = nowMs - quoteTime;
   if (!Number.isFinite(quoteAgeMs) || quoteAgeMs < 0 ||
       quoteAgeMs > policy.maxQuoteAgeMs) {
     return rejected("Broker quote is stale or has an invalid timestamp.");
@@ -152,23 +159,23 @@ export function evaluatePreOrderGates(params: {
     return rejected(`High-impact news blackout active: ${news.reason || "event window"}.`);
   }
 
-  // 3. Exclude broker credit. Risk is limited to the isolated allocation's
-  // current equity, which must be updated from broker-confirmed realized P/L.
-  // The initial 2.69 USC allocation is NOT a permanent ceiling: profits can
-  // compound toward the 15 USC target without admitting unrelated account funds.
+  // 3. Isolated allocation ledger is the sole risk capital source.
+  // Broker balance/equity may include unrelated deposits and bonus credit, so
+  // neither is allowed to increase the 2.69 USC allocation. Realized P/L may
+  // increase allocationEquityUsc only through idempotent broker-deal settlement.
   const excludedCredit = Math.max(snap.credit, policy.excludedCreditUsc);
   const rawRealEquity = Math.max(0, snap.equity - excludedCredit);
   const allocationEquity = policy.allocationEquityUsc ?? policy.allocatedCapitalUsc;
-  const realEquity = Math.min(rawRealEquity, allocationEquity);
-  if (rawRealEquity <= 0 || realEquity <= 0) {
-    return { ...rejected("Real equity is depleted after excluding broker credit.", true), rawRealEquity };
+  const realEquity = allocationEquity;
+  if (!positive(allocationEquity) || rawRealEquity <= 0) {
+    return { ...rejected("Allocation equity or broker equity is invalid after credit exclusion.", true), rawRealEquity };
   }
 
-  // 4. Drawdown uses uncapped real equity and persisted real-equity baselines.
-  const dailyDrawdownPct = (policy.dailyStartRealEq - rawRealEquity) /
-    policy.dailyStartRealEq;
-  const totalDrawdownPct = Math.max(0,
-    (policy.peakRealEq - rawRealEquity) / policy.peakRealEq);
+  // 4. Drawdown is calculated exclusively against allocation-ledger anchors.
+  const allocationDayStart = policy.allocationDailyStartUsc ?? policy.dailyStartRealEq!;
+  const allocationPeak = policy.allocationPeakUsc ?? policy.peakRealEq!;
+  const dailyDrawdownPct = (allocationDayStart - allocationEquity) / allocationDayStart;
+  const totalDrawdownPct = Math.max(0, (allocationPeak - allocationEquity) / allocationPeak);
 
   if (dailyDrawdownPct >= policy.maxDailyDdPct) {
     return { ...rejected(

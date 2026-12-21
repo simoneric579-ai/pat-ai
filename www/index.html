@@ -259,6 +259,7 @@
               <button id="priceScaleInBtn" class="px-2 py-1 rounded text-[10px] font-semibold bg-surface-900 hover:bg-surface-800 text-slate-300 border border-slate-700" title="Zoom price scale in">Price +</button>
               <button id="priceScaleFitBtn" class="px-2 py-1 rounded text-[10px] font-medium bg-surface-900 hover:bg-surface-800 text-slate-300 border border-slate-700" title="Fit visible prices">Fit Price</button>
               <button id="maximizeChartBtn" class="px-2 py-1 rounded text-[10px] font-medium bg-surface-900 hover:bg-surface-800 text-slate-300 border border-slate-700" title="Maximize chart">Maximize</button>
+              <button id="goLastBarBtn" class="px-2 py-1 rounded text-[10px] font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40" title="Jump to the newest candle">Latest Bar</button>
               <button id="resetZoomBtn" class="px-2 py-1 rounded text-[10px] font-medium bg-surface-900 hover:bg-surface-800 text-slate-300 border border-slate-700" title="Reset chart zoom & pan">Reset View</button>
             </div>
           </div>
@@ -2480,6 +2481,7 @@
       canvas.addEventListener('pointercancel', stopChartDrag);
       canvas.addEventListener('pointerleave', () => { if (!state.isDragging && !state.isPriceScaleDragging) { state.hoverIdx = -1; state.hoverY = -1; drawPriceChart(); } });
       canvas.addEventListener('dblclick', () => { state.viewCount = 85; state.viewOffset = 0; state.priceScaleZoom = 1; state.priceScaleShift = 0; drawPriceChart(); });
+      document.getElementById('goLastBarBtn').addEventListener('click', () => { state.viewOffset = 0; state.hoverIdx = -1; drawPriceChart(); showToast('Showing the latest candle', 'emerald'); });
       document.getElementById('resetZoomBtn').addEventListener('click', () => { state.viewCount = 85; state.viewOffset = 0; state.priceScaleZoom = 1; state.priceScaleShift = 0; drawPriceChart(); });
       document.getElementById('priceScaleInBtn').addEventListener('click', () => { state.priceScaleZoom = Math.min(8, state.priceScaleZoom * 1.25); drawPriceChart(); });
       document.getElementById('priceScaleOutBtn').addEventListener('click', () => { state.priceScaleZoom = Math.max(0.25, state.priceScaleZoom / 1.25); drawPriceChart(); });

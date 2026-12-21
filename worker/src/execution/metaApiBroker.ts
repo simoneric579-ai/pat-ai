@@ -125,9 +125,20 @@ export class MetaApiBroker {
     }
   }
 
-  async dealsByOrder(orderId: string): Promise<any[]> {
-    const rows = await this.request("/history-deals/order/" + encodeURIComponent(orderId));
-    return Array.isArray(rows) ? rows : [];
+  async dealsByOrder(orderId: string, clientId?: string, submittedAtMs = Date.now()): Promise<any[]> {
+    // MetaApi REST exposes history deals by ticket/position/time range; there is
+    // no documented /history-deals/order/:orderId endpoint. Query a bounded
+    // window and correlate using broker orderId and our unique clientId.
+    const start = new Date(Math.max(0, submittedAtMs - 60_000)).toISOString();
+    const end = new Date(Date.now() + 1_000).toISOString();
+    const path = "/history-deals/time/" + encodeURIComponent(start) + "/" +
+      encodeURIComponent(end) + "?offset=0&limit=1000";
+    const rows = await this.request(path);
+    if (!Array.isArray(rows)) return [];
+    return rows.filter((deal: any) =>
+      String(deal?.orderId ?? "") === String(orderId) ||
+      (!!clientId && String(deal?.clientId ?? "") === clientId)
+    );
   }
 
   // --- Write methods (double-gated) ---

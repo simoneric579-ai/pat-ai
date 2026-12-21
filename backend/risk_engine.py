@@ -108,7 +108,11 @@ def evaluate_candidate(candidate: dict, broker: dict, *,
         reasons.append("Take-profit is missing or on the wrong side of the broker entry.")
 
     lots = Decimal("0")
-    growth_cash = dec(growth_allocation_cash, "growth_allocation_cash")\n    risk_base_cash = min(balance, growth_cash)\n    risk_cash = risk_base_cash * Decimal("0.01")\n    if growth_cash <= 0:\n        reasons.append("The separate Flip Growth allocation is empty; pause new entries.")
+    growth_cash = dec(growth_allocation_cash, "growth_allocation_cash")
+    risk_base_cash = min(balance, growth_cash)
+    risk_cash = risk_base_cash * Decimal("0.01")
+    if growth_cash <= 0:
+        reasons.append("The separate Flip Growth allocation is empty; pause new entries.")
     estimated_loss = Decimal("0")
     if valid_stop and tick_size > 0 and loss_tick_value > 0 and volume_step > 0:
         loss_per_lot = abs(entry - stop) / tick_size * loss_tick_value

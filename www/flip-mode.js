@@ -1,7 +1,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const fmt = n => Number(n).toLocaleString(undefined, { maximumFractionDigits: 2 });
-  let stream = null, heartbeat = null, selected = "BTC/USD", candles = new Map(), lastTickAt = 0;
+  let poller = null, selected = "XAUUSD", lastTickAt = 0;
 
   function status(label, tone = "slate") {
     const el = $("flipFeedStatus");
@@ -10,7 +10,7 @@
     el.className = "text-xs font-semibold " + (tone === "green" ? "text-emerald-300" : tone === "red" ? "text-rose-300" : "text-amber-300");
   }
   function selectedSymbols() {
-    return ($("flipSymbols")?.value || "BTC/USD,EUR/USD,XAU/USD,GBP/USD").split(",").map(x => x.trim().toUpperCase()).filter(Boolean).slice(0, 8);
+    return ($("flipSymbols")?.value || "XAUUSD,EURUSD,GBPUSD,USDJPY").split(",").map(x => x.trim().toUpperCase()).filter(x => /^[A-Z0-9._-]{3,24}$/.test(x)).slice(0, 8);
   }
   function makeCandle(symbol, timeframe, price, timestamp) {
     const ms = ({ "1m":60000, "5m":300000, "15m":900000, "30m":1800000, "1h":3600000, "4h":14400000, "1day":86400000 })[timeframe];
@@ -29,46 +29,38 @@
     if (target) target.textContent = "O " + fmt(c.open) + "  H " + fmt(c.high) + "  L " + fmt(c.low) + "  C " + fmt(c.close);
   }
   function stopStream() {
-    if (heartbeat) clearInterval(heartbeat);
-    heartbeat = null;
-    if (stream) { try { stream.close(); } catch {} }
-    stream = null;
-    status("DISCONNECTED", "red");
+    if (poller) clearInterval(poller);
+    poller = null;
+    status("MONITOR STOPPED", "red");
+  }
+  async function pollBrokerFeed() {
+    const symbol = selectedSymbols()[0] || selected;
+    selected = symbol;
+    try {
+      const response = await fetch("/api/mt5/feed/latest?symbol=" + encodeURIComponent(symbol) + "&tf=1m", { cache:"no-store", credentials:"include" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Broker feed unavailable");
+      if (data.feed_status !== "live" || !data.tick) { status(data.feed_status === "stale" ? "BROKER FEED STALE" : "WAITING FOR HEADWAY TICKS", "amber"); return; }
+      const tick = data.tick, timestamp = Date.parse(tick.time || tick.receivedAt || "");
+      if (!Number.isFinite(timestamp)) throw new Error("Broker tick timestamp invalid");
+      lastTickAt = Date.now();
+      if ($("flipLiveSymbol")) $("flipLiveSymbol").textContent = symbol;
+      if ($("flipLivePrice")) $("flipLivePrice").textContent = fmt((Number(tick.bid) + Number(tick.ask)) / 2);
+      if ($("flipLiveStamp")) $("flipLiveStamp").textContent = new Date(timestamp).toLocaleTimeString();
+      if ($("flipBidAsk")) $("flipBidAsk").textContent = "Bid " + fmt(tick.bid) + " • Ask " + fmt(tick.ask);
+      const latest = data.candles?.[data.candles.length - 1];
+      if (latest) ["1m","5m","15m"].forEach(tf => { const node = $("flipCandle" + tf.replace(/[^a-z0-9]/gi,"")); if (node && tf === "1m") node.textContent = "O " + fmt(latest.open) + " H " + fmt(latest.high) + " L " + fmt(latest.low) + " C " + fmt(latest.close) + (latest.complete ? " • CLOSED" : " • LIVE"); });
+      status("HEADWAY MT5 • LIVE", "green");
+    } catch (error) { status(error.message || "BROKER FEED ERROR", "red"); }
   }
   function startStream() {
     stopStream();
     const symbols = selectedSymbols();
     selected = symbols[0] || selected;
     if (!symbols.length) return status("ADD SYMBOLS", "amber");
-    const proto = location.protocol === "https:" ? "wss:" : "ws:";
-    stream = new WebSocket(proto + "//" + location.host + "/api/market/ticks?symbols=" + encodeURIComponent(symbols.join(",")));
-    status("CONNECTING");
-    stream.addEventListener("open", () => {
-      status("CONNECTED • SUBSCRIBING", "green");
-      heartbeat = setInterval(() => { if (stream?.readyState === WebSocket.OPEN) stream.send(JSON.stringify({ action: "heartbeat" })); }, 10000);
-    });
-    stream.addEventListener("message", event => {
-      let d; try { d = JSON.parse(event.data); } catch { return; }
-      if (d.event === "proxy-status") {
-        if (d.status === "connected") status("LIVE • " + (d.symbols || []).length + " SYMBOLS", "green");
-        else if (d.status === "error" || d.status === "disconnected") status(d.status.toUpperCase(), "red");
-        return;
-      }
-      if (d.event !== "price" || !Number.isFinite(Number(d.price))) return;
-      const symbol = String(d.symbol || "").toUpperCase();
-      const price = Number(d.price), timestamp = Number(d.timestamp) * 1000;
-      if (!Number.isFinite(timestamp) || timestamp <= 0) return;
-      lastTickAt = Date.now();
-      ["1m","5m","15m","30m","1h","4h","1day"].forEach(tf => makeCandle(symbol, tf, price, timestamp));
-      if (symbol !== selected) return;
-      if ($("flipLiveSymbol")) $("flipLiveSymbol").textContent = symbol;
-      if ($("flipLivePrice")) $("flipLivePrice").textContent = fmt(price);
-      if ($("flipLiveStamp")) $("flipLiveStamp").textContent = new Date(timestamp).toLocaleTimeString();
-      if ($("flipBidAsk")) $("flipBidAsk").textContent = d.bid != null && d.ask != null ? "Bid " + fmt(d.bid) + " • Ask " + fmt(d.ask) : "Bid/Ask unavailable";
-      status("LIVE TICKS", "green");
-    });
-    stream.addEventListener("close", () => { if (stream) status("STREAM CLOSED — RECONNECT", "red"); });
-    stream.addEventListener("error", () => status("STREAM ERROR — CHECK KEY/PLAN", "red"));
+    status("CONNECTING TO HEADWAY FEED");
+    void pollBrokerFeed();
+    poller = setInterval(pollBrokerFeed, 1500);
   }
 
   async function calculatePlan() {

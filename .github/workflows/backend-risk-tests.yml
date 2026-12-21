@@ -49,4 +49,4 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Run PostgreSQL lifecycle and concurrency tests
         working-directory: backend
-        run: python -m unittest tests.test_trade_intents_postgres -v
+        run: python -m unittest discover -s tests -p 'test_trade_intents_postgres.py' -v

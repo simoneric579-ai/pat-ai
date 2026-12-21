@@ -2,6 +2,7 @@ import { analyzeMarketIntelligence, analyzeInstitutionalStructure } from "./mark
 import { oandaMarket } from "./oanda-market";
 import { mt5BridgeMarket } from "./mt5-bridge";
 import { flipModeRoute, twelveTickStream } from "./flip-mode";
+import { executeControlledTrade } from "./execution/controller";
 // Production health verification is run by deploy-worker.yml after each deployment.
 export interface Env { FLIP_GROWTH_ALLOCATION_CASH?:string; FLIP_AUTO_EXECUTION_ENABLED?:string; PATWIN_SITE_PASSWORD?:string; PATWIN_SESSION_SECRET?:string; GEMINI_API_KEY?:string; FINNHUB_API_KEY?:string; HELIOUS_API_KEY?:string; NEWS_LOOKAHEAD_HOURS?:string; GEMINI_MODEL?:string; GEMINI_TTS_MODEL?:string; TWELVE_DATA_API_KEY?:string; OANDA_API_TOKEN?:string; OANDA_ACCOUNT_ID?:string; OANDA_ENVIRONMENT?:string; METAAPI_TOKEN?:string; METAAPI_ACCOUNT_ID?:string; METAAPI_REGION_URL?:string; MT5_EXECUTION_SECRET?:string; MT5_BRIDGE_URL?:string; MT5_BRIDGE_SECRET?:string; MAX_DAILY_DD_PCT?:string; MAX_TOTAL_DD_PCT?:string; INITIAL_ACCOUNT_BALANCE?:string; EQUITY_STATE?:{get(key:string):Promise<string|null>;put(key:string,value:string,options?:{expirationTtl?:number}):Promise<void>;list?(options?:{prefix?:string;cursor?:string;limit?:number}):Promise<{keys:{name:string}[];list_complete:boolean;cursor?:string}>}; ASSETS:{fetch(request:Request):Promise<Response>} }
 const CORS={"Access-Control-Allow-Origin":"https://localhost","Access-Control-Allow-Credentials":"true","Access-Control-Allow-Methods":"GET, POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type, Authorization, X-Execution-Secret"};
@@ -1084,38 +1085,7 @@ async function mt5ConnectionStatus(env:Env){
  else if(infoError){status="metrics_unavailable";message=infoError+" Connection state is separate from balance verification.";}
  return json({configured:true,connected,funded,balance,equity,credit,margin,freeMargin,currency:typeof info.currency==="string"?info.currency:null,broker:account.broker||info.broker||null,server:account.server||info.server||null,tradeAllowed:info.tradeAllowed===true,accountState:state,connectionStatus:connection,status,canExecute,riskMonitorReady,dailyDrawdownPct:riskMetrics?.dailyDrawdownPct??null,totalDrawdownPct:riskMetrics?.totalDrawdownPct??null,dailyStartEquity:riskMetrics?.dailyStartEquity??null,initialBalance:riskMetrics?.initialBalance??(initialConfigured?Number(env.INITIAL_ACCOUNT_BALANCE):null),riskMonitorError,message,checkedAt:new Date().toISOString()});
 }
-async function executeMetaApiTrade(req:Request,env:Env){
- if(!env.METAAPI_TOKEN||!env.METAAPI_ACCOUNT_ID||!env.MT5_EXECUTION_SECRET)return json({error:"Server not armed for live execution: METAAPI_TOKEN, METAAPI_ACCOUNT_ID, and MT5_EXECUTION_SECRET must all be configured."},503);
- const providedSecret=req.headers.get("X-Execution-Secret")||"";
- if(!providedSecret||!timingSafeEqualStr(providedSecret,env.MT5_EXECUTION_SECRET))return json({error:"Unauthorized: invalid or missing X-Execution-Secret."},401);
- const body:any=await req.json().catch(()=>null);
- if(!body||typeof body!=="object")return json({error:"A valid JSON order is required."},400);
- const symbol=String(body.symbol||"").toUpperCase(),side=String(body.side||"").toUpperCase();
- const lots=Number(body.lot_size),sl=Number(body.stop_loss),tp=body.take_profit==null?null:Number(body.take_profit);
- // Bind execution to the account configured by the server; never trust a client accountId.
- const accountId=String(env.METAAPI_ACCOUNT_ID);
- if(!/^[A-Z0-9._-]{3,24}$/.test(symbol)||!["BUY","SELL"].includes(side)||!Number.isFinite(lots)||lots<=0||lots>50)return json({error:"symbol, BUY/SELL side and lot_size between 0 and 50 are required."},400);
- const entry=Number(body.entry_price);
- if(!Number.isFinite(entry)||entry<=0)return json({error:"A verified positive entry_price is required."},400);
- if(!Number.isFinite(sl)||sl<=0)return json({error:"A valid stop_loss is required for every order."},400);
- if(tp===null||!Number.isFinite(tp)||tp<=0)return json({error:"A valid take_profit is required for every order."},400);
- if(side==="BUY"&&!(sl<entry&&tp>entry))return json({error:"BUY orders require stop_loss < entry_price < take_profit."},400);
- if(side==="SELL"&&!(tp<entry&&sl>entry))return json({error:"SELL orders require take_profit < entry_price < stop_loss."},400);
- if(body.confirmed!==true)return json({error:"Explicit trade confirmation is required."},400);
- const maxDaily=Number(env.MAX_DAILY_DD_PCT||"5"),maxTotal=Number(env.MAX_TOTAL_DD_PCT||"10");
- if(!(maxDaily>0)||!(maxTotal>0))return json({error:"Worker drawdown limits are not configured correctly."},503);
- let metrics:TrustedAccountMetrics;
- try{metrics=await fetchTrustedAccountMetrics(env,accountId);}catch(e){return json({error:e instanceof Error?e.message:"Trusted MetaApi account monitor unavailable; live trade blocked."},503);}
- if(metrics.dailyDrawdownPct>=maxDaily)return json({error:`Blocked by PropPass monitor: server daily drawdown ${metrics.dailyDrawdownPct.toFixed(2)}% >= ${maxDaily.toFixed(2)}%.`,metrics},403);
- if(metrics.totalDrawdownPct>=maxTotal)return json({error:`Blocked by PropPass monitor: server total drawdown ${metrics.totalDrawdownPct.toFixed(2)}% >= ${maxTotal.toFixed(2)}%.`,metrics},403);
- const base=(env.METAAPI_REGION_URL||"https://mt-client-api-v1.new-york.agiliumtrade.ai").replace(/\/+$/,"");
- const tradePayload:Record<string,unknown>={actionType:side==="BUY"?"ORDER_TYPE_BUY":"ORDER_TYPE_SELL",symbol,volume:lots,clientId:(`pw_${Date.now().toString(36)}`).slice(0,20),comment:String(body.comment||"PatwinAI").slice(0,25),stopLoss:sl};
- tradePayload.takeProfit=tp;
- const response=await fetch(`${base}/users/current/accounts/${encodeURIComponent(accountId)}/trade`,{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json","auth-token":env.METAAPI_TOKEN},body:JSON.stringify(tradePayload)});
- const brokerResult:any=await response.json().catch(()=>({}));
- if(!response.ok)return json({error:`MetaApi trade failed (${response.status}).`,broker_response:brokerResult},502);
- return json({status:"executed",symbol,side,lot_size:lots,trusted_metrics:{balance:metrics.balance,equity:metrics.equity,daily_drawdown_pct:Number(metrics.dailyDrawdownPct.toFixed(2)),total_drawdown_pct:Number(metrics.totalDrawdownPct.toFixed(2))},broker_response:brokerResult});
-}
+async function executeMetaApiTrade(req:Request,env:Env){return await executeControlledTrade(req,env);}
 async function mt5(_req:Request,_env:Env){return json({error:"Legacy MT5 execution route is disabled. Client-supplied drawdown values are not trusted. Use /api/mt5/execute, which requires server-verified MetaApi equity and drawdown controls."},410);}
 
 type SignalCandle={datetime?:string;open:number;high:number;low:number;close:number};

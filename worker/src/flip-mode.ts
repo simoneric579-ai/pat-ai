@@ -100,7 +100,7 @@ export function twelveTickStream(request: Request, env: FlipEnv): Response {
 
 async function metaApiGet(env: FlipEnv, path: string): Promise<any> {
   if (!env.METAAPI_TOKEN || !env.METAAPI_ACCOUNT_ID) throw new Error("MetaApi token or account ID is not configured in Worker secrets.");
-  const base = (env.METAAPI_REGION_URL || "https://mt-client-api-v1.new-york.agiliumtrade.ai").replace(/\\/$/, "");
+  const base = (env.METAAPI_REGION_URL || "https://mt-client-api-v1.new-york.agiliumtrade.ai").replace(/\\/+$/, "");
   const response = await fetch(base + "/users/current/accounts/" + encodeURIComponent(env.METAAPI_ACCOUNT_ID) + path, {
     headers: { "auth-token": env.METAAPI_TOKEN, "Accept": "application/json" }
   });
@@ -180,6 +180,9 @@ async function brokerSizePreview(request: Request, env: FlipEnv): Promise<Respon
 }
 
 export async function flipModeRoute(request: Request, env: FlipEnv): Promise<Response> {
+  const routePath = new URL(request.url).pathname;
+  if (routePath === "/api/flip-mode/broker-status" && request.method === "GET") return brokerSnapshot(request, env);
+  if (routePath === "/api/flip-mode/size-preview" && request.method === "POST") return brokerSizePreview(request, env);
   const dailyLimit = Math.min(5, Math.max(0.1, Number(env.MAX_DAILY_DD_PCT || 5)));
   const totalLimit = Math.min(10, Math.max(0.1, Number(env.MAX_TOTAL_DD_PCT || 10)));
 

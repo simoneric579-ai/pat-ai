@@ -26,7 +26,7 @@ class RiskEngineTests(unittest.TestCase):
         self.assertEqual(result.execution_enabled, False)
 
     def test_minimum_volume_over_one_percent_is_blocked(self):
-        result = evaluate_candidate(self.candidate(), broker(min_volume="0.10"), daily_drawdown_pct=0, total_drawdown_pct=0, consecutive_losses=0)
+        result = evaluate_candidate(self.candidate(), broker(min_volume="10.00"), daily_drawdown_pct=0, total_drawdown_pct=0, consecutive_losses=0)
         self.assertFalse(result.allowed)
         self.assertIn("Minimum broker volume would exceed the 1% cash-balance risk budget. Skip this setup.", result.reasons)
 

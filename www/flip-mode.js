@@ -107,12 +107,40 @@
     }
   }
 
+
+  async function refreshBrokerStatus() {
+    const statusEl=$("flipBrokerStatus"), detail=$("flipBrokerDetails"), symbol=($("flipBrokerSymbol")?.value||"XAUUSD").trim().toUpperCase();
+    if(statusEl)statusEl.textContent="CHECKING";
+    if(detail)detail.textContent="Requesting live broker account and symbol data…";
+    try {
+      const response=await fetch("/api/flip-mode/broker-status?symbol="+encodeURIComponent(symbol),{cache:"no-store"});
+      const data=await response.json();
+      if(!response.ok||!data.verified)throw new Error(data.error||data.reason||"Broker data not verified.");
+      if(statusEl){statusEl.textContent="BROKER VERIFIED • EXECUTION LOCKED";statusEl.className="text-amber-300 font-bold";}
+      if(detail)detail.textContent=(data.account.broker||"Headway")+" • "+(data.account.server||"MT5")+" • "+data.account.currency+" • Balance "+fmt(data.account.balance)+" • Equity "+fmt(data.account.equity)+" • "+symbol+" bid "+data.quote.bid+" / ask "+data.quote.ask+" • "+(data.quote.fresh?"fresh broker tick":"STALE TICK");
+      if($("flipBalance"))$("flipBalance").value=data.account.balance;
+    } catch(error) {
+      if(statusEl){statusEl.textContent="NOT VERIFIED";statusEl.className="text-rose-300 font-bold";}
+      if(detail)detail.textContent=error.message||"Configure METAAPI_TOKEN and METAAPI_ACCOUNT_ID in Cloudflare Worker secrets.";
+    }
+  }
+  async function brokerSizePreview() {
+    const output=$("flipBrokerSizeResult"); if(output)output.textContent="Calculating from broker tick value and volume step…";
+    try {
+      const response=await fetch("/api/flip-mode/size-preview",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbol:$("flipBrokerSymbol").value,side:$("flipBrokerSide").value,stopLoss:Number($("flipBrokerSL").value)})});
+      const data=await response.json(); if(!response.ok||!data.allowed)throw new Error((data.reasons||[data.error||"Sizing blocked."]).join(" "));
+      output.textContent=data.side+" "+data.symbol+" • Entry "+data.entry+" • SL "+data.stopLoss+" • Risk "+data.riskCash+" "+data.accountCurrency+" (1%) • Lots "+data.estimatedLots+" • Estimated loss "+data.estimatedRiskCash+" "+data.accountCurrency+". PREVIEW ONLY — NO ORDER SENT.";
+    } catch(error){if(output)output.textContent=error.message||"Broker sizing unavailable.";}
+  }
+
   document.addEventListener("click", event => {
     const tab = event.target.closest('[data-tab="flipmode"]');
     if (tab) setTimeout(startStream, 100);
     if (event.target.closest("#flipConnectBtn")) startStream();
     if (event.target.closest("#flipDisconnectBtn")) stopStream();
     if (event.target.closest("#flipCalculateBtn")) calculatePlan();
+    if (event.target.closest("#flipBrokerRefreshBtn")) refreshBrokerStatus();
+    if (event.target.closest("#flipBrokerSizeBtn")) brokerSizePreview();
   });
   document.addEventListener("change", event => {
     if (event.target.id === "flipSymbols") {
@@ -126,5 +154,6 @@
       if ($("flipRiskLabel")) $("flipRiskLabel").textContent = config.risk.proposedRiskPct + "%";
       if ($("flipModeStatus")) $("flipModeStatus").textContent = "HYBRID • MANUAL SIGNALS NOW • AUTO EXECUTION LOCKED";
     }).catch(() => {});
+    refreshBrokerStatus();
   });
 })();

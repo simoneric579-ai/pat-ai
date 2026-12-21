@@ -77,3 +77,5 @@ jobs:
             "https://pat-ai.simoneric579.workers.dev/api/eric/scan")"
           test "$code" = "401"
           jq -e '.error | contains("Private Patwin AI access required")' /tmp/patwin-private-guard.json
+
+# Deployment workflow remains gated by typecheck, safety tests, D1 migrations, and private-route verification.

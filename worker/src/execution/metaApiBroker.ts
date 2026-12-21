@@ -125,6 +125,36 @@ export class MetaApiBroker {
     }
   }
 
+  /**
+   * Server-side margin estimate from MetaApi's documented calculate-margin API.
+   * Values are returned in the trading account's deposit currency.
+   */
+  async calculateMargin(input: {
+    symbol: string;
+    side: "BUY" | "SELL";
+    volume: number;
+    openPrice: number;
+  }): Promise<number> {
+    if (!input.symbol || !Number.isFinite(input.volume) || input.volume <= 0 ||
+        !Number.isFinite(input.openPrice) || input.openPrice <= 0) {
+      throw new Error("INVALID_MARGIN_REQUEST");
+    }
+    const result = await this.request("/calculate-margin", {
+      method: "POST",
+      body: JSON.stringify({
+        symbol: input.symbol,
+        type: input.side === "BUY" ? "ORDER_TYPE_BUY" : "ORDER_TYPE_SELL",
+        volume: input.volume,
+        openPrice: input.openPrice,
+      }),
+    });
+    const margin = Number(result?.margin);
+    if (!Number.isFinite(margin) || margin < 0) {
+      throw new Error("MetaApi returned an invalid margin estimate.");
+    }
+    return margin;
+  }
+
   async dealsByOrder(orderId: string, clientId?: string, submittedAtMs = Date.now()): Promise<any[]> {
     // MetaApi REST exposes history deals by ticket/position/time range; there is
     // no documented /history-deals/order/:orderId endpoint. Query a bounded

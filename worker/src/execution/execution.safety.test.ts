@@ -123,9 +123,11 @@ class FakeStatement implements D1PreparedStatement {
 class FakeD1 implements D1Database {
   row: { id: string; reservation_token: string; status: string } | null = null;
   killSwitch = false;
+  lastReservationSql = "";
   prepare(sql: string) { return new FakeStatement(sql, this); }
   async batch(statements: D1PreparedStatement[]) {
     const insert = statements[0] as FakeStatement;
+    this.lastReservationSql = insert.sql;
     if (!this.killSwitch && !this.row && insert.sql.includes("INSERT OR IGNORE INTO trade_intents")) {
       const [id, key, token] = insert.values as string[];
       this.row = { id, reservation_token: token, status: "PENDING" };
@@ -149,6 +151,7 @@ describe("D1 idempotency reservation", () => {
     const replay = await reserveTradeIntent(db, input);
     expect(first.result).toBe("RESERVED");
     expect(replay.result).toBe("DUPLICATE");
+    expect(db.lastReservationSql).toContain("'PENDING'");
     if (first.result !== "RESERVED" || replay.result !== "DUPLICATE") {
       throw new Error("Expected first reservation and duplicate replay.");
     }
@@ -184,6 +187,40 @@ describe("MetaApi adapter authorization", () => {
     });
     expect(result.orderId).toBe("order-123");
     expect(result.numericCode).toBe(10008);
+  });
+});
+
+describe("MetaApi margin estimation", () => {
+  it("uses the documented account calculate-margin endpoint and validates the result", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toContain("/calculate-margin");
+      expect(init?.method).toBe("POST");
+      expect(JSON.parse(String(init?.body))).toMatchObject({
+        symbol: "XAUUSD", type: "ORDER_TYPE_BUY", volume: 0.01, openPrice: 2000,
+      });
+      return new Response(JSON.stringify({ margin: 12.5 }), {
+        status: 200, headers: { "Content-Type": "application/json" },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const broker = new MetaApiBroker({
+      METAAPI_TOKEN: "test-token", METAAPI_ACCOUNT_ID: "test-account",
+    });
+    await expect(broker.calculateMargin({
+      symbol: "XAUUSD", side: "BUY", volume: 0.01, openPrice: 2000,
+    })).resolves.toBe(12.5);
+  });
+
+  it("fails closed on an invalid margin response", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({}), {
+      status: 200, headers: { "Content-Type": "application/json" },
+    })));
+    const broker = new MetaApiBroker({
+      METAAPI_TOKEN: "test-token", METAAPI_ACCOUNT_ID: "test-account",
+    });
+    await expect(broker.calculateMargin({
+      symbol: "XAUUSD", side: "BUY", volume: 0.01, openPrice: 2000,
+    })).rejects.toThrow("invalid margin estimate");
   });
 });
 

@@ -41,6 +41,7 @@ export interface InstructionPreflightResult {
   monitor?: Awaited<ReturnType<typeof refreshAccountMonitor>>;
   news?: Awaited<ReturnType<typeof checkNewsGate>>;
   reason: string;
+  marginEstimateUsc?: number;
 }
 
 async function constantTimeSecretMatch(provided: string, expected: string): Promise<boolean> {
@@ -167,7 +168,29 @@ export async function executeControlledTrade(
     return { status: "PREFLIGHT_BLOCKED", brokerOrderSubmitted: false, executable: false, signalId: ix.signalId, monitor, news, reason };
   }
 
-  const reason = "Account monitor and news gate passed. Order submission remains disabled until live broker pre-order sizing, D1 intent reservation, fill verification, SL/TP reconciliation, emergency-close handling and deal settlement are integrated.";
+  let marginEstimateUsc: number;
+  try {
+    const quote = await deps.broker.price(ix.symbol);
+    const entry = ix.side === "BUY" ? Number(quote?.ask) : Number(quote?.bid);
+    if (!Number.isFinite(entry) || entry <= 0) {
+      throw new Error("MetaApi returned an invalid entry quote for margin calculation.");
+    }
+    marginEstimateUsc = await deps.broker.calculateMargin({
+      symbol: ix.symbol,
+      side: ix.side,
+      volume: ix.requestedVolumeLots,
+      openPrice: entry,
+    });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "Server-side margin estimation failed.";
+    await deps.onAlert("Patwin execution blocked: margin estimation failed: " + reason);
+    return {
+      status: "PREFLIGHT_BLOCKED", brokerOrderSubmitted: false, executable: false,
+      signalId: ix.signalId, monitor, news, reason: "Server-side margin estimate unavailable: " + reason,
+    };
+  }
+
+  const reason = "Account monitor, news gate and MetaApi server-side margin estimate passed. Order submission remains locked until synchronized broker snapshot, D1 policy sizing/reservation, fill verification, SL/TP reconciliation, emergency-close handling and deal settlement are connected and tested.";
   return {
     status: "PREFLIGHT_ONLY",
     brokerOrderSubmitted: false,
@@ -175,6 +198,7 @@ export async function executeControlledTrade(
     signalId: ix.signalId,
     monitor,
     news,
+    marginEstimateUsc,
     reason
   };
 }

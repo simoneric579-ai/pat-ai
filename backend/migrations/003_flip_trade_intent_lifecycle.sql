@@ -70,3 +70,19 @@ DROP TRIGGER IF EXISTS trade_intent_duplicates_no_mutation
 CREATE TRIGGER trade_intent_duplicates_no_mutation
   BEFORE UPDATE OR DELETE ON public.trade_intent_duplicates
   FOR EACH ROW EXECUTE FUNCTION public.reject_trade_intent_duplicate_mutation();
+
+-- TRUNCATE does not fire row-level DELETE triggers, so block it separately.
+CREATE OR REPLACE FUNCTION public.reject_trade_intent_duplicate_truncate()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  RAISE EXCEPTION 'trade_intent_duplicates is append-only';
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trade_intent_duplicates_no_truncate
+  ON public.trade_intent_duplicates;
+CREATE TRIGGER trade_intent_duplicates_no_truncate
+  BEFORE TRUNCATE ON public.trade_intent_duplicates
+  FOR EACH STATEMENT EXECUTE FUNCTION public.reject_trade_intent_duplicate_truncate();

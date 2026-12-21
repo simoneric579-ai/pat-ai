@@ -25,7 +25,7 @@
       c.low = Math.min(c.low, price);
       c.close = price;
     }
-    const target = $("flipCandle" + timeframe.replace(/[^a-z0-9]/gi, ""));
+    const target = symbol === selected ? $("flipCandle" + timeframe.replace(/[^a-z0-9]/gi, "")) : null;
     if (target) target.textContent = "O " + fmt(c.open) + "  H " + fmt(c.high) + "  L " + fmt(c.low) + "  C " + fmt(c.close);
   }
   function stopStream() {

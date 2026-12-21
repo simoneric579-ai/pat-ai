@@ -182,6 +182,7 @@
         <button data-tab="strategy" class="nav-tab shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 text-slate-400 hover:text-white border border-transparent"><i data-lucide="cpu" class="w-3.5 h-3.5"></i><span>Backtest</span></button>
         <button data-tab="calculator" class="nav-tab shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 text-slate-400 hover:text-white border border-transparent"><i data-lucide="calculator" class="w-3.5 h-3.5"></i><span>Lot Calc</span></button>
         <button data-tab="upload" class="nav-tab shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 text-slate-400 hover:text-white border border-transparent"><i data-lucide="scan-line" class="w-3.5 h-3.5"></i><span>Vision</span></button>
+        <button data-tab="flipmode" class="nav-tab shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 text-slate-400 hover:text-white border border-transparent"><i data-lucide="rocket" class="w-3.5 h-3.5"></i><span>Flip Mode</span></button>
         <button data-tab="proppass" class="nav-tab shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 text-slate-400 hover:text-white border border-transparent"><i data-lucide="shield-check" class="w-3.5 h-3.5"></i><span>PropPass</span></button>
       </nav>
 
@@ -674,6 +675,60 @@
         </div>
       </div>
     </section>
+
+    <!-- ERIC FLIP MODE -->
+    <section id="tab-flipmode" class="tab-panel space-y-4">
+      <div class="glass-card rounded-xl p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div><h2 class="text-lg font-bold flex items-center gap-2"><i data-lucide="rocket" class="w-5 h-5 text-emerald-400"></i>Eric AI Flip Mode</h2><p class="text-xs text-slate-400">Disciplined small-account growth planning • no martingale • no forced trades.</p></div>
+          <span id="flipModeStatus" class="text-[10px] font-bold text-amber-300">HYBRID • AUTO EXECUTION LOCKED</span>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+          <div class="bg-surface-900 rounded-lg p-3"><div class="text-slate-400">Operation</div><div class="font-bold text-white mt-1">HYBRID</div><div class="text-[10px] text-slate-500">Manual signals now</div></div>
+          <div class="bg-surface-900 rounded-lg p-3"><div class="text-slate-400">Risk / trade</div><div id="flipRiskLabel" class="font-bold text-emerald-300 mt-1">1%</div><div class="text-[10px] text-slate-500">Hard maximum</div></div>
+          <div class="bg-surface-900 rounded-lg p-3"><div class="text-slate-400">Daily DD cap</div><div class="font-bold text-white mt-1">5%</div><div class="text-[10px] text-slate-500">Server enforced in planner</div></div>
+          <div class="bg-surface-900 rounded-lg p-3"><div class="text-slate-400">Total DD cap</div><div class="font-bold text-white mt-1">10%</div><div class="text-[10px] text-slate-500">Server enforced in planner</div></div>
+        </div>
+        <div class="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-200"><strong>Execution locked:</strong> no orders can be sent from Flip Mode. Automatic execution stays disabled until MetaApi is connected and live account equity, margin, symbol contract size and stop-loss data are independently verified.</div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="glass-card rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between"><h3 class="font-bold text-sm">Twelve Data live ticks</h3><span id="flipFeedStatus" class="text-xs font-semibold text-amber-300">DISCONNECTED</span></div>
+          <label class="block text-xs"><span class="text-slate-400">Symbols (maximum 8 per connection)</span><input id="flipSymbols" value="BTC/USD,EUR/USD,XAU/USD,GBP/USD" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-3 py-2 text-white" /></label>
+          <div class="flex gap-2"><button id="flipConnectBtn" class="flex-1 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-surface-950 font-bold text-xs">Connect live stream</button><button id="flipDisconnectBtn" class="px-3 py-2 rounded-lg bg-surface-800 border border-slate-700 text-xs">Disconnect</button></div>
+          <div class="rounded-lg bg-surface-900 p-3">
+            <div class="flex justify-between text-[10px] text-slate-400"><span id="flipLiveSymbol">—</span><span id="flipLiveStamp">Waiting for ticks</span></div>
+            <div id="flipLivePrice" class="text-2xl font-extrabold tabular-nums mt-1">—</div>
+            <div id="flipBidAsk" class="text-[10px] text-slate-400 mt-1">Bid/Ask unavailable</div>
+          </div>
+          <div class="space-y-2 text-[11px]">
+            <div><div class="text-slate-400 mb-1">M1 current candle</div><div id="flipCandle1m" class="font-mono text-slate-200">O — H — L — C —</div></div>
+            <div><div class="text-slate-400 mb-1">M5 current candle</div><div id="flipCandle5m" class="font-mono text-slate-200">O — H — L — C —</div></div>
+            <div><div class="text-slate-400 mb-1">M15 current candle</div><div id="flipCandle15m" class="font-mono text-slate-200">O — H — L — C —</div></div>
+            <p class="text-slate-500">Candles shown here are provisional candles aggregated from received ticks. They are not historical OHLC; a missed/disconnected interval must be backfilled from verified candles before structural analysis.</p>
+          </div>
+        </div>
+
+        <div class="glass-card rounded-xl p-4 space-y-3">
+          <h3 class="font-bold text-sm">Protected 1% risk planner</h3>
+          <p class="text-[11px] text-slate-400">Estimate position size from your account currency and broker contract specifications. This planner never places an order.</p>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <label><span class="text-slate-400">Account balance</span><input id="flipBalance" type="number" min="1" step="any" value="20" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white"/></label>
+            <label><span class="text-slate-400">Stop distance (pips/points)</span><input id="flipStopDistance" type="number" min="0.01" step="any" value="30" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white"/></label>
+            <label><span class="text-slate-400">Pip/point value per 1.00 lot (account currency)</span><input id="flipPipValue" type="number" min="0.0001" step="any" value="1" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white"/></label>
+            <label><span class="text-slate-400">Reward / risk</span><input id="flipRR" type="number" min="0.5" max="10" step="0.5" value="2" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white"/></label>
+            <label><span class="text-slate-400">Daily DD already used (%)</span><input id="flipDailyDD" type="number" min="0" max="100" step="0.1" value="0" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white"/></label>
+            <label><span class="text-slate-400">Total DD already used (%)</span><input id="flipTotalDD" type="number" min="0" max="100" step="0.1" value="0" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white"/></label>
+            <label class="col-span-2"><span class="text-slate-400">Consecutive losses</span><input id="flipLosses" type="number" min="0" max="20" step="1" value="0" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white"/></label>
+          </div>
+          <button id="flipCalculateBtn" class="w-full py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-surface-950 font-bold text-xs">Calculate protected trade plan</button>
+          <div id="flipPlanResult" class="rounded-lg bg-surface-900 border border-slate-800 p-3 text-xs text-slate-300" aria-live="polite">Enter your verified account and broker contract details, then calculate. No trade is placed.</div>
+        </div>
+      </div>
+    </section>
+
+    </section>
   </main>
 
   <footer class="border-t border-slate-800/80 py-2.5 px-4 text-center text-[10px] text-slate-500">
@@ -681,6 +736,7 @@
   </footer>
 
   <script src="./elliott-wave.js"></script>
+  <script src="./flip-mode.js"></script>
   <script>
     // ==================== MARKETS & STATE ====================
     // Expanded instrument universe. FX/metals/commodities use the configured broker/provider

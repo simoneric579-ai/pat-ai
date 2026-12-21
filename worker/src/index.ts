@@ -1474,6 +1474,8 @@ async function runFlipAutoCycle(env:Env){
  }catch(e){return blocked("Broker contract specification or live quote unavailable: "+(e instanceof Error?e.message:"unknown error"),{symbol});}
  const quoteTime=Date.parse(String(price.time||"")),quoteAge=Date.now()-quoteTime;
  const liveEntry=side==="BUY"?Number(price.ask):Number(price.bid);
+ const liveGeometry=side==="BUY"?stop<liveEntry&&target>liveEntry:side==="SELL"?stop>liveEntry&&target<liveEntry:false;
+ const liveRr=liveGeometry?Math.abs(target-liveEntry)/Math.abs(liveEntry-stop):0;
  const tickSize=Number(specification.tickSize),tickValue=Number(price.lossTickValue);
  const allocationBase=Math.min(metrics.balance,allocation),riskCash=allocationBase*.01;
  const lossPerLot=Math.abs(liveEntry-stop)/tickSize*tickValue;
@@ -1482,13 +1484,14 @@ async function runFlipAutoCycle(env:Env){
  const reasons:string[]=[];
  if(!Number.isFinite(quoteAge)||quoteAge< -30000||quoteAge>10000)reasons.push("Broker quote is stale.");
  if(!Number.isFinite(liveEntry)||liveEntry<=0||Math.abs(liveEntry-entry)>Math.max(Math.abs(entry-stop)*.25,Number(price.ask)-Number(price.bid)))reasons.push("Live broker price moved too far from Eric's proposed entry.");
+ if(!liveGeometry||liveRr<2)reasons.push("Live broker entry no longer preserves valid stop/target geometry and minimum 2R.");
  if(!(tickSize>0&&tickValue>0&&step>0&&min>0&&max>=min&&lossPerLot>0))reasons.push("Broker contract or loss-per-lot facts are invalid.");
  if(volume<min||!Number.isFinite(volume))reasons.push("Minimum broker volume exceeds the 1% risk budget; skip.");
  if(!Array.isArray(positions)||!Array.isArray(orders))reasons.push("Broker position/order state is not a verified array.");
  if(Array.isArray(positions)&&positions.length>0)reasons.push("An open broker position already exists; Flip will not stack account risk.");
  if(Array.isArray(orders)&&orders.length>0)reasons.push("A pending broker order already exists; Flip will not stack account risk.");
  if(metrics.dailyDrawdownPct>=5||metrics.totalDrawdownPct>=10)reasons.push("Server-side drawdown limit reached.");
- const result={status:reasons.length?"BLOCKED_PREFLIGHT":"PREFLIGHT_PASSED_NO_ORDER_SENT",execution_enabled:false,symbol,side,proposal:{entry,stop_loss:stop,take_profit:target,confidence:proposal.confidence,setup_grade:proposal.setup_grade,reward_risk:Number(rr.toFixed(2)),rationale:proposal.rationale,evidence:proposal.evidence},broker:{balance:metrics.balance,equity:metrics.equity,currency:accountInfo.currency||account.currency||null,credit:accountInfo.credit??account.credit??null,trade_allowed:tradeAllowed,quote:{bid:price.bid,ask:price.ask,time:price.time,age_ms:quoteAge},volume:{calculated:volume,minimum:min,step,max}},risk:{growth_allocation_cash:allocation,risk_base_cash:Number(allocationBase.toFixed(8)),risk_pct:1,risk_cash:Number(riskCash.toFixed(8)),daily_drawdown_pct:Number(metrics.dailyDrawdownPct.toFixed(3)),total_drawdown_pct:Number(metrics.totalDrawdownPct.toFixed(3))},calendar_source:calendar.source,consecutive_losses:lossStreak?.consecutive??null,open_positions:Array.isArray(positions)?positions.length:null,pending_orders:Array.isArray(orders)?orders.length:null,reasons,checked_at:new Date().toISOString(),note:"Real Headway account is monitored. No demo account and no order has been placed. Automatic order submission remains disabled pending atomic idempotency and broker fill/SL/TP reconciliation."};
+ const result={status:reasons.length?"BLOCKED_PREFLIGHT":"PREFLIGHT_PASSED_NO_ORDER_SENT",execution_enabled:false,symbol,side,proposal:{entry,stop_loss:stop,take_profit:target,confidence:proposal.confidence,setup_grade:proposal.setup_grade,reward_risk:Number(liveRr.toFixed(2)),rationale:proposal.rationale,evidence:proposal.evidence},broker:{balance:metrics.balance,equity:metrics.equity,currency:accountInfo.currency||account.currency||null,credit:accountInfo.credit??account.credit??null,trade_allowed:tradeAllowed,quote:{bid:price.bid,ask:price.ask,time:price.time,age_ms:quoteAge},volume:{calculated:volume,minimum:min,step,max}},risk:{growth_allocation_cash:allocation,risk_base_cash:Number(allocationBase.toFixed(8)),risk_pct:1,risk_cash:Number(riskCash.toFixed(8)),daily_drawdown_pct:Number(metrics.dailyDrawdownPct.toFixed(3)),total_drawdown_pct:Number(metrics.totalDrawdownPct.toFixed(3))},calendar_source:calendar.source,consecutive_losses:lossStreak?.consecutive??null,open_positions:Array.isArray(positions)?positions.length:null,pending_orders:Array.isArray(orders)?orders.length:null,reasons,checked_at:new Date().toISOString(),note:"Real Headway account is monitored. No demo account and no order has been placed. Automatic order submission remains disabled pending atomic idempotency and broker fill/SL/TP reconciliation."};
  return save(result);
 }
 

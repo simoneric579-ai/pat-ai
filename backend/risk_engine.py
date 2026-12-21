@@ -41,7 +41,7 @@ class Preflight:
 
 def evaluate_candidate(candidate: dict, broker: dict, *,
                        daily_drawdown_pct: Any, total_drawdown_pct: Any,
-                       consecutive_losses: int, max_quote_age_seconds: int = 10,
+                       consecutive_losses: int, growth_allocation_cash: Any = "2.69", min_reward_risk: Decimal = Decimal("2.0"), max_quote_age_seconds: int = 10,
                        max_spread_ticks: Decimal = Decimal("5")) -> Preflight:
     reasons: list[str] = []
     symbol = str(candidate.get("symbol", "")).strip().upper()
@@ -108,7 +108,7 @@ def evaluate_candidate(candidate: dict, broker: dict, *,
         reasons.append("Take-profit is missing or on the wrong side of the broker entry.")
 
     lots = Decimal("0")
-    risk_cash = balance * Decimal("0.01")
+    growth_cash = dec(growth_allocation_cash, "growth_allocation_cash")\n    risk_base_cash = min(balance, growth_cash)\n    risk_cash = risk_base_cash * Decimal("0.01")\n    if growth_cash <= 0:\n        reasons.append("The separate Flip Growth allocation is empty; pause new entries.")
     estimated_loss = Decimal("0")
     if valid_stop and tick_size > 0 and loss_tick_value > 0 and volume_step > 0:
         loss_per_lot = abs(entry - stop) / tick_size * loss_tick_value

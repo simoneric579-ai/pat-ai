@@ -1038,9 +1038,17 @@ async function fetchTrustedAccountMetrics(env:Env,accountId:string):Promise<Trus
  const info:any=await res.json();const balance=Number(info.balance),equity=Number(info.equity??info.balance);
  if(!(balance>0)||!(equity>0))throw new Error("MetaApi returned invalid account balance/equity.");
  const utcDate=new Date().toISOString().slice(0,10),key=`dd:${accountId}:${utcDate}`;
- let dailyStartEquity=Math.max(balance,equity),stored=await env.EQUITY_STATE.get(key);
- if(stored){const n=Number(stored);if(Number.isFinite(n)&&n>0)dailyStartEquity=Math.max(n,dailyStartEquity);}
- await env.EQUITY_STATE.put(key,String(dailyStartEquity),{expirationTtl:172800});
+ const stored=await env.EQUITY_STATE.get(key);
+ let dailyStartEquity:number;
+ if(stored!==null){
+  const n=Number(stored);
+  if(!Number.isFinite(n)||n<=0)throw new Error("Stored daily equity baseline is invalid; risk monitor locked.");
+  // Preserve the first observed equity for this UTC day; do not reset it on deposits or later snapshots.
+  dailyStartEquity=n;
+ }else{
+  dailyStartEquity=equity;
+  await env.EQUITY_STATE.put(key,String(dailyStartEquity),{expirationTtl:172800});
+ }
  const initialBalance=Number(env.INITIAL_ACCOUNT_BALANCE);if(!(initialBalance>0))throw new Error("INITIAL_ACCOUNT_BALANCE must be configured to enforce total drawdown.");
  return {balance,equity,dailyStartEquity,initialBalance,dailyDrawdownPct:Math.max(0,(dailyStartEquity-equity)/dailyStartEquity*100),totalDrawdownPct:Math.max(0,(initialBalance-equity)/initialBalance*100),utcDate};
 }
@@ -1418,7 +1426,7 @@ async function runFlipAutoCycle(env:Env){
    lossStreak={consecutive,closed_deals:closed.length,checked_at:new Date().toISOString(),expires_at:Date.now()+60000};
    await env.EQUITY_STATE.put(streakKey,JSON.stringify(lossStreak),{expirationTtl:120});
   }
- }catch(e){return blocked("Broker deal history could not verify the consecutive-loss lockout: "+(e instanceof Error?e.message:"unknown error"),{symbol});}
+ }catch(e){return blocked("Broker deal history could not verify the consecutive-loss lockout: "+(e instanceof Error?e.message:"unknown error"));}
  if(Number(lossStreak.consecutive)>=3)return blocked("Three consecutive closed losses: Flip is paused.",{consecutive_losses:lossStreak.consecutive});
 
  const symbols=["XAUUSD","EURUSD","GBPUSD","USDJPY"];

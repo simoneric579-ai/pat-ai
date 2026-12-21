@@ -1,6 +1,7 @@
 import { analyzeMarketIntelligence, analyzeInstitutionalStructure } from "./market-intelligence";
 import { oandaMarket } from "./oanda-market";
 import { mt5BridgeMarket } from "./mt5-bridge";
+import { flipModeRoute, twelveTickStream } from "./flip-mode";
 // Production health verification is run by deploy-worker.yml after each deployment.
 export interface Env { PATWIN_SITE_PASSWORD?:string; PATWIN_SESSION_SECRET?:string; GEMINI_API_KEY?:string; FINNHUB_API_KEY?:string; HELIOUS_API_KEY?:string; NEWS_LOOKAHEAD_HOURS?:string; GEMINI_MODEL?:string; GEMINI_TTS_MODEL?:string; TWELVE_DATA_API_KEY?:string; OANDA_API_TOKEN?:string; OANDA_ACCOUNT_ID?:string; OANDA_ENVIRONMENT?:string; METAAPI_TOKEN?:string; METAAPI_ACCOUNT_ID?:string; METAAPI_REGION_URL?:string; MT5_EXECUTION_SECRET?:string; MT5_BRIDGE_URL?:string; MT5_BRIDGE_SECRET?:string; MAX_DAILY_DD_PCT?:string; MAX_TOTAL_DD_PCT?:string; INITIAL_ACCOUNT_BALANCE?:string; EQUITY_STATE?:{get(key:string):Promise<string|null>;put(key:string,value:string,options?:{expirationTtl?:number}):Promise<void>;list?(options?:{prefix?:string;cursor?:string;limit?:number}):Promise<{keys:{name:string}[];list_complete:boolean;cursor?:string}>}; ASSETS:{fetch(request:Request):Promise<Response>} }
 const CORS={"Access-Control-Allow-Origin":"https://localhost","Access-Control-Allow-Credentials":"true","Access-Control-Allow-Methods":"GET, POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type, Authorization, X-Execution-Secret"};
@@ -1368,7 +1369,7 @@ if(u.pathname==="/api/signal-latest"&&request.method==="GET"){
  return json({active:false,status:"no_verified_signal",symbol:null,direction:null,entry:null,sl:null,tp1:null,tp2:null,message:"No verified execution signal is available. Executor must remain idle."});
 }
 const access=await privateAccess(request,env);if(access)return access;
-if(u.pathname==="/api/candles"&&request.method==="GET"){
+if(u.pathname==="/api/market/ticks"&&request.method==="GET")return twelveTickStream(request,env);if(u.pathname.startsWith("/api/flip-mode/"))return await flipModeRoute(request,env);if(u.pathname==="/api/candles"&&request.method==="GET"){
  const rawSymbol=String(u.searchParams.get("symbol")||"").toUpperCase();
  const symbol=rawSymbol.replace(/[^A-Z0-9]/g,"");
  const tf=String(u.searchParams.get("tf")||"H1").toUpperCase();

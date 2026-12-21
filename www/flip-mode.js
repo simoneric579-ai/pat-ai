@@ -113,6 +113,7 @@
     if (event.target.closest("#flipConnectBtn")) startStream();
     if (event.target.closest("#flipDisconnectBtn")) stopStream();
     if (event.target.closest("#flipCalculateBtn")) calculatePlan();
+    if (event.target.closest("#flipRefreshAccountBtn")) refreshAccount();
   });
   document.addEventListener("change", event => {
     if (event.target.id === "flipSymbols") {
@@ -120,8 +121,41 @@
       if (panel?.classList.contains("active")) startStream();
     }
   });
+  async function refreshAccount() {
+    const connection = $("flipMt5Connection"), balance = $("flipMt5Balance");
+    const equity = $("flipMt5Equity"), risk = $("flipMt5Risk");
+    const message = $("flipMt5Message"), checked = $("flipMt5Checked");
+    if (connection) connection.textContent = "Checking…";
+    try {
+      const response = await fetch("/api/mt5/status", { method:"GET", credentials:"include", cache:"no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || data.error || "Account status unavailable (" + response.status + ")");
+      if (connection) {
+        connection.textContent = data.connectionStatus || data.status || "UNKNOWN";
+        connection.className = "font-bold mt-1 " + (data.connected ? "text-emerald-300" : "text-amber-300");
+      }
+      const currency = typeof data.accountCurrency === "string" && data.accountCurrency ? " " + data.accountCurrency : "";
+      if (balance) balance.textContent = data.balance == null ? "Unavailable" : Number(data.balance).toLocaleString(undefined,{maximumFractionDigits:4}) + currency;
+      if (equity) equity.textContent = data.equity == null ? "Unavailable" : Number(data.equity).toLocaleString(undefined,{maximumFractionDigits:4}) + currency;
+      if (risk) {
+        risk.textContent = data.canExecute ? "Verified" : "Locked";
+        risk.className = "font-bold mt-1 " + (data.canExecute ? "text-emerald-300" : "text-amber-300");
+      }
+      if (message) message.textContent = data.message || "MetaApi account status received.";
+      if (checked) checked.textContent = "Last checked: " + new Date(data.checkedAt || Date.now()).toLocaleString();
+      // Use broker-reported account figures only; currency and contract values are not guessed.
+      if (data.balance != null && Number.isFinite(Number(data.balance)) && Number(data.balance) > 0 && $("flipBalance")) $("flipBalance").value = String(data.balance);
+      if (data.dailyDrawdownPct != null && $("flipDailyDD")) $("flipDailyDD").value = String(data.dailyDrawdownPct);
+      if (data.totalDrawdownPct != null && $("flipTotalDD")) $("flipTotalDD").value = String(data.totalDrawdownPct);
+    } catch (error) {
+      if (connection) { connection.textContent = "Unavailable"; connection.className = "font-bold mt-1 text-rose-300"; }
+      if (message) message.textContent = error.message || "Could not retrieve MetaApi account status.";
+      if (risk) { risk.textContent = "Locked"; risk.className = "font-bold mt-1 text-amber-300"; }
+    }
+  }
   window.addEventListener("beforeunload", stopStream);
   window.addEventListener("DOMContentLoaded", () => {
+    refreshAccount();
     fetch("/api/flip-mode/config").then(r => r.json()).then(config => {
       if ($("flipRiskLabel")) $("flipRiskLabel").textContent = config.risk.proposedRiskPct + "%";
       if ($("flipModeStatus")) $("flipModeStatus").textContent = "HYBRID • MANUAL SIGNALS NOW • AUTO EXECUTION LOCKED";

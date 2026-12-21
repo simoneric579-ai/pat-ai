@@ -106,6 +106,12 @@ def evaluate_candidate(candidate: dict, broker: dict, *,
         reasons.append("Stop-loss is missing or on the wrong side of the broker entry.")
     if not valid_target:
         reasons.append("Take-profit is missing or on the wrong side of the broker entry.")
+    if valid_stop and valid_target:
+        stop_distance = abs(entry - stop)
+        reward_distance = abs(target - entry)
+        reward_risk = reward_distance / stop_distance if stop_distance > 0 else Decimal("0")
+        if reward_risk < min_reward_risk:
+            reasons.append(f"Reward-to-risk is below the required {min_reward_risk}:1 minimum.")
 
     lots = Decimal("0")
     growth_cash = dec(growth_allocation_cash, "growth_allocation_cash")

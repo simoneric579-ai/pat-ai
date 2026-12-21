@@ -55,6 +55,8 @@ jobs:
             cp.execFileSync('node', ['--check', file], { stdio: 'inherit' });
           });
           console.log('Checked ' + scripts.length + ' inline JavaScript blocks.');
+          cp.execFileSync('node', ['--check', 'www/flip-mode.js'], { stdio: 'inherit' });
+          console.log('Checked standalone Flip Mode JavaScript.');
           NODE
       - name: Validate original live OHLC candlestick chart
         working-directory: .

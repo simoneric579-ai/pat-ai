@@ -30,8 +30,8 @@ const policy = (): AccountPolicy => ({
   allocatedCapitalUsc: 2.69,
   allocationEquityUsc: 2.69,
   excludedCreditUsc: 80,
-  dailyStartRealEq: 2.69,
-  peakRealEq: 2.69,
+  allocationDailyStartUsc: 2.69,
+  allocationPeakUsc: 2.69,
   maxRiskPctPerTrade: 0.01,
   maxDailyDdPct: 0.05,
   maxTotalDdPct: 0.10,
@@ -54,6 +54,42 @@ describe("pre-order risk gates", () => {
     expect(result.rawRealEquity).toBeCloseTo(2.69, 6);
     expect(result.maxRiskUsc).toBeLessThanOrEqual(0.0269 + 1e-9);
     expect(result.finalVolume).toBeGreaterThanOrEqual(0.01);
+  });
+
+
+  it("uses only settled allocation equity for sizing, not broker balance or bonus credit", () => {
+    const p = policy();
+    p.allocationEquityUsc = 3.10;
+    p.allocationDailyStartUsc = 3.10;
+    p.allocationPeakUsc = 3.10;
+    const s = snapshot();
+    s.balance = 1000;
+    s.credit = 900;
+    s.equity = 1900;
+    s.freeMargin = 1900;
+    const result = evaluatePreOrderGates({
+      side: "BUY", stopLoss: 99.9, takeProfit: 100.3,
+      requestedVolumeLots: 1, estimatedRequiredMarginUsc: 0.1,
+      snap: s, news: { healthy: true, blackoutActive: false }, policy: p,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.realEquity).toBeCloseTo(3.10, 8);
+    expect(result.maxRiskUsc).toBeCloseTo(0.031, 8);
+  });
+
+  it("halts when the isolated allocation breaches its own daily drawdown", () => {
+    const p = policy();
+    p.allocationEquityUsc = 2.55;
+    p.allocationDailyStartUsc = 2.69;
+    p.allocationPeakUsc = 2.69;
+    const result = evaluatePreOrderGates({
+      side: "BUY", stopLoss: 99.9, takeProfit: 100.3,
+      requestedVolumeLots: 1, estimatedRequiredMarginUsc: 0.1,
+      snap: snapshot(), news: { healthy: true, blackoutActive: false }, policy: p,
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.halt).toBe(true);
   });
 
   it("fails closed when the calendar feed is unavailable", () => {
@@ -167,7 +203,7 @@ describe("MetaApi history correlation", () => {
     const deals = await broker.dealsByOrder("order-77", "intent-77", now);
     expect(deals).toEqual([matching]);
   });
-\n});\n\ndescribe("execution controller", () => {
+});\n\ndescribe("execution controller", () => {
   it("rejects a request without the server execution secret before broker access", async () => {
     const response = await executeControlledTrade(
       new Request("https://worker.test/api/mt5/execute", { method: "POST" }),

@@ -1,5 +1,5 @@
 -- Persisted account execution policy for the real Headway cent account.
--- Percentages are fractions: 0.01 = 1%, 0.05 = 5%, 0.15 = 15%.
+-- Percentages are fractions: 0.01 = 1%, 0.05 = 5%, 0.10 = 10%.
 -- Create a minimal table when deploying into a database that has not created it yet.
 CREATE TABLE IF NOT EXISTS public.account_execution_state (
   broker_account_id TEXT PRIMARY KEY,
@@ -14,7 +14,7 @@ ALTER TABLE public.account_execution_state
   ADD COLUMN IF NOT EXISTS peak_real_eq NUMERIC(18, 4) NOT NULL DEFAULT 2.69,
   ADD COLUMN IF NOT EXISTS max_risk_pct_per_trade NUMERIC(6, 4) NOT NULL DEFAULT 0.0100,
   ADD COLUMN IF NOT EXISTS max_daily_dd_pct NUMERIC(6, 4) NOT NULL DEFAULT 0.0500,
-  ADD COLUMN IF NOT EXISTS max_total_dd_pct NUMERIC(6, 4) NOT NULL DEFAULT 0.1500;
+  ADD COLUMN IF NOT EXISTS max_total_dd_pct NUMERIC(6, 4) NOT NULL DEFAULT 0.1000;
 
 DO $$
 BEGIN

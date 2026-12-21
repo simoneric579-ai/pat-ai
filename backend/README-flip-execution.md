@@ -13,7 +13,8 @@ ledger schema. It does **not** place orders and does not enable live execution.
 
 ## Safety contract
 
-- Flip Growth is a separate allocation starting at 2.69 USC, targeting 15 USC. Risk is 1% of the lesser of current broker cash balance and the remaining growth allocation; broker credit is excluded. The initial growth allocation is not a promise of return.\n- Aggressive opportunity selection requires at least 2:1 reward-to-risk; it does not raise the 1% risk ceiling.
+- Flip Growth is a separate allocation starting at 2.69 USC, targeting 15 USC. Risk is 1% of the lesser of current broker cash balance and the remaining growth allocation; broker credit is excluded. The initial growth allocation is not a promise of return.
+- Aggressive opportunity selection requires at least 2:1 reward-to-risk; it does not raise the 1% risk ceiling.
 - Daily and total drawdown hard stops are 5% and 10%.
 - Three consecutive losses lock new entries.
 - Broker minimum volume above the cash-risk budget means skip.

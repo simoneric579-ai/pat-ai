@@ -1403,6 +1403,24 @@ async function runFlipAutoCycle(env:Env){
  if(metrics.totalDrawdownPct>=Math.min(10,Number(env.MAX_TOTAL_DD_PCT||10)))return blocked("Total drawdown limit reached.",{daily_drawdown_pct:metrics.dailyDrawdownPct,total_drawdown_pct:metrics.totalDrawdownPct});
  const allocation=Number(env.FLIP_GROWTH_ALLOCATION_CASH||"2.69");
  if(!(allocation>0))return blocked("The separate 2.69 USC Flip allocation is invalid.");
+ const streakKey="flip_auto_loss_streak_cache_v1";
+ let lossStreak:any=null;
+ try{
+  const cached=await env.EQUITY_STATE.get(streakKey);
+  if(cached){const parsed=JSON.parse(cached);if(Number(parsed.expires_at)>Date.now())lossStreak=parsed;}
+  if(!lossStreak){
+   const end=new Date(),start=new Date(Date.now()-30*24*60*60*1000);
+   const deals=await get(base+"/users/current/accounts/"+encodeURIComponent(accountId)+"/history-deals/time/"+encodeURIComponent(start.toISOString())+"/"+encodeURIComponent(end.toISOString())+"?limit=1000");
+   if(!Array.isArray(deals))throw new Error("MetaApi deal history response is not an array.");
+   const closed=deals.filter((d:any)=>["DEAL_ENTRY_OUT","DEAL_ENTRY_OUT_BY","DEAL_ENTRY_INOUT"].includes(String(d.entryType||""))).sort((a:any,b:any)=>Date.parse(String(b.time||""))-Date.parse(String(a.time||"")));
+   let consecutive=0;
+   for(const deal of closed){const net=Number(deal.profit||0)+Number(deal.swap||0)+Number(deal.commission||0);if(!Number.isFinite(net))throw new Error("Deal history contains invalid P/L.");if(net<0)consecutive++;else break;}
+   lossStreak={consecutive,closed_deals:closed.length,checked_at:new Date().toISOString(),expires_at:Date.now()+60000};
+   await env.EQUITY_STATE.put(streakKey,JSON.stringify(lossStreak),{expirationTtl:120});
+  }
+ }catch(e){return blocked("Broker deal history could not verify the consecutive-loss lockout: "+(e instanceof Error?e.message:"unknown error"),{symbol});}
+ if(Number(lossStreak.consecutive)>=3)return blocked("Three consecutive closed losses: Flip is paused.",{consecutive_losses:lossStreak.consecutive});
+
  const symbols=["XAUUSD","EURUSD","GBPUSD","USDJPY"];
  const cursorKey="flip_auto_symbol_cursor_v1";
  const cursorRaw=Number(await env.EQUITY_STATE.get(cursorKey)||"0");
@@ -1429,7 +1447,8 @@ async function runFlipAutoCycle(env:Env){
  let calendar:any;
  try{calendar=await fetchLiveEconomicEvents(env,currencyMap[symbol]||["USD"]);}
  catch{calendar={source:"unavailable",events:[]};}
- const eventBlocked=calendar.source==="unavailable"||!Array.isArray(calendar.events)||calendar.events.some((e:any)=>e.impact==="High"&&Math.abs(Number(e.minutes_from_now))<=30);
+ const calendarVerified=calendar.source==="finnhub_live"||calendar.source==="helious_free_delayed";
+ const eventBlocked=!calendarVerified||!Array.isArray(calendar.events)||calendar.events.some((e:any)=>e.impact==="High"&&Math.abs(Number(e.minutes_from_now))<=30);
  const schema:any={type:"OBJECT",properties:{
   decision:{type:"STRING",enum:["BUY","SELL","WAIT"]},symbol:{type:"STRING"},entry_price:{type:"NUMBER"},stop_loss:{type:"NUMBER"},take_profit:{type:"NUMBER"},max_risk_pct:{type:"NUMBER"},confidence:{type:"INTEGER"},setup_grade:{type:"STRING",enum:["A+","A","B","NO_SETUP"]},reward_risk:{type:"NUMBER"},rationale:{type:"STRING"},invalidation:{type:"STRING"},evidence:{type:"ARRAY",items:{type:"STRING"}}
  },required:["decision","symbol","entry_price","stop_loss","take_profit","max_risk_pct","confidence","setup_grade","reward_risk","rationale","invalidation","evidence"]};
@@ -1444,7 +1463,7 @@ async function runFlipAutoCycle(env:Env){
  const rr=geometry?Math.abs(target-entry)/Math.abs(entry-stop):0;
  const proposalValid=proposal.symbol===symbol&&validSide&&geometry&&Number(proposal.confidence)>=75&&["A+","A"].includes(proposal.setup_grade)&&Number(proposal.max_risk_pct)>0&&Number(proposal.max_risk_pct)<=1&&rr>=2&&String(proposal.invalidation||"").length>8&&Array.isArray(proposal.evidence)&&proposal.evidence.length>=3;
  if(!proposalValid||eventBlocked||side==="WAIT"){
-  return save({status:"NO_TRADE",execution_enabled:false,symbol,decision:"WAIT",proposal:proposalValid?proposal:null,calendar_source:calendar.source,calendar_blocked:eventBlocked,open_positions:Array.isArray(positions)?positions.length:null,pending_orders:Array.isArray(orders)?orders.length:null,daily_drawdown_pct:metrics.dailyDrawdownPct,total_drawdown_pct:metrics.totalDrawdownPct,checked_at:new Date().toISOString(),reason:eventBlocked?"Calendar unavailable or high-impact event inside the 30-minute block.": "No proposal passed strict schema, confidence, structure and 2R checks."});
+  return save({status:"NO_TRADE",execution_enabled:false,symbol,decision:"WAIT",proposal:proposalValid?proposal:null,calendar_source:calendar.source,calendar_blocked:eventBlocked,open_positions:Array.isArray(positions)?positions.length:null,pending_orders:Array.isArray(orders)?orders.length:null,consecutive_losses:lossStreak?.consecutive??null,daily_drawdown_pct:metrics.dailyDrawdownPct,total_drawdown_pct:metrics.totalDrawdownPct,checked_at:new Date().toISOString(),reason:eventBlocked?"Calendar unavailable or high-impact event inside the 30-minute block.": "No proposal passed strict schema, confidence, structure and 2R checks."});
  }
  let specification:any,price:any;
  try{
@@ -1465,10 +1484,11 @@ async function runFlipAutoCycle(env:Env){
  if(!Number.isFinite(liveEntry)||liveEntry<=0||Math.abs(liveEntry-entry)>Math.max(Math.abs(entry-stop)*.25,Number(price.ask)-Number(price.bid)))reasons.push("Live broker price moved too far from Eric's proposed entry.");
  if(!(tickSize>0&&tickValue>0&&step>0&&min>0&&max>=min&&lossPerLot>0))reasons.push("Broker contract or loss-per-lot facts are invalid.");
  if(volume<min||!Number.isFinite(volume))reasons.push("Minimum broker volume exceeds the 1% risk budget; skip.");
- if(Array.isArray(positions)&&positions.some((p:any)=>String(p.symbol||"").toUpperCase()===symbol))reasons.push("An open position already exists for this symbol.");
- if(Array.isArray(orders)&&orders.some((o:any)=>String(o.symbol||"").toUpperCase()===symbol))reasons.push("A pending order already exists for this symbol.");
+ if(!Array.isArray(positions)||!Array.isArray(orders))reasons.push("Broker position/order state is not a verified array.");
+ if(Array.isArray(positions)&&positions.length>0)reasons.push("An open broker position already exists; Flip will not stack account risk.");
+ if(Array.isArray(orders)&&orders.length>0)reasons.push("A pending broker order already exists; Flip will not stack account risk.");
  if(metrics.dailyDrawdownPct>=5||metrics.totalDrawdownPct>=10)reasons.push("Server-side drawdown limit reached.");
- const result={status:reasons.length?"BLOCKED_PREFLIGHT":"PREFLIGHT_PASSED_NO_ORDER_SENT",execution_enabled:false,symbol,side,proposal:{entry,stop_loss:stop,take_profit:target,confidence:proposal.confidence,setup_grade:proposal.setup_grade,reward_risk:Number(rr.toFixed(2)),rationale:proposal.rationale,evidence:proposal.evidence},broker:{balance:metrics.balance,equity:metrics.equity,currency:accountInfo.currency||account.currency||null,credit:accountInfo.credit??account.credit??null,trade_allowed:tradeAllowed,quote:{bid:price.bid,ask:price.ask,time:price.time,age_ms:quoteAge},volume:{calculated:volume,minimum:min,step,max}},risk:{growth_allocation_cash:allocation,risk_base_cash:Number(allocationBase.toFixed(8)),risk_pct:1,risk_cash:Number(riskCash.toFixed(8)),daily_drawdown_pct:Number(metrics.dailyDrawdownPct.toFixed(3)),total_drawdown_pct:Number(metrics.totalDrawdownPct.toFixed(3))},calendar_source:calendar.source,open_positions:Array.isArray(positions)?positions.length:null,pending_orders:Array.isArray(orders)?orders.length:null,reasons,checked_at:new Date().toISOString(),note:"Real Headway account is monitored. No demo account and no order has been placed. Automatic order submission remains disabled pending atomic idempotency and broker fill/SL/TP reconciliation."};
+ const result={status:reasons.length?"BLOCKED_PREFLIGHT":"PREFLIGHT_PASSED_NO_ORDER_SENT",execution_enabled:false,symbol,side,proposal:{entry,stop_loss:stop,take_profit:target,confidence:proposal.confidence,setup_grade:proposal.setup_grade,reward_risk:Number(rr.toFixed(2)),rationale:proposal.rationale,evidence:proposal.evidence},broker:{balance:metrics.balance,equity:metrics.equity,currency:accountInfo.currency||account.currency||null,credit:accountInfo.credit??account.credit??null,trade_allowed:tradeAllowed,quote:{bid:price.bid,ask:price.ask,time:price.time,age_ms:quoteAge},volume:{calculated:volume,minimum:min,step,max}},risk:{growth_allocation_cash:allocation,risk_base_cash:Number(allocationBase.toFixed(8)),risk_pct:1,risk_cash:Number(riskCash.toFixed(8)),daily_drawdown_pct:Number(metrics.dailyDrawdownPct.toFixed(3)),total_drawdown_pct:Number(metrics.totalDrawdownPct.toFixed(3))},calendar_source:calendar.source,consecutive_losses:lossStreak?.consecutive??null,open_positions:Array.isArray(positions)?positions.length:null,pending_orders:Array.isArray(orders)?orders.length:null,reasons,checked_at:new Date().toISOString(),note:"Real Headway account is monitored. No demo account and no order has been placed. Automatic order submission remains disabled pending atomic idempotency and broker fill/SL/TP reconciliation."};
  return save(result);
 }
 

@@ -1946,7 +1946,7 @@
       if(detail)detail.textContent='Requesting live Headway account metrics from the private Worker…';
       const base=(state.workerUrl||DEFAULT_WORKER_URL).replace(/\/$/,'');
       const headers=state.workerSessionToken?{Authorization:'Bearer '+state.workerSessionToken}:{};
-      const money=(value,currency)=>Number.isFinite(Number(value))?Number(value).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' '+(currency||''): '--';
+      const money=(value,currency)=>value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value))?Number(value).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' '+(currency||''): '--';
       const set=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value;};
       try{
         const response=await fetch(base+'/api/mt5/status',{method:'GET',credentials:'include',cache:'no-store',headers});
@@ -1957,7 +1957,7 @@
         set('propCreditVal',money(data.credit,currency));
         set('propEquityVal',money(data.equity,currency));
         set('propFreeMarginVal',money(data.freeMargin,currency));
-        const daily=Number(data.dailyDrawdownPct),total=Number(data.totalDrawdownPct);
+        const daily=data.dailyDrawdownPct==null?NaN:Number(data.dailyDrawdownPct),total=data.totalDrawdownPct==null?NaN:Number(data.totalDrawdownPct);
         set('propDailyDDVal',Number.isFinite(daily)?daily.toFixed(2)+'%':'UNAVAILABLE');
         set('propTotalDDVal',Number.isFinite(total)?total.toFixed(2)+'%':'UNAVAILABLE');
         const db=document.getElementById('propDailyDDBar'),tb=document.getElementById('propTotalDDBar');

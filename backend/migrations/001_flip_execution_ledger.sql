@@ -29,5 +29,5 @@ CREATE TABLE IF NOT EXISTS flip_risk_snapshots (
     consecutive_losses INTEGER NOT NULL,
     captured_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-CREATE INDEX IF NOT EXISTS flip_risk_snapshots_captured_idx
+ALTER TABLE flip_risk_snapshots ADD COLUMN IF NOT EXISTS growth_allocation_cash NUMERIC(24, 8) NOT NULL DEFAULT 2.69;\nCREATE INDEX IF NOT EXISTS flip_risk_snapshots_captured_idx
     ON flip_risk_snapshots (captured_at DESC);

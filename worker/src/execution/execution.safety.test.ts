@@ -148,7 +148,26 @@ describe("MetaApi adapter authorization", () => {
   });
 });
 
-describe("execution controller", () => {
+describe("MetaApi history correlation", () => {
+  it("correlates fills through the documented MetaApi history-deals time-range endpoint", async () => {
+    const now = Date.now();
+    const matching = { orderId: "order-77", clientId: "intent-77", price: 100, volume: 0.01 };
+    const unrelated = { orderId: "other-order", clientId: "other", price: 200, volume: 0.02 };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      expect(String(input)).toContain("/history-deals/time/");
+      expect(String(input)).not.toContain("/history-deals/order/");
+      return new Response(JSON.stringify([matching, unrelated]), {
+        status: 200, headers: { "Content-Type": "application/json" },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const broker = new MetaApiBroker({
+      METAAPI_TOKEN: "test-token", METAAPI_ACCOUNT_ID: "test-account",
+    });
+    const deals = await broker.dealsByOrder("order-77", "intent-77", now);
+    expect(deals).toEqual([matching]);
+  });
+\n});\n\ndescribe("execution controller", () => {
   it("rejects a request without the server execution secret before broker access", async () => {
     const response = await executeControlledTrade(
       new Request("https://worker.test/api/mt5/execute", { method: "POST" }),

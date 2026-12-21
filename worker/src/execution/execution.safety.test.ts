@@ -4,6 +4,7 @@ import { reserveTradeIntent, type D1Database, type D1PreparedStatement } from ".
 import { MetaApiBroker } from "./metaApiBroker";
 import { executeControlledTrade } from "./controller";
 import { reconcileAndProtect } from "./reconcileAndProtect";
+import { checkNewsGate, extractSymbolCurrencies } from "./newsGate";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -185,5 +186,55 @@ describe("post-fill protection", () => {
       verifiedSl: 99, verifiedTp: 102,
     });
     expect(onHalt).not.toHaveBeenCalled();
+  });
+});
+
+describe("symbol-aware news gate", () => {
+  const now = Date.parse("2026-12-22T12:00:00.000Z");
+  const feed = (events: Array<{currency:string;impact:"LOW"|"MEDIUM"|"HIGH";timeUtc:string;title:string}>) =>
+    async () => ({ fetchedAtMs: now, events });
+
+  it("blocks a high-impact event for either currency in the traded pair", async () => {
+    const result = await checkNewsGate({
+      symbol: "EURUSD",
+      nowMs: now,
+      fetchFeed: feed([{ currency: "USD", impact: "HIGH", timeUtc: "2026-12-22T12:05:00.000Z", title: "US CPI" }]),
+    });
+    expect(result).toMatchObject({ healthy: true, blackoutActive: true });
+  });
+
+  it("does not block on unrelated currencies or medium-impact events", async () => {
+    const result = await checkNewsGate({
+      symbol: "EURUSD",
+      nowMs: now,
+      fetchFeed: feed([
+        { currency: "JPY", impact: "HIGH", timeUtc: "2026-12-22T12:05:00.000Z", title: "Japan data" },
+        { currency: "EUR", impact: "MEDIUM", timeUtc: "2026-12-22T12:05:00.000Z", title: "Euro data" },
+      ]),
+    });
+    expect(result).toMatchObject({ healthy: true, blackoutActive: false });
+  });
+
+  it("fails closed on stale, future-dated and unavailable feeds", async () => {
+    const stale = await checkNewsGate({
+      symbol: "XAUUSD", nowMs: now,
+      fetchFeed: async () => ({ fetchedAtMs: now - 16 * 60_000, events: [] }),
+    });
+    const future = await checkNewsGate({
+      symbol: "XAUUSD", nowMs: now,
+      fetchFeed: async () => ({ fetchedAtMs: now + 1, events: [] }),
+    });
+    const unavailable = await checkNewsGate({
+      symbol: "XAUUSD", nowMs: now,
+      fetchFeed: async () => { throw new Error("calendar offline"); },
+    });
+    expect(stale.healthy).toBe(false);
+    expect(future.healthy).toBe(false);
+    expect(unavailable.healthy).toBe(false);
+  });
+
+  it("extracts base and quote currencies and handles metals", () => {
+    expect(extractSymbolCurrencies("EUR/USD")).toEqual(["EUR", "USD"]);
+    expect(extractSymbolCurrencies("XAUUSD")).toEqual(["XAU", "USD"]);
   });
 });

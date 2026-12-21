@@ -3,7 +3,7 @@ import { oandaMarket } from "./oanda-market";
 import { mt5BridgeMarket } from "./mt5-bridge";
 import { flipModeRoute, twelveTickStream } from "./flip-mode";
 // Production health verification is run by deploy-worker.yml after each deployment.
-export interface Env { PATWIN_SITE_PASSWORD?:string; PATWIN_SESSION_SECRET?:string; GEMINI_API_KEY?:string; FINNHUB_API_KEY?:string; HELIOUS_API_KEY?:string; NEWS_LOOKAHEAD_HOURS?:string; GEMINI_MODEL?:string; GEMINI_TTS_MODEL?:string; TWELVE_DATA_API_KEY?:string; OANDA_API_TOKEN?:string; OANDA_ACCOUNT_ID?:string; OANDA_ENVIRONMENT?:string; METAAPI_TOKEN?:string; METAAPI_ACCOUNT_ID?:string; METAAPI_REGION_URL?:string; MT5_EXECUTION_SECRET?:string; MT5_BRIDGE_URL?:string; MT5_BRIDGE_SECRET?:string; MAX_DAILY_DD_PCT?:string; MAX_TOTAL_DD_PCT?:string; INITIAL_ACCOUNT_BALANCE?:string; EQUITY_STATE?:{get(key:string):Promise<string|null>;put(key:string,value:string,options?:{expirationTtl?:number}):Promise<void>;list?(options?:{prefix?:string;cursor?:string;limit?:number}):Promise<{keys:{name:string}[];list_complete:boolean;cursor?:string}>}; ASSETS:{fetch(request:Request):Promise<Response>} }
+export interface Env { FLIP_GROWTH_ALLOCATION_CASH?:string; FLIP_AUTO_EXECUTION_ENABLED?:string; PATWIN_SITE_PASSWORD?:string; PATWIN_SESSION_SECRET?:string; GEMINI_API_KEY?:string; FINNHUB_API_KEY?:string; HELIOUS_API_KEY?:string; NEWS_LOOKAHEAD_HOURS?:string; GEMINI_MODEL?:string; GEMINI_TTS_MODEL?:string; TWELVE_DATA_API_KEY?:string; OANDA_API_TOKEN?:string; OANDA_ACCOUNT_ID?:string; OANDA_ENVIRONMENT?:string; METAAPI_TOKEN?:string; METAAPI_ACCOUNT_ID?:string; METAAPI_REGION_URL?:string; MT5_EXECUTION_SECRET?:string; MT5_BRIDGE_URL?:string; MT5_BRIDGE_SECRET?:string; MAX_DAILY_DD_PCT?:string; MAX_TOTAL_DD_PCT?:string; INITIAL_ACCOUNT_BALANCE?:string; EQUITY_STATE?:{get(key:string):Promise<string|null>;put(key:string,value:string,options?:{expirationTtl?:number}):Promise<void>;list?(options?:{prefix?:string;cursor?:string;limit?:number}):Promise<{keys:{name:string}[];list_complete:boolean;cursor?:string}>}; ASSETS:{fetch(request:Request):Promise<Response>} }
 const CORS={"Access-Control-Allow-Origin":"https://localhost","Access-Control-Allow-Credentials":"true","Access-Control-Allow-Methods":"GET, POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type, Authorization, X-Execution-Secret"};
 const PRIVATE_COOKIE="__Host-patwin_session";
 const PRIVATE_SESSION_SECONDS=8*60*60;
@@ -1366,6 +1366,111 @@ async function monitorAllEricSetups(env:Env){
  return {status:"ok",owners,checked,updated};
 }
 
+
+/**
+ * Real-account scheduled Flip monitor. It reads the configured Headway account
+ * directly through MetaApi, uses broker-native historical candles and asks Eric
+ * for a strict research proposal. This first live-account stage is read-only:
+ * it never submits an order. Execution stays disabled until atomic idempotency,
+ * deal-history reconciliation and post-fill protection are implemented.
+ */
+async function runFlipAutoCycle(env:Env){
+ const key="flip_auto_last_cycle_v1";
+ const save=async(value:any)=>{if(env.EQUITY_STATE)await env.EQUITY_STATE.put(key,JSON.stringify(value),{expirationTtl:60*60*24*14});return value;};
+ const blocked=async(reason:string,extra:any={})=>save({status:"BLOCKED",execution_enabled:false,reason,checked_at:new Date().toISOString(),...extra});
+ if(!env.METAAPI_TOKEN||!env.METAAPI_ACCOUNT_ID)return blocked("MetaApi real-account credentials are not configured.");
+ if(!env.EQUITY_STATE)return blocked("EQUITY_STATE storage is required for persistent monitoring.");
+ if(!env.GEMINI_API_KEY)return blocked("Gemini is not configured; no automated decision can be generated.");
+ let metrics:TrustedAccountMetrics;
+ try{metrics=await fetchTrustedAccountMetrics(env,String(env.METAAPI_ACCOUNT_ID));}
+ catch(e){return blocked("Live account risk monitor failed: "+(e instanceof Error?e.message:"unknown error"));}
+ const accountId=String(env.METAAPI_ACCOUNT_ID),base=(env.METAAPI_REGION_URL||"https://mt-client-api-v1.new-york.agiliumtrade.ai").replace(/\/+$/,"");
+ const headers={"Accept":"application/json","auth-token":env.METAAPI_TOKEN};
+ const get=async(url:string)=>{const r=await fetch(url,{headers,signal:AbortSignal.timeout(12000)});const d:any=await r.json().catch(()=>null);if(!r.ok)throw new Error("MetaApi HTTP "+r.status);return d;};
+ let account:any,positions:any[],orders:any[];
+ try{
+  [account,positions,orders]=await Promise.all([
+   get(base+"/users/current/accounts/"+encodeURIComponent(accountId)),
+   get(base+"/users/current/accounts/"+encodeURIComponent(accountId)+"/positions?refreshTerminalState=true"),
+   get(base+"/users/current/accounts/"+encodeURIComponent(accountId)+"/orders?refreshTerminalState=true")
+  ]);
+ }catch(e){return blocked("Could not verify live broker connection, positions and pending orders: "+(e instanceof Error?e.message:"unknown error"),{daily_drawdown_pct:metrics.dailyDrawdownPct,total_drawdown_pct:metrics.totalDrawdownPct});}
+ const connection=String(account.connectionStatus||account.connection_status||"").toUpperCase();
+ const tradeAllowed=account.tradeAllowed===true;
+ if(connection!=="CONNECTED"||!tradeAllowed)return blocked("Headway account is not fully connected and trade-enabled in MetaApi.",{connection_status:connection,trade_allowed:tradeAllowed,daily_drawdown_pct:metrics.dailyDrawdownPct,total_drawdown_pct:metrics.totalDrawdownPct});
+ if(metrics.dailyDrawdownPct>=Math.min(5,Number(env.MAX_DAILY_DD_PCT||5)))return blocked("Daily drawdown limit reached.",{daily_drawdown_pct:metrics.dailyDrawdownPct,total_drawdown_pct:metrics.totalDrawdownPct});
+ if(metrics.totalDrawdownPct>=Math.min(10,Number(env.MAX_TOTAL_DD_PCT||10)))return blocked("Total drawdown limit reached.",{daily_drawdown_pct:metrics.dailyDrawdownPct,total_drawdown_pct:metrics.totalDrawdownPct});
+ const allocation=Number(env.FLIP_GROWTH_ALLOCATION_CASH||"2.69");
+ if(!(allocation>0))return blocked("The separate 2.69 USC Flip allocation is invalid.");
+ const symbols=["XAUUSD","EURUSD","GBPUSD","USDJPY"];
+ const cursorKey="flip_auto_symbol_cursor_v1";
+ const cursorRaw=Number(await env.EQUITY_STATE.get(cursorKey)||"0");
+ const cursor=Number.isInteger(cursorRaw)&&cursorRaw>=0?cursorRaw%symbols.length:0;
+ const symbol=symbols[cursor]!;
+ await env.EQUITY_STATE.put(cursorKey,String((cursor+1)%symbols.length),{expirationTtl:31536000});
+ const marketBase=base.replace("mt-client-api-v1","mt-market-data-client-api-v1");
+ const tfs:[string,string][]=[["H4","4h"],["H1","1h"],["M15","15m"],["M5","5m"]];
+ let multi:any={};
+ try{
+  const pulled=await Promise.all(tfs.map(async([name,tf])=>{
+   const url=marketBase+"/users/current/accounts/"+encodeURIComponent(accountId)+"/historical-market-data/symbols/"+encodeURIComponent(symbol)+"/timeframes/"+tf+"/candles?limit=80";
+   const rows=await get(url);
+   if(!Array.isArray(rows)||rows.length<30)throw new Error(name+" broker history returned fewer than 30 candles.");
+   const candles=rows.map((c:any)=>({time:String(c.time||""),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close),tickVolume:Number(c.tickVolume||0)}));
+   if(candles.some((c:any)=>![c.open,c.high,c.low,c.close].every(Number.isFinite)||c.high<Math.max(c.open,c.close,c.low)||c.low>Math.min(c.open,c.close,c.high)))throw new Error(name+" broker candles failed OHLC validation.");
+   const last=Date.parse(candles[candles.length-1]!.time);
+   if(!Number.isFinite(last)||last>Date.now()+60000||Date.now()-last>(tf==="5m"?12:tf==="15m"?35:tf==="1h"?130:500)*60000)throw new Error(name+" broker candles are stale or future-dated.");
+   return [name,candles.slice(-60)] as const;
+  }));
+  for(const [name,candles] of pulled)multi[name]=candles;
+ }catch(e){return blocked("Broker-native candle feed unavailable; no external Twelve Data fallback was used: "+(e instanceof Error?e.message:"unknown error"),{symbol,connection_status:connection});}
+ const currencyMap:Record<string,string[]>={XAUUSD:["USD"],EURUSD:["EUR","USD"],GBPUSD:["GBP","USD"],USDJPY:["USD","JPY"]};
+ let calendar:any;
+ try{calendar=await fetchLiveEconomicEvents(env,currencyMap[symbol]||["USD"]);}
+ catch{calendar={source:"unavailable",events:[]};}
+ const eventBlocked=calendar.source==="unavailable"||!Array.isArray(calendar.events)||calendar.events.some((e:any)=>e.impact==="High"&&Math.abs(Number(e.minutes_from_now))<=30);
+ const schema:any={type:"OBJECT",properties:{
+  decision:{type:"STRING",enum:["BUY","SELL","WAIT"]},symbol:{type:"STRING"},entry_price:{type:"NUMBER"},stop_loss:{type:"NUMBER"},take_profit:{type:"NUMBER"},max_risk_pct:{type:"NUMBER"},confidence:{type:"INTEGER"},setup_grade:{type:"STRING",enum:["A+","A","B","NO_SETUP"]},reward_risk:{type:"NUMBER"},rationale:{type:"STRING"},invalidation:{type:"STRING"},evidence:{type:"ARRAY",items:{type:"STRING"}}
+ },required:["decision","symbol","entry_price","stop_loss","take_profit","max_risk_pct","confidence","setup_grade","reward_risk","rationale","invalidation","evidence"]};
+ let proposal:any;
+ try{
+  const raw=await ai(env,[{role:"user",parts:[{text:"Analyze only these broker-native Headway OHLC candles for "+symbol+". Timeframes: "+JSON.stringify(multi)+". Verified server economic calendar: "+JSON.stringify({source:calendar.source,events:(calendar.events||[]).slice(0,20)})+". Return a trade proposal only if H4/H1 bias, M15 supply/demand and liquidity evidence, M5 candle-close trigger, clear invalidation and at least 2:1 reward/risk all align. Entry must be close to current broker price, stop and target must have correct geometry. Otherwise WAIT. Never invent levels. max_risk_pct must never exceed 1."}]}],"You are Eric AI, a strict institutional Supply & Demand and price-action analyst. This is a proposal only, not execution authorization. Use only supplied broker candles and verified calendar. Do not claim actual order flow or resting liquidity from OHLC. Return schema-compliant JSON.",schema);
+  proposal=JSON.parse(raw);
+ }catch(e){return blocked("Eric could not return a valid strict trade schema: "+(e instanceof Error?e.message:"invalid JSON"),{symbol,connection_status:connection});}
+ const side=String(proposal.decision||"").toUpperCase(),entry=Number(proposal.entry_price),stop=Number(proposal.stop_loss),target=Number(proposal.take_profit);
+ const validSide=side==="BUY"||side==="SELL";
+ const geometry=side==="BUY"?stop>0&&stop<entry&&target>entry:side==="SELL"?stop>entry&&target>0&&target<entry:false;
+ const rr=geometry?Math.abs(target-entry)/Math.abs(entry-stop):0;
+ const proposalValid=proposal.symbol===symbol&&validSide&&geometry&&Number(proposal.confidence)>=75&&["A+","A"].includes(proposal.setup_grade)&&Number(proposal.max_risk_pct)>0&&Number(proposal.max_risk_pct)<=1&&rr>=2&&String(proposal.invalidation||"").length>8&&Array.isArray(proposal.evidence)&&proposal.evidence.length>=3;
+ if(!proposalValid||eventBlocked||side==="WAIT"){
+  return save({status:"NO_TRADE",execution_enabled:false,symbol,decision:"WAIT",proposal:proposalValid?proposal:null,calendar_source:calendar.source,calendar_blocked:eventBlocked,open_positions:Array.isArray(positions)?positions.length:null,pending_orders:Array.isArray(orders)?orders.length:null,daily_drawdown_pct:metrics.dailyDrawdownPct,total_drawdown_pct:metrics.totalDrawdownPct,checked_at:new Date().toISOString(),reason:eventBlocked?"Calendar unavailable or high-impact event inside the 30-minute block.": "No proposal passed strict schema, confidence, structure and 2R checks."});
+ }
+ let specification:any,price:any;
+ try{
+  [specification,price]=await Promise.all([
+   get(base+"/users/current/accounts/"+encodeURIComponent(accountId)+"/symbols/"+encodeURIComponent(symbol)+"/specification"),
+   get(base+"/users/current/accounts/"+encodeURIComponent(accountId)+"/symbols/"+encodeURIComponent(symbol)+"/current-price")
+  ]);
+ }catch(e){return blocked("Broker contract specification or live quote unavailable: "+(e instanceof Error?e.message:"unknown error"),{symbol});}
+ const quoteTime=Date.parse(String(price.time||"")),quoteAge=Date.now()-quoteTime;
+ const liveEntry=side==="BUY"?Number(price.ask):Number(price.bid);
+ const tickSize=Number(specification.tickSize),tickValue=Number(price.lossTickValue);
+ const allocationBase=Math.min(metrics.balance,allocation),riskCash=allocationBase*.01;
+ const lossPerLot=Math.abs(liveEntry-stop)/tickSize*tickValue;
+ const step=Number(specification.volumeStep),min=Number(specification.minVolume),max=Number(specification.maxVolume);
+ const rawLots=riskCash/lossPerLot,volume=Number((Math.floor((Math.min(rawLots,max)+1e-10)/step)*step).toFixed(8));
+ const reasons:string[]=[];
+ if(!Number.isFinite(quoteAge)||quoteAge< -30000||quoteAge>10000)reasons.push("Broker quote is stale.");
+ if(!Number.isFinite(liveEntry)||liveEntry<=0||Math.abs(liveEntry-entry)>Math.max(Math.abs(entry-stop)*.25,Number(price.ask)-Number(price.bid)))reasons.push("Live broker price moved too far from Eric's proposed entry.");
+ if(!(tickSize>0&&tickValue>0&&step>0&&min>0&&max>=min&&lossPerLot>0))reasons.push("Broker contract or loss-per-lot facts are invalid.");
+ if(volume<min||!Number.isFinite(volume))reasons.push("Minimum broker volume exceeds the 1% risk budget; skip.");
+ if(Array.isArray(positions)&&positions.some((p:any)=>String(p.symbol||"").toUpperCase()===symbol))reasons.push("An open position already exists for this symbol.");
+ if(Array.isArray(orders)&&orders.some((o:any)=>String(o.symbol||"").toUpperCase()===symbol))reasons.push("A pending order already exists for this symbol.");
+ if(metrics.dailyDrawdownPct>=5||metrics.totalDrawdownPct>=10)reasons.push("Server-side drawdown limit reached.");
+ const result={status:reasons.length?"BLOCKED_PREFLIGHT":"PREFLIGHT_PASSED_NO_ORDER_SENT",execution_enabled:false,symbol,side,proposal:{entry,stop_loss:stop,take_profit:target,confidence:proposal.confidence,setup_grade:proposal.setup_grade,reward_risk:Number(rr.toFixed(2)),rationale:proposal.rationale,evidence:proposal.evidence},broker:{balance:metrics.balance,equity:metrics.equity,currency:account.currency||null,credit:account.credit??null,trade_allowed:tradeAllowed,quote:{bid:price.bid,ask:price.ask,time:price.time,age_ms:quoteAge},volume:{calculated:volume,minimum:min,step,max}},risk:{growth_allocation_cash:allocation,risk_base_cash:Number(allocationBase.toFixed(8)),risk_pct:1,risk_cash:Number(riskCash.toFixed(8)),daily_drawdown_pct:Number(metrics.dailyDrawdownPct.toFixed(3)),total_drawdown_pct:Number(metrics.totalDrawdownPct.toFixed(3))},calendar_source:calendar.source,open_positions:Array.isArray(positions)?positions.length:null,pending_orders:Array.isArray(orders)?orders.length:null,reasons,checked_at:new Date().toISOString(),note:"Real Headway account is monitored. No demo account and no order has been placed. Automatic order submission remains disabled pending atomic idempotency and broker fill/SL/TP reconciliation."};
+ return save(result);
+}
+
 export default {async fetch(request:Request,env:Env):Promise<Response>{const u=new URL(request.url);if(request.method==="OPTIONS")return new Response(null,{status:204,headers:CORS});try{
 if(u.pathname==="/api/signal-latest"&&request.method==="GET"){
  const supplied=request.headers.get("X-Execution-Secret")||"";
@@ -1375,7 +1480,7 @@ if(u.pathname==="/api/signal-latest"&&request.method==="GET"){
  return json({active:false,status:"no_verified_signal",symbol:null,direction:null,entry:null,sl:null,tp1:null,tp2:null,message:"No verified execution signal is available. Executor must remain idle."});
 }
 const access=await privateAccess(request,env);if(access)return access;
-if(u.pathname==="/api/market/ticks"&&request.method==="GET")return twelveTickStream(request,env);if(u.pathname.startsWith("/api/flip-mode/"))return await flipModeRoute(request,env);if(u.pathname==="/api/candles"&&request.method==="GET"){
+if(u.pathname==="/api/market/ticks"&&request.method==="GET")return twelveTickStream(request,env);if(u.pathname==="/api/flip-mode/auto-status"&&request.method==="GET"){const raw=await env.EQUITY_STATE?.get("flip_auto_last_cycle_v1");let data:any=null;try{data=raw?JSON.parse(raw):null;}catch{}return json({configured:!!(env.METAAPI_TOKEN&&env.METAAPI_ACCOUNT_ID),schedule:"every minute; one broker symbol per cycle",last_cycle:data,execution_enabled:false});}if(u.pathname.startsWith("/api/flip-mode/"))return await flipModeRoute(request,env);if(u.pathname==="/api/candles"&&request.method==="GET"){
  const rawSymbol=String(u.searchParams.get("symbol")||"").toUpperCase();
  const symbol=rawSymbol.replace(/[^A-Z0-9]/g,"");
  const tf=String(u.searchParams.get("tf")||"H1").toUpperCase();
@@ -1445,4 +1550,4 @@ try{
  result.quality_gate={passed:activePass, pending_qualified:pendingPass,setup_status:result.setup_status,minimum_reward_risk:1.5,zone_validated:zoneGrade,structure_retest:structureRetest,trigger_visible:result.trigger_visible===true,price_levels_readable:result.price_levels_readable===true,price_geometry_verified:geometry,calculated_tp1_rr:rr===null?null:Number(rr.toFixed(2)),blockers};
  result.confidence=Math.max(0,Math.min(100,Number(result.confidence)||0));
  return json(result);
-}catch{return json({error:"Invalid chart analysis JSON."},502)}}if(u.pathname.startsWith("/api/"))return json({error:"Not found"},404);return env.ASSETS.fetch(request)}catch(e){const message=e instanceof Error?e.message:"Worker error";const aiUnavailable=message.startsWith("AI_PROVIDER_UNAVAILABLE:");return json({error:message,error_code:aiUnavailable?"AI_PROVIDER_UNAVAILABLE":"WORKER_ERROR",service:aiUnavailable?"gemini":"worker",market_feed_affected:false},aiUnavailable?503:500)}},async scheduled(_controller:any,env:Env,ctx:any){ctx.waitUntil(monitorAllEricSetups(env));}};
+}catch{return json({error:"Invalid chart analysis JSON."},502)}}if(u.pathname.startsWith("/api/"))return json({error:"Not found"},404);return env.ASSETS.fetch(request)}catch(e){const message=e instanceof Error?e.message:"Worker error";const aiUnavailable=message.startsWith("AI_PROVIDER_UNAVAILABLE:");return json({error:message,error_code:aiUnavailable?"AI_PROVIDER_UNAVAILABLE":"WORKER_ERROR",service:aiUnavailable?"gemini":"worker",market_feed_affected:false},aiUnavailable?503:500)}},async scheduled(_controller:any,env:Env,ctx:any){ctx.waitUntil(Promise.allSettled([monitorAllEricSetups(env),runFlipAutoCycle(env)]));}};

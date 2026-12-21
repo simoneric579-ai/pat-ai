@@ -134,8 +134,9 @@
         connection.textContent = data.connectionStatus || data.status || "UNKNOWN";
         connection.className = "font-bold mt-1 " + (data.connected ? "text-emerald-300" : "text-amber-300");
       }
-      if (balance) balance.textContent = data.balance == null ? "Unavailable" : Number(data.balance).toLocaleString(undefined,{maximumFractionDigits:4});
-      if (equity) equity.textContent = data.equity == null ? "Unavailable" : Number(data.equity).toLocaleString(undefined,{maximumFractionDigits:4});
+      const currency = typeof data.accountCurrency === "string" && data.accountCurrency ? " " + data.accountCurrency : "";
+      if (balance) balance.textContent = data.balance == null ? "Unavailable" : Number(data.balance).toLocaleString(undefined,{maximumFractionDigits:4}) + currency;
+      if (equity) equity.textContent = data.equity == null ? "Unavailable" : Number(data.equity).toLocaleString(undefined,{maximumFractionDigits:4}) + currency;
       if (risk) {
         risk.textContent = data.canExecute ? "Verified" : "Locked";
         risk.className = "font-bold mt-1 " + (data.canExecute ? "text-emerald-300" : "text-amber-300");

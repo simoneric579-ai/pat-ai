@@ -84,9 +84,11 @@ export function evaluatePreOrderGates(params: {
   snap: BrokerSnapshot;
   news: NewsStatus;
   policy: AccountPolicy;
+  nowMs?: number;
 }): PreOrderGateResult {
   const { side, stopLoss, takeProfit, requestedVolumeLots,
     estimatedRequiredMarginUsc, snap, news, policy } = params;
+  const nowMs = params.nowMs ?? Date.now();
 
   if (
     !positive(policy.allocatedCapitalUsc) ||
@@ -135,7 +137,7 @@ export function evaluatePreOrderGates(params: {
   }
   const quoteTime = snap.price.time instanceof Date
     ? snap.price.time.getTime() : new Date(snap.price.time).getTime();
-  const quoteAgeMs = Date.now() - quoteTime;
+  const quoteAgeMs = nowMs - quoteTime;
   if (!Number.isFinite(quoteAgeMs) || quoteAgeMs < 0 ||
       quoteAgeMs > policy.maxQuoteAgeMs) {
     return rejected("Broker quote is stale or has an invalid timestamp.");

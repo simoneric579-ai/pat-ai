@@ -1,6 +1,6 @@
 name = "pat-ai"
 main = "src/index.ts"
-compatibility_date = "2026-12-10"
+compatibility_date = "2026-12-21"
 compatibility_flags = ["nodejs_compat"]
 
 [vars]
@@ -22,3 +22,19 @@ crons = ["* * * * *"]
 [assets]
 directory = "../www"
 binding = "ASSETS"
+
+[[containers]]
+class_name = "MetaApiRelay"
+scheduling_policy = "durable_object"
+max_instances = 1
+
+[containers.images.base]
+dockerfile = "./market-relay/Dockerfile"
+
+[[durable_objects.bindings]]
+name = "METAAPI_RELAY"
+class_name = "MetaApiRelay"
+
+[exports.MetaApiRelay]
+type = "durable-object"
+storage = "sqlite"

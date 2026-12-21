@@ -44,7 +44,7 @@ async def preflight(payload: PreflightPayload, request: Request, authorization: 
         async with conn.transaction():
             async with conn.cursor() as cur:
                 await cur.execute(
-                    """SELECT daily_drawdown_pct, total_drawdown_pct, consecutive_losses
+                    """SELECT daily_drawdown_pct, total_drawdown_pct, consecutive_losses, growth_allocation_cash
                        FROM flip_risk_snapshots WHERE broker_account_id=%s
                        ORDER BY captured_at DESC LIMIT 1""", (account_id,))
                 risk = await cur.fetchone()
@@ -52,7 +52,7 @@ async def preflight(payload: PreflightPayload, request: Request, authorization: 
                     raise HTTPException(status_code=503, detail="No persisted broker risk-history baseline exists; preflight is locked.")
                 result = evaluate_candidate(
                     {"symbol": symbol, "side": side, "stop_loss": payload.stop_loss, "take_profit": payload.take_profit},
-                    broker, daily_drawdown_pct=risk[0], total_drawdown_pct=risk[1], consecutive_losses=int(risk[2])
+                    broker, daily_drawdown_pct=risk[0], total_drawdown_pct=risk[1], consecutive_losses=int(risk[2]), growth_allocation_cash=risk[3]
                 ).to_dict()
                 key = f"preflight:{account_id}:{payload.signal_id}"
                 await cur.execute(

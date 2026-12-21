@@ -123,9 +123,11 @@ class FakeStatement implements D1PreparedStatement {
 class FakeD1 implements D1Database {
   row: { id: string; reservation_token: string; status: string } | null = null;
   killSwitch = false;
+  lastReservationSql = "";
   prepare(sql: string) { return new FakeStatement(sql, this); }
   async batch(statements: D1PreparedStatement[]) {
     const insert = statements[0] as FakeStatement;
+    this.lastReservationSql = insert.sql;
     if (!this.killSwitch && !this.row && insert.sql.includes("INSERT OR IGNORE INTO trade_intents")) {
       const [id, key, token] = insert.values as string[];
       this.row = { id, reservation_token: token, status: "PENDING" };
@@ -149,6 +151,7 @@ describe("D1 idempotency reservation", () => {
     const replay = await reserveTradeIntent(db, input);
     expect(first.result).toBe("RESERVED");
     expect(replay.result).toBe("DUPLICATE");
+    expect(db.lastReservationSql).toContain("'PENDING'");
     if (first.result !== "RESERVED" || replay.result !== "DUPLICATE") {
       throw new Error("Expected first reservation and duplicate replay.");
     }

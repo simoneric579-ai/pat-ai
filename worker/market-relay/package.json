@@ -4,5 +4,5 @@
   "version": "1.0.0",
   "type": "commonjs",
   "scripts": { "start": "node server.cjs" },
-  "dependencies": { "metaapi.cloud-sdk": "^29.0.0" }
+  "dependencies": { "metaapi.cloud-sdk": "^29.3.4" }
 }

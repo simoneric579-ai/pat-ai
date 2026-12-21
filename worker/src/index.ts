@@ -1,9 +1,11 @@
 import { analyzeMarketIntelligence, analyzeInstitutionalStructure } from "./market-intelligence";
 import { oandaMarket } from "./oanda-market";
 import { mt5BridgeMarket } from "./mt5-bridge";
-import { flipModeRoute, twelveTickStream } from "./flip-mode";
+import { flipModeRoute } from "./flip-mode";
+import { MetaApiRelay, ingestMetaApiFeed, latestMetaApiFeed, metaApiFeedRoute } from "./mt5-feed";
+export { MetaApiRelay };
 // Production health verification is run by deploy-worker.yml after each deployment.
-export interface Env { PATWIN_SITE_PASSWORD?:string; PATWIN_SESSION_SECRET?:string; GEMINI_API_KEY?:string; FINNHUB_API_KEY?:string; HELIOUS_API_KEY?:string; NEWS_LOOKAHEAD_HOURS?:string; GEMINI_MODEL?:string; GEMINI_TTS_MODEL?:string; TWELVE_DATA_API_KEY?:string; OANDA_API_TOKEN?:string; OANDA_ACCOUNT_ID?:string; OANDA_ENVIRONMENT?:string; METAAPI_TOKEN?:string; METAAPI_ACCOUNT_ID?:string; METAAPI_REGION_URL?:string; MT5_EXECUTION_SECRET?:string; MT5_BRIDGE_URL?:string; MT5_BRIDGE_SECRET?:string; MAX_DAILY_DD_PCT?:string; MAX_TOTAL_DD_PCT?:string; INITIAL_ACCOUNT_BALANCE?:string; EQUITY_STATE?:{get(key:string):Promise<string|null>;put(key:string,value:string,options?:{expirationTtl?:number}):Promise<void>;list?(options?:{prefix?:string;cursor?:string;limit?:number}):Promise<{keys:{name:string}[];list_complete:boolean;cursor?:string}>}; ASSETS:{fetch(request:Request):Promise<Response>} }
+export interface Env { METAAPI_RELAY?:DurableObjectNamespace; METAAPI_RELAY_SECRET?:string; METAAPI_SYMBOLS?:string; PATWIN_WORKER_URL?:string; PATWIN_SITE_PASSWORD?:string; PATWIN_SESSION_SECRET?:string; GEMINI_API_KEY?:string; FINNHUB_API_KEY?:string; HELIOUS_API_KEY?:string; NEWS_LOOKAHEAD_HOURS?:string; GEMINI_MODEL?:string; GEMINI_TTS_MODEL?:string; TWELVE_DATA_API_KEY?:string; OANDA_API_TOKEN?:string; OANDA_ACCOUNT_ID?:string; OANDA_ENVIRONMENT?:string; METAAPI_TOKEN?:string; METAAPI_ACCOUNT_ID?:string; METAAPI_REGION_URL?:string; MT5_EXECUTION_SECRET?:string; MT5_BRIDGE_URL?:string; MT5_BRIDGE_SECRET?:string; MAX_DAILY_DD_PCT?:string; MAX_TOTAL_DD_PCT?:string; INITIAL_ACCOUNT_BALANCE?:string; EQUITY_STATE?:{get(key:string):Promise<string|null>;put(key:string,value:string,options?:{expirationTtl?:number}):Promise<void>;list?(options?:{prefix?:string;cursor?:string;limit?:number}):Promise<{keys:{name:string}[];list_complete:boolean;cursor?:string}>}; ASSETS:{fetch(request:Request):Promise<Response>} }
 const CORS={"Access-Control-Allow-Origin":"https://localhost","Access-Control-Allow-Credentials":"true","Access-Control-Allow-Methods":"GET, POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type, Authorization, X-Execution-Secret"};
 const PRIVATE_COOKIE="__Host-patwin_session";
 const PRIVATE_SESSION_SECONDS=8*60*60;
@@ -1054,8 +1056,8 @@ async function mt5ConnectionStatus(env:Env){
  const connection=String(account.connectionStatus||account.connection_status||"UNKNOWN").toUpperCase();
  const state=String(account.state||"UNKNOWN").toUpperCase();
  const infoRes=await fetch(`${base}/users/current/accounts/${encodeURIComponent(env.METAAPI_ACCOUNT_ID)}/account-information`,{headers});
- let balance:number|null=null,equity:number|null=null,infoError:string|null=null;
- if(infoRes.ok){const info:any=await infoRes.json().catch(()=>({}));const b=Number(info.balance),e=Number(info.equity??info.balance);balance=Number.isFinite(b)?b:null;equity=Number.isFinite(e)?e:null;}
+ let balance:number|null=null,equity:number|null=null,accountCurrency:string|null=null,leverage:number|null=null,infoError:string|null=null;
+ if(infoRes.ok){const info:any=await infoRes.json().catch(()=>({}));const b=Number(info.balance),e=Number(info.equity??info.balance),lev=Number(info.leverage);balance=Number.isFinite(b)?b:null;equity=Number.isFinite(e)?e:null;accountCurrency=typeof info.currency==="string"&&info.currency.trim()?info.currency.trim():null;leverage=Number.isFinite(lev)&&lev>0?lev:null;}
  else infoError=`Account metrics unavailable (${infoRes.status}).`;
  const connected=connection==="CONNECTED";
  const funded=balance!==null&&balance>0;
@@ -1068,7 +1070,7 @@ async function mt5ConnectionStatus(env:Env){
  else if(connected&&funded){status="connected";message="MT5 account, live balance and server-side drawdown monitor are verified. Explicit order confirmation is still required.";}
  else if(state!=="DEPLOYED"){status="not_deployed";message="MetaApi account is not deployed. Deploy it in MetaApi dashboard; Patwin will then monitor the connection.";}
  else if(infoError){status="metrics_unavailable";message=infoError+" Connection state is separate from balance verification.";}
- return json({configured:true,connected,funded,balance,equity,accountState:state,connectionStatus:connection,status,canExecute,dailyDrawdownPct:riskMetrics?.dailyDrawdownPct??null,totalDrawdownPct:riskMetrics?.totalDrawdownPct??null,initialBalance:riskMetrics?.initialBalance??null,riskMonitorError, message,checkedAt:new Date().toISOString()});
+ return json({configured:true,connected,funded,balance,equity,accountCurrency,leverage,accountType:"cent",accountTypeSource:"user_confirmed",accountState:state,connectionStatus:connection,status,canExecute,dailyDrawdownPct:riskMetrics?.dailyDrawdownPct??null,totalDrawdownPct:riskMetrics?.totalDrawdownPct??null,initialBalance:riskMetrics?.initialBalance??null,riskMonitorError, message,checkedAt:new Date().toISOString()});
 }
 async function executeMetaApiTrade(req:Request,env:Env){
  if(!env.METAAPI_TOKEN||!env.METAAPI_ACCOUNT_ID||!env.MT5_EXECUTION_SECRET)return json({error:"Server not armed for live execution: METAAPI_TOKEN, METAAPI_ACCOUNT_ID, and MT5_EXECUTION_SECRET must all be configured."},503);
@@ -1252,7 +1254,7 @@ async function ericOutcomes(req:Request,env:Env){
  if(!env.EQUITY_STATE)return json({error:"Learning storage is not configured. Configure the EQUITY_STATE KV binding."},503);
  const owner=String(new URL(req.url).searchParams.get("owner")||"").slice(0,80);
  if(req.method==="GET"&&!/^[a-zA-Z0-9_-]{12,80}$/.test(owner))return json({error:"Learning profile is invalid."},400);
- const bodyForKey=req.method==="POST"?await req.clone().json().catch(()=>({})):null;
+ const bodyForKey:any=req.method==="POST"?await req.clone().json().catch(()=>({})):null;
  const ownerId=String(bodyForKey?.owner_id||owner);if(!/^[a-zA-Z0-9_-]{12,80}$/.test(ownerId))return json({error:"Learning profile ID is required."},400);
  const key="eric_learning_outcomes_v1_"+ownerId;
  if(req.method==="GET"){const raw=await env.EQUITY_STATE.get(key);let rows:any[]=[];try{rows=raw?JSON.parse(raw):[]}catch{};return json({count:rows.length,records:rows.slice(-100),review:learningReview(rows)});}
@@ -1274,7 +1276,7 @@ function learningReview(rows:any[]){
 
 async function ericSetups(req:Request,env:Env){
  if(!env.EQUITY_STATE)return json({error:"Setup storage is not configured. Configure EQUITY_STATE KV."},503);
- const body=req.method==="GET"?null:await req.json().catch(()=>null);
+ const body:any=req.method==="GET"?null:await req.json().catch(()=>null);
  const owner=String(req.method==="GET"?new URL(req.url).searchParams.get("owner")||"":body?.owner_id||"");
  if(!/^[a-zA-Z0-9_-]{12,80}$/.test(owner))return json({error:"Valid owner_id is required."},400);
  const key="eric_active_setups_v1_"+owner;let rows:any[]=[];
@@ -1368,8 +1370,8 @@ if(u.pathname==="/api/signal-latest"&&request.method==="GET"){
  // No automated trade signal is published until the verified signal pipeline is enabled.
  return json({active:false,status:"no_verified_signal",symbol:null,direction:null,entry:null,sl:null,tp1:null,tp2:null,message:"No verified execution signal is available. Executor must remain idle."});
 }
-const access=await privateAccess(request,env);if(access)return access;
-if(u.pathname==="/api/market/ticks"&&request.method==="GET")return twelveTickStream(request,env);if(u.pathname.startsWith("/api/flip-mode/"))return await flipModeRoute(request,env);if(u.pathname==="/api/candles"&&request.method==="GET"){
+if(u.pathname==="/api/mt5/feed/ingest"&&request.method==="POST")return await ingestMetaApiFeed(request,env);const access=await privateAccess(request,env);if(access)return access;
+if(u.pathname==="/api/mt5/feed/latest"&&request.method==="GET")return await latestMetaApiFeed(request,env);if(u.pathname==="/api/mt5/feed/status"&&request.method==="GET")return await metaApiFeedRoute(request,env);if(u.pathname.startsWith("/api/flip-mode/"))return await flipModeRoute(request,env);if(u.pathname==="/api/candles"&&request.method==="GET"){
  const rawSymbol=String(u.searchParams.get("symbol")||"").toUpperCase();
  const symbol=rawSymbol.replace(/[^A-Z0-9]/g,"");
  const tf=String(u.searchParams.get("tf")||"H1").toUpperCase();
@@ -1439,4 +1441,4 @@ try{
  result.quality_gate={passed:activePass, pending_qualified:pendingPass,setup_status:result.setup_status,minimum_reward_risk:1.5,zone_validated:zoneGrade,structure_retest:structureRetest,trigger_visible:result.trigger_visible===true,price_levels_readable:result.price_levels_readable===true,price_geometry_verified:geometry,calculated_tp1_rr:rr===null?null:Number(rr.toFixed(2)),blockers};
  result.confidence=Math.max(0,Math.min(100,Number(result.confidence)||0));
  return json(result);
-}catch{return json({error:"Invalid chart analysis JSON."},502)}}if(u.pathname.startsWith("/api/"))return json({error:"Not found"},404);return env.ASSETS.fetch(request)}catch(e){const message=e instanceof Error?e.message:"Worker error";const aiUnavailable=message.startsWith("AI_PROVIDER_UNAVAILABLE:");return json({error:message,error_code:aiUnavailable?"AI_PROVIDER_UNAVAILABLE":"WORKER_ERROR",service:aiUnavailable?"gemini":"worker",market_feed_affected:false},aiUnavailable?503:500)}},async scheduled(_controller:any,env:Env,ctx:any){ctx.waitUntil(monitorAllEricSetups(env));}};
+}catch{return json({error:"Invalid chart analysis JSON."},502)}}if(u.pathname.startsWith("/api/"))return json({error:"Not found"},404);return env.ASSETS.fetch(request)}catch(e){const message=e instanceof Error?e.message:"Worker error";const aiUnavailable=message.startsWith("AI_PROVIDER_UNAVAILABLE:");return json({error:message,error_code:aiUnavailable?"AI_PROVIDER_UNAVAILABLE":"WORKER_ERROR",service:aiUnavailable?"gemini":"worker",market_feed_affected:false},aiUnavailable?503:500)}},async scheduled(_controller:any,env:Env,ctx:any){ctx.waitUntil(monitorAllEricSetups(env));if(env.METAAPI_TOKEN&&env.METAAPI_ACCOUNT_ID&&env.METAAPI_RELAY_SECRET&&env.METAAPI_RELAY){ctx.waitUntil(metaApiFeedRoute(new Request("https://pat-ai/api/mt5/feed/status"),env));}}};

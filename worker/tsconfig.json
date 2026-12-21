@@ -6,10 +6,14 @@
     "strict": true,
     "lib": [
       "ES2022",
-      "WebWorker"
+      "WebWorker",
+      "DOM.Iterable"
     ],
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "types": [
+      "@cloudflare/workers-types"
+    ]
   },
   "include": [
     "src/**/*.ts"

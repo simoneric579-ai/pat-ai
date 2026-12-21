@@ -1,0 +1,189 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { evaluatePreOrderGates, type BrokerSnapshot, type AccountPolicy } from "./preOrderChecks";
+import { reserveTradeIntent, type D1Database, type D1PreparedStatement } from "./d1Ledger";
+import { MetaApiBroker } from "./metaApiBroker";
+import { executeControlledTrade } from "./controller";
+import { reconcileAndProtect } from "./reconcileAndProtect";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const snapshot = (): BrokerSnapshot => ({
+  connected: true,
+  synchronized: true,
+  balance: 2.69,
+  credit: 80,
+  equity: 82.69,
+  freeMargin: 82.69,
+  openPositions: [],
+  price: { bid: 100, ask: 100.01, time: new Date() },
+  spec: {
+    point: 0.01, tickSize: 0.01, tickValue: 0.01,
+    minVolume: 0.01, maxVolume: 100, volumeStep: 0.01, stopsLevel: 1,
+  },
+});
+
+const policy = (): AccountPolicy => ({
+  allocatedCapitalUsc: 2.69,
+  allocationEquityUsc: 2.69,
+  excludedCreditUsc: 80,
+  dailyStartRealEq: 2.69,
+  peakRealEq: 2.69,
+  maxRiskPctPerTrade: 0.01,
+  maxDailyDdPct: 0.05,
+  maxTotalDdPct: 0.10,
+  maxOpenPositions: 1,
+  maxSpreadPoints: 5,
+  maxQuoteAgeMs: 10_000,
+  minMarginBufferRatio: 0.1,
+});
+
+describe("pre-order risk gates", () => {
+  it("sizes from isolated equity and never exceeds 1% risk", () => {
+    const result = evaluatePreOrderGates({
+      side: "BUY", stopLoss: 99.9, takeProfit: 100.3,
+      requestedVolumeLots: 1, estimatedRequiredMarginUsc: 0.1,
+      snap: snapshot(), news: { healthy: true, blackoutActive: false },
+      policy: policy(),
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.rawRealEquity).toBeCloseTo(2.69, 6);
+    expect(result.maxRiskUsc).toBeLessThanOrEqual(0.0269 + 1e-9);
+    expect(result.finalVolume).toBeGreaterThanOrEqual(0.01);
+  });
+
+  it("fails closed when the calendar feed is unavailable", () => {
+    const result = evaluatePreOrderGates({
+      side: "BUY", stopLoss: 99.9, takeProfit: 100.3,
+      requestedVolumeLots: 1, estimatedRequiredMarginUsc: 0.1,
+      snap: snapshot(), news: { healthy: false, blackoutActive: false, reason: "stale" },
+      policy: policy(),
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason).toContain("News feed unavailable");
+  });
+});
+
+class FakeStatement implements D1PreparedStatement {
+  values: unknown[] = [];
+  constructor(readonly sql: string, private readonly db: FakeD1) {}
+  bind(...values: unknown[]) { this.values = values; return this; }
+  async run<T = unknown>() { return { success: true } as any; }
+  async first<T = unknown>() {
+    if (this.sql.includes("SELECT id, reservation_token, status")) {
+      return (this.db.row as T | null);
+    }
+    if (this.sql.includes("SELECT") && this.sql.includes("kill_switch")) {
+      return ({ kill_switch: this.db.killSwitch ? 1 : 0, unresolved: 0 } as T);
+    }
+    return null;
+  }
+}
+
+class FakeD1 implements D1Database {
+  row: { id: string; reservation_token: string; status: string } | null = null;
+  killSwitch = false;
+  prepare(sql: string) { return new FakeStatement(sql, this); }
+  async batch(statements: D1PreparedStatement[]) {
+    const insert = statements[0] as FakeStatement;
+    if (!this.killSwitch && !this.row && insert.sql.includes("INSERT OR IGNORE INTO trade_intents")) {
+      const [id, key, token] = insert.values as string[];
+      this.row = { id, reservation_token: token, status: "PENDING" };
+      void key;
+    }
+    return statements.map(() => ({ success: true }));
+  }
+}
+
+describe("D1 idempotency reservation", () => {
+  it("reserves once and identifies a replay as a duplicate", async () => {
+    const db = new FakeD1();
+    const input = {
+      idempotencyKey: "signal-001:XAUUSD:BUY",
+      signalId: "signal-001",
+      symbol: "XAUUSD",
+      side: "BUY" as const,
+      request: { stopLoss: 2000, takeProfit: 2010 },
+    };
+    const first = await reserveTradeIntent(db, input);
+    const replay = await reserveTradeIntent(db, input);
+    expect(first.result).toBe("RESERVED");
+    expect(replay.result).toBe("DUPLICATE");
+    expect(replay).toMatchObject({ intentId: first.intentId, status: "PENDING" });
+  });
+});
+
+describe("MetaApi adapter authorization", () => {
+  it("blocks writes unless both server authorization flags are true", async () => {
+    const broker = new MetaApiBroker({
+      METAAPI_TOKEN: "test-token",
+      METAAPI_ACCOUNT_ID: "test-account",
+    });
+    await expect(broker.submitMarketOrder({
+      symbol: "XAUUSD", side: "BUY", volume: 0.01,
+      stopLoss: 2000, takeProfit: 2010, clientId: "test-intent",
+    })).rejects.toThrow("WRITE_BLOCKED");
+  });
+
+  it("accepts a broker-confirmed placed response when both flags are enabled", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
+      numericCode: 10008, orderId: "order-123",
+    }), { status: 200, headers: { "Content-Type": "application/json" } })));
+    const broker = new MetaApiBroker({
+      METAAPI_TOKEN: "test-token",
+      METAAPI_ACCOUNT_ID: "test-account",
+      EXECUTION_ENABLED: "true",
+      HEADWAY_LIVE_TRADING_AUTHORIZED: "true",
+    });
+    const result = await broker.submitMarketOrder({
+      symbol: "XAUUSD", side: "BUY", volume: 0.01,
+      stopLoss: 2000, takeProfit: 2010, clientId: "test-intent",
+    });
+    expect(result.orderId).toBe("order-123");
+    expect(result.numericCode).toBe(10008);
+  });
+});
+
+describe("execution controller", () => {
+  it("rejects a request without the server execution secret before broker access", async () => {
+    const response = await executeControlledTrade(
+      new Request("https://worker.test/api/mt5/execute", { method: "POST" }),
+      { MT5_EXECUTION_SECRET: "server-secret" },
+    );
+    expect(response.status).toBe(401);
+    expect(await response.json()).toMatchObject({ error: "Unauthorized execution request." });
+  });
+});
+
+describe("post-fill protection", () => {
+  it("repairs missing SL/TP and verifies the broker position is protected", async () => {
+    let position: any = {
+      id: "position-1", openPrice: 100, volume: 0.01, stopLoss: 0, takeProfit: 0,
+    };
+    const broker = {
+      getPositionById: vi.fn(async () => position),
+      getDealsByOrder: vi.fn(async () => []),
+      modifyPosition: vi.fn(async (_account: string, _id: string, sl: number, tp: number) => {
+        position = { ...position, stopLoss: sl, takeProfit: tp };
+      }),
+      closePosition: vi.fn(async () => ({ ok: true })),
+    };
+    const onHalt = vi.fn(async () => {});
+    const onAlert = vi.fn(async () => {});
+    const result = await reconcileAndProtect({
+      broker, accountId: "account-1", positionId: "position-1",
+      orderId: "order-1", intendedSl: 99, intendedTp: 102,
+      point: 0.01, tolerancePoints: 1, modifyRetries: 2,
+      onHalt, onAlert,
+    });
+    expect(broker.modifyPosition).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({
+      status: "PROTECTED", positionId: "position-1",
+      verifiedSl: 99, verifiedTp: 102,
+    });
+    expect(onHalt).not.toHaveBeenCalled();
+  });
+});

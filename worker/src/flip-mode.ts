@@ -121,8 +121,8 @@ export async function flipModeRoute(request: Request, env: FlipEnv): Promise<Res
   const rewardRisk = Number(body.rewardRisk || 2);
   const riskPct = 1;
 
-  if (![balance, stopDistance, pipValuePerLot, dailyDrawdownPct, totalDrawdownPct, rewardRisk].every(Number.isFinite) ||
-      balance <= 0 || stopDistance <= 0 || pipValuePerLot <= 0 || dailyDrawdownPct < 0 || totalDrawdownPct < 0 || rewardRisk <= 0) {
+  if (![balance, stopDistance, pipValuePerLot, dailyDrawdownPct, totalDrawdownPct, rewardRisk, consecutiveLosses].every(Number.isFinite) ||
+      balance <= 0 || stopDistance <= 0 || pipValuePerLot <= 0 || dailyDrawdownPct < 0 || totalDrawdownPct < 0 || rewardRisk <= 0 || rewardRisk > 10 || consecutiveLosses < 0 || consecutiveLosses > 100) {
     return json({ error: "Enter a positive balance, stop distance, pip value and reward/risk; drawdown values cannot be negative." }, 400);
   }
 

@@ -1,4 +1,6 @@
 import { MetaApiBroker } from "./metaApiBroker";
+import type { D1Database } from "./d1Ledger";
+import { refreshAccountMonitor } from "./accountMonitor";
 /**
  * Single entry point for all broker execution.
  *
@@ -16,6 +18,7 @@ export interface ControlledExecutionEnv {
   EQUITY_STATE?: unknown;
   METAAPI_REGION_URL?: string;
   FLIP_AUTO_EXECUTION_ENABLED?: string;
+  FLIP_DB?: D1Database;
 }
 
 async function constantTimeSecretMatch(provided: string, expected: string): Promise<boolean> {
@@ -61,26 +64,17 @@ export async function executeControlledTrade(
     );
   }
 
-  // Verify the same server-owned Headway account used by Flip Mode before
-  // returning the execution state. This binds the execution gateway to the
-  // real MetaApi account; it deliberately does not submit an order.
-  let broker: any = { connected: false };
+  // Refresh the isolated-allocation monitor before reporting execution state.
+  // This is still read-only: the controller does not submit broker orders.
+  let monitor: any = { healthy: false };
   try {
+    if (!env.FLIP_DB) throw new Error("D1 execution ledger is not configured.");
     const api = new MetaApiBroker(env);
-    const [account, positions] = await Promise.all([api.account(), api.positions()]);
-    broker = {
-      connected: true,
-      tradeAllowed: account.tradeAllowed === true,
-      balance: Number(account.balance),
-      equity: Number(account.equity),
-      credit: Number(account.credit),
-      currency: account.currency || null,
-      openPositions: positions.length
-    };
+    monitor = await refreshAccountMonitor(env.FLIP_DB, api);
   } catch (error) {
-    broker = {
-      connected: false,
-      error: error instanceof Error ? error.message : "MetaApi account verification failed."
+    monitor = {
+      healthy: false,
+      error: error instanceof Error ? error.message : "Headway account monitor failed."
     };
   }
 
@@ -89,8 +83,8 @@ export async function executeControlledTrade(
       status: "EXECUTION_LOCKED",
       execution_enabled: false,
       broker_order_submitted: false,
-      broker,
-      reason: "MetaApi is now bound to the execution gateway. Live submission remains locked until the D1 kill switch, isolated-allocation settlement, server-side news gate, pre-order risk checks, idempotency reservation and post-fill SL/TP reconciliation are wired and verified."
+      monitor,
+      reason: "MetaApi is now bound to the execution gateway. Live submission remains locked until server-side news gating, pre-order risk checks, reservation-to-submit transition, broker fill verification, post-fill SL/TP reconciliation, emergency-close handling and settlement are wired and tested."
     },
     { status: 423, headers: { "Cache-Control": "no-store" } }
   );

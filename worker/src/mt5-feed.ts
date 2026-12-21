@@ -1,4 +1,4 @@
-import { DurableObject } from "cloudflare:workers";
+import { Container } from "@cloudflare/containers";
 
 export interface MetaApiFeedEnv {
   METAAPI_RELAY?: DurableObjectNamespace;
@@ -25,59 +25,26 @@ const safeEqual = (a: string, b: string) => {
   return mismatch === 0;
 };
 
-export class MetaApiRelay extends DurableObject<MetaApiFeedEnv> {
-  private starting?: Promise<void>;
-  private async ensureStarted() {
-    const container = this.ctx.container;
-    if (!container) throw new Error("MetaApi relay container binding is missing.");
-    if (!container.running) {
-      if (!this.env.METAAPI_TOKEN || !this.env.METAAPI_ACCOUNT_ID || !this.env.METAAPI_RELAY_SECRET) {
-        throw new Error("Configure METAAPI_TOKEN, METAAPI_ACCOUNT_ID and METAAPI_RELAY_SECRET in Worker secrets.");
-      }
-      const domain = (() => {
-        try { return new URL(this.env.METAAPI_REGION_URL || "https://mt-client-api-v1.new-york.agiliumtrade.ai").hostname.replace(/^mt-client-api-v1\./, ""); }
-        catch { return "agiliumtrade.ai"; }
-      })();
-      container.start({
-        image: container.images.base,
-        enableInternet: true,
-        env: {
-          METAAPI_TOKEN: this.env.METAAPI_TOKEN,
-          METAAPI_ACCOUNT_ID: this.env.METAAPI_ACCOUNT_ID,
-          METAAPI_DOMAIN: domain,
-          METAAPI_RELAY_SECRET: this.env.METAAPI_RELAY_SECRET,
-          PATWIN_WORKER_URL: this.env.PATWIN_WORKER_URL || "https://pat-ai.simoneric579.workers.dev",
-          METAAPI_SYMBOLS: this.env.METAAPI_SYMBOLS || "XAUUSD,EURUSD,GBPUSD,USDJPY"
-        }
-      });
-    }
-    const port = container.getTcpPort(8080);
-    let lastError = "Container did not become ready.";
-    for (let attempt = 0; attempt < 40; attempt++) {
-      try {
-        const response = await port.fetch("http://container/health");
-        if (response.ok) return;
-        lastError = "Container health returned HTTP " + response.status;
-      } catch (error) {
-        lastError = error instanceof Error ? error.message : String(error);
-      }
-      await new Promise(resolve => setTimeout(resolve, 1000));
-    }
-    throw new Error(lastError);
-  }
+export class MetaApiRelay extends Container {
+  defaultPort = 8080;
+  sleepAfter = "2h";
+  enableInternet = true;
 
-  async fetch(request: Request): Promise<Response> {
-    try {
-      this.starting ??= this.ensureStarted().finally(() => { this.starting = undefined; });
-      await this.starting;
-      const incoming = new URL("http://container/status");
-      return await this.ctx.container.getTcpPort(8080).fetch(new Request(incoming, { method: "GET" }));
-    } catch (error) {
-      return json({ error: error instanceof Error ? error.message : "MetaApi relay unavailable", feed_status: "unavailable" }, 503);
-    }
+  constructor(ctx: DurableObjectState, env: MetaApiFeedEnv) {
+    super(ctx, env);
+    this.envVars = {
+      METAAPI_TOKEN: env.METAAPI_TOKEN || "",
+      METAAPI_ACCOUNT_ID: env.METAAPI_ACCOUNT_ID || "",
+      METAAPI_DOMAIN: (() => {
+        try { return new URL(env.METAAPI_REGION_URL || "https://mt-client-api-v1.new-york.agiliumtrade.ai").hostname.replace(/^mt-client-api-v1\\./, ""); }
+        catch { return "agiliumtrade.ai"; }
+      })(),
+      METAAPI_RELAY_SECRET: env.METAAPI_RELAY_SECRET || "",
+      PATWIN_WORKER_URL: env.PATWIN_WORKER_URL || "https://pat-ai.simoneric579.workers.dev",
+      METAAPI_SYMBOLS: env.METAAPI_SYMBOLS || "XAUUSD,EURUSD,GBPUSD,USDJPY"
+    };
   }
 }
-
 export async function metaApiFeedRoute(request: Request, env: MetaApiFeedEnv): Promise<Response> {
   if (!env.METAAPI_RELAY) return json({ error: "Cloudflare MetaApi Container is not configured.", feed_status: "not_configured" }, 503);
   const id = env.METAAPI_RELAY.idFromName("headway-primary");

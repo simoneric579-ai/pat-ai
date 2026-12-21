@@ -35,7 +35,7 @@ export class MetaApiBroker {
     }
     this.base =
       (env.METAAPI_REGION_URL || "https://mt-client-api-v1.new-york.agiliumtrade.ai")
-        .replace(/\\/+$/, "") +
+        .replace(/\/+$/, "") +
       "/users/current/accounts/" +
       encodeURIComponent(env.METAAPI_ACCOUNT_ID);
   }

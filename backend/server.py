@@ -28,14 +28,22 @@ async def lifespan(app: FastAPI):
         )
         await pool.open()
         app.state.db_pool = pool
-        migration_path = Path(__file__).parent / "migrations" / "001_flip_execution_ledger.sql"
-        migration_sql = migration_path.read_text(encoding="utf-8")
+        # Apply every numbered migration in deterministic order. Applying only
+        # 001 leaves the account policy and trade-intent lifecycle absent.
+        migration_dir = Path(__file__).parent / "migrations"
+        migration_paths = sorted(migration_dir.glob("[0-9][0-9][0-9]_*.sql"))
+        if not migration_paths:
+            raise RuntimeError("No numbered database migrations were found.")
+        applied = []
         async with pool.connection() as conn:
-            async with conn.cursor() as cur:
-                await cur.execute(migration_sql)
-            await conn.commit()
+            async with conn.transaction():
+                async with conn.cursor() as cur:
+                    for migration_path in migration_paths:
+                        await cur.execute(migration_path.read_text(encoding="utf-8"))
+                        applied.append(migration_path.name)
         app.state.database_migrated = True
-        logger.info("PostgreSQL connection pool opened and Flip Mode ledger migration applied")
+        app.state.applied_migrations = applied
+        logger.info("PostgreSQL migrations applied in order: %s", ", ".join(applied))
     else:
         app.state.database_migrated = False
     try:

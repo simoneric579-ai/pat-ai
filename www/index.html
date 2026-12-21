@@ -647,7 +647,7 @@
           <div class="bg-surface-900/90 border border-slate-800 rounded-lg p-3"><div class="text-[10px] uppercase text-slate-400">Free margin</div><div id="propFreeMarginVal" class="text-lg font-extrabold tabular-nums mt-1">--</div></div>
         </div>
         <div class="grid grid-cols-2 gap-2 text-xs">
-          <div class="bg-surface-900/90 border border-slate-800 rounded-lg p-3"><div class="flex justify-between"><span class="text-slate-400">Daily drawdown</span><b id="propDailyDDVal" class="tabular-nums">--</b></div><div class="h-2 bg-slate-800 rounded-full overflow-hidden mt-2"><div id="propDailyDDBar" class="h-full bg-rose-500" style="width:0%"></div></div><div class="text-[10px] text-slate-500 mt-1">Limit 5%</div></div>
+          <div class="bg-surface-900/90 border border-slate-800 rounded-lg p-3"><div class="flex justify-between"><span class="text-slate-400">Intraday DD • observed high-water</span><b id="propDailyDDVal" class="tabular-nums">--</b></div><div class="h-2 bg-slate-800 rounded-full overflow-hidden mt-2"><div id="propDailyDDBar" class="h-full bg-rose-500" style="width:0%"></div></div><div class="text-[10px] text-slate-500 mt-1">Internal guardrail 5% • UTC day</div></div>
           <div class="bg-surface-900/90 border border-slate-800 rounded-lg p-3"><div class="flex justify-between"><span class="text-slate-400">Total drawdown</span><b id="propTotalDDVal" class="tabular-nums">--</b></div><div class="h-2 bg-slate-800 rounded-full overflow-hidden mt-2"><div id="propTotalDDBar" class="h-full bg-rose-500" style="width:0%"></div></div><div class="text-[10px] text-slate-500 mt-1">Limit 10%</div></div>
         </div>
         <div class="rounded-lg border border-slate-700 bg-surface-900/70 p-3 text-xs space-y-1">
@@ -655,7 +655,7 @@
           <div id="propExecutionDetail" class="text-amber-300">Automatic execution status has not been verified.</div>
           <div id="propCheckedAt" class="text-[10px] text-slate-500">Not yet refreshed.</div>
         </div>
-        <p class="text-[10px] text-slate-500">This is a live broker risk monitor, not a separate funded prop-firm challenge. The broker credit bonus is displayed separately and is not counted as cash balance for risk sizing. Live execution remains independently locked until its protections are verified.</p>
+        <p class="text-[10px] text-slate-500">This is a live broker risk monitor, not a separate funded prop-firm challenge or official Headway rule set. Intraday DD uses the highest broker equity/balance observed by this monitor during the UTC day; if the monitor was offline earlier, earlier losses may not be captured. The 5% / 10% limits are Patwin internal guardrails. Credit is shown separately and excluded from cash-risk sizing. Live execution remains independently locked until its protections are verified.</p>
       </div>
     </section>
 

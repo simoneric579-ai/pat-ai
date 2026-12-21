@@ -137,7 +137,8 @@ async function brokerSnapshot(request: Request, env: FlipEnv): Promise<Response>
     const tickAgeMs = Date.now() - Date.parse(price.time);
     const fresh = tickAgeMs >= -30000 && tickAgeMs <= 15000;
     return json({
-      connected: true, verified: true, executionReady: false, symbol,\n      openPositions: positions.map((p: any) => ({ id: String(p.id), symbol: String(p.symbol), type: String(p.type), volume: Number(p.volume), stopLoss: Number(p.stopLoss || 0), takeProfit: Number(p.takeProfit || 0) })),
+      connected: true, verified: true, executionReady: false, symbol,
+      openPositions: positions.map((p: any) => ({ id: String(p.id), symbol: String(p.symbol), type: String(p.type), volume: Number(p.volume), stopLoss: Number(p.stopLoss || 0), takeProfit: Number(p.takeProfit || 0) })),
       account: { broker: account.broker || null, server: account.server || null, currency: account.currency, balance: account.balance, credit: account.credit, equity: account.equity, margin: account.margin, freeMargin: account.freeMargin, marginLevel: account.marginLevel ?? null, leverage: account.leverage ?? null, tradeAllowed: account.tradeAllowed, accountType: account.type || null, currencyDigits: account.currencyDigits ?? null, equityLessBalanceAndCredit: Number((Number(account.equity) - Number(account.balance) - Number(account.credit)).toFixed(8)) },
       specification: { tickSize: specification.tickSize, digits: specification.digits, minVolume: specification.minVolume, maxVolume: specification.maxVolume, volumeStep: specification.volumeStep, contractSize: specification.contractSize, profitCurrency: specification.profitCurrency || null, allowedOrderTypes: specification.allowedOrderTypes || [] },
       quote: { bid: price.bid, ask: price.ask, spread: Number((price.ask - price.bid).toPrecision(8)), profitTickValue: price.profitTickValue, lossTickValue: price.lossTickValue, time: price.time, ageMs: tickAgeMs, fresh },

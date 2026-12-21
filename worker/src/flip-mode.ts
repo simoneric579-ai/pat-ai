@@ -77,7 +77,7 @@ export function twelveTickStream(request: Request, env: FlipEnv): Response {
       send({ event: "proxy-status", status: "disconnected", message: "Twelve Data stream closed." });
       shutdown(1000, "provider closed");
     });
-    server.addEventListener("message", event => {
+    server.addEventListener("message", (event: MessageEvent) => {
       try {
         const message = JSON.parse(String(event.data || "{}"));
         if (message?.action === "heartbeat") upstream?.send(JSON.stringify({ action: "heartbeat" }));

@@ -15,7 +15,7 @@ def broker(balance="269.17", min_volume="0.01"):
 
 class RiskEngineTests(unittest.TestCase):
     def candidate(self, **kwargs):
-        value = {"symbol": "XAUUSD", "side": "BUY", "stop_loss": "1999.00", "take_profit": "2002.00"}
+        value = {"symbol": "XAUUSD", "side": "BUY", "stop_loss": "1999.00", "take_profit": "2002.10"}
         value.update(kwargs)
         return value
 

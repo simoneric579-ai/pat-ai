@@ -20,8 +20,10 @@ ledger schema. It does **not** place orders and does not enable live execution.
 - Broker minimum volume above the cash-risk budget means skip.
 - Quote freshness, broker trade permission, contract specification, spread,
   stop-loss and take-profit direction are checked.
-- The ledger's unique idempotency key is intended to prevent duplicate
-  execution attempts once the execution service is implemented.
+- The durable trade-intent lifecycle records PENDING, SUBMITTING, UNKNOWN,
+  fill verification, protection, reconciliation, and terminal outcomes. A
+  unique idempotency reservation must be committed before any broker call;
+  duplicate requests are audit-logged and must never submit another order.
 - No order is submitted by this preflight foundation. Keep
   `MT5_LIVE_TRADING_ENABLED=false` until a persistent executor has passed
   broker-confirmed order/position reconciliation and recovery tests.

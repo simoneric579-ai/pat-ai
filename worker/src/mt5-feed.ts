@@ -31,7 +31,7 @@ export class MetaApiRelay extends Container {
   enableInternet = true;
 
   constructor(ctx: DurableObjectState, env: MetaApiFeedEnv) {
-    super(ctx, env);
+    super(ctx as DurableObjectState<{}>, env as any);
     this.envVars = {
       METAAPI_TOKEN: env.METAAPI_TOKEN || "",
       METAAPI_ACCOUNT_ID: env.METAAPI_ACCOUNT_ID || "",

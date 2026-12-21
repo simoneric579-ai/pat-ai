@@ -1462,7 +1462,7 @@ async function runFlipAutoCycle(env:Env){
  const geometry=side==="BUY"?stop>0&&stop<entry&&target>entry:side==="SELL"?stop>entry&&target>0&&target<entry:false;
  const rr=geometry?Math.abs(target-entry)/Math.abs(entry-stop):0;
  const proposalValid=proposal.symbol===symbol&&validSide&&geometry&&Number(proposal.confidence)>=75&&["A+","A"].includes(proposal.setup_grade)&&Number(proposal.max_risk_pct)>0&&Number(proposal.max_risk_pct)<=1&&rr>=2&&String(proposal.invalidation||"").length>8&&Array.isArray(proposal.evidence)&&proposal.evidence.length>=3;
- if(!proposalValid||eventBlocked||side==="WAIT"){
+ if(!proposalValid||eventBlocked){
   return save({status:"NO_TRADE",execution_enabled:false,symbol,decision:"WAIT",proposal:proposalValid?proposal:null,calendar_source:calendar.source,calendar_blocked:eventBlocked,open_positions:Array.isArray(positions)?positions.length:null,pending_orders:Array.isArray(orders)?orders.length:null,consecutive_losses:lossStreak?.consecutive??null,daily_drawdown_pct:metrics.dailyDrawdownPct,total_drawdown_pct:metrics.totalDrawdownPct,checked_at:new Date().toISOString(),reason:eventBlocked?"Calendar unavailable or high-impact event inside the 30-minute block.": "No proposal passed strict schema, confidence, structure and 2R checks."});
  }
  let specification:any,price:any;

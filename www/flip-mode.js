@@ -128,8 +128,32 @@
     const output=$("flipBrokerSizeResult"); if(output)output.textContent="Calculating from broker tick value and volume step…";
     try {
       const response=await fetch("/api/flip-mode/size-preview",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbol:$("flipBrokerSymbol").value,side:$("flipBrokerSide").value,stopLoss:Number($("flipBrokerSL").value)})});
-      const data=await response.json(); if(!response.ok||!data.allowed)throw new Error((data.reasons||[data.error||"Sizing blocked."]).join(" "));
-      output.textContent=data.side+" "+data.symbol+" • Entry "+data.entry+" • SL "+data.stopLoss+" • Risk "+data.riskCash+" "+data.accountCurrency+" (1%) • Lots "+data.estimatedLots+" • Estimated loss "+data.estimatedRiskCash+" "+data.accountCurrency+". PREVIEW ONLY — NO ORDER SENT.";
+      const data=await response.json();
+      if(!output)return;
+      output.replaceChildren();
+      const title=document.createElement("div");
+      title.className="font-bold "+(data.allowed?"text-emerald-300":"text-rose-300");
+      title.textContent=data.allowed?"BROKER SIZE PREVIEW — NO ORDER SENT":"SIZING BLOCKED — NO ORDER SENT";
+      output.append(title);
+      const lines=[];
+      if(data.entry!=null)lines.push("Entry / SL: "+data.entry+" / "+data.stopLoss+" • distance "+fmt(data.stopDistancePrice));
+      if(data.accountCurrency)lines.push("Account: "+data.accountCurrency+" • balance "+fmt(data.accountBalance)+" • equity "+fmt(data.accountEquity)+" • free margin "+fmt(data.accountFreeMargin));
+      if(data.currencyDigits!=null)lines.push("Broker currency digits: "+data.currencyDigits);
+      if(data.riskCash!=null)lines.push("1% risk budget (balance basis): "+fmt(data.riskCash)+" "+(data.accountCurrency||""));
+      if(data.lossPerLot!=null)lines.push("Estimated loss per 1.00 lot: "+fmt(data.lossPerLot)+" "+(data.accountCurrency||""));
+      if(data.minVolume!=null)lines.push("Broker minimum volume / step: "+data.minVolume+" / "+data.volumeStep);
+      if(data.minimumVolumeRiskCash!=null)lines.push("Estimated loss at minimum volume: "+fmt(data.minimumVolumeRiskCash)+" "+(data.accountCurrency||"")+" ("+fmt(data.minimumVolumeRiskPct)+"% of reported balance)");
+      if(data.rawLots!=null)lines.push("Calculated unrounded volume: "+data.rawLots+" lots");
+      if(data.estimatedLots>0)lines.push("Permitted preview volume: "+data.estimatedLots+" lots • estimated loss "+fmt(data.estimatedRiskCash)+" "+data.accountCurrency);
+      (data.reasons||(!response.ok?[data.error||"Broker sizing unavailable."]:[])).forEach(reason=>lines.push("BLOCK: "+reason));
+      const details=document.createElement("div");
+      details.className="mt-2 text-sm text-slate-200 whitespace-pre-line";
+      details.textContent=lines.join("\n");
+      output.append(details);
+      const note=document.createElement("p");
+      note.className="mt-2 text-[11px] text-slate-400";
+      note.textContent=data.disclaimer||"Preview only. No order is sent.";
+      output.append(note);
     } catch(error){if(output)output.textContent=error.message||"Broker sizing unavailable.";}
   }
 

@@ -159,6 +159,32 @@
     } catch(error){if(output)output.textContent=error.message||"Broker sizing unavailable.";}
   }
 
+
+  const GROWTH_KEY = "patwin_flip_growth_v1";
+  const GROWTH_START = 2.69, GROWTH_TARGET = 15, GROWTH_RISK_PCT = 10;
+  function growthState() {
+    try { const v=JSON.parse(localStorage.getItem(GROWTH_KEY)||"null"); if(v&&Array.isArray(v.trades)&&Number.isFinite(v.balance))return v; } catch(_) {}
+    return {balance:GROWTH_START,trades:[]};
+  }
+  function renderGrowth() {
+    const s=growthState(), pct=Math.max(0,Math.min(100,(s.balance/GROWTH_TARGET)*100));
+    if($("flipGrowthProgress"))$("flipGrowthProgress").style.width=pct+"%";
+    if($("flipGrowthSummary"))$("flipGrowthSummary").textContent="Tracked allocation: "+fmt(s.balance)+" USC • Remaining: "+fmt(Math.max(0,GROWTH_TARGET-s.balance))+" USC • Initial max risk/trade: "+fmt(GROWTH_START*GROWTH_RISK_PCT/100)+" USC";
+    if($("flipGrowthHistory"))$("flipGrowthHistory").textContent=s.trades.length?s.trades.slice(-5).reverse().map(t=>t.result.toUpperCase()+" "+(t.pnl>=0?"+":"")+fmt(t.pnl)+" USC").join("  •  "):"No results recorded yet.";
+  }
+  function recordGrowthResult() {
+    const value=Number($("flipGrowthPnl")?.value), result=$("flipGrowthResult")?.value;
+    if(!Number.isFinite(value)||value<=0){alert("Enter a positive closed-trade P/L amount in USC.");return;}
+    const s=growthState(), pnl=result==="loss"?-value:value;
+    s.balance=Number(Math.max(0,s.balance+pnl).toFixed(2));s.trades.push({pnl,result,time:new Date().toISOString()});
+    try{localStorage.setItem(GROWTH_KEY,JSON.stringify(s));}catch(_){alert("Could not save tracker on this device.");return;}
+    $("flipGrowthPnl").value="";renderGrowth();
+  }
+  function resetGrowth() {
+    if(!confirm("Reset the separate growth tracker to 2.69 USC and clear its history?"))return;
+    try{localStorage.removeItem(GROWTH_KEY);}catch(_){} renderGrowth();
+  }
+
   document.addEventListener("click", event => {
     const tab = event.target.closest('[data-tab="flipmode"]');
     if (tab) setTimeout(startStream, 100);
@@ -167,6 +193,8 @@
     if (event.target.closest("#flipCalculateBtn")) calculatePlan();
     if (event.target.closest("#flipBrokerRefreshBtn")) refreshBrokerStatus();
     if (event.target.closest("#flipBrokerSizeBtn")) brokerSizePreview();
+    if (event.target.closest("#flipGrowthRecordBtn")) recordGrowthResult();
+    if (event.target.closest("#flipGrowthResetBtn")) resetGrowth();
   });
   document.addEventListener("change", event => {
     if (event.target.id === "flipSymbols") {
@@ -181,5 +209,6 @@
       if ($("flipModeStatus")) $("flipModeStatus").textContent = "HYBRID • MANUAL SIGNALS NOW • AUTO EXECUTION LOCKED";
     }).catch(() => {});
     refreshBrokerStatus();
+    renderGrowth();
   });
 })();

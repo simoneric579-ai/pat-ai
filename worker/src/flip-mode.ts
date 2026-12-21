@@ -163,19 +163,30 @@ async function brokerSizePreview(request: Request, env: FlipEnv): Promise<Respon
   const step = Number(snapshot.specification.volumeStep), min = Number(snapshot.specification.minVolume), max = Number(snapshot.specification.maxVolume);
   const lots = Math.floor((Math.min(rawLots, max) + 1e-10) / step) * step;
   const normalizedLots = Number(lots.toFixed(8));
+  const minimumVolumeRiskCash = lossPerLot * min;
+  const minimumVolumeRiskPct = Number(snapshot.account.balance) > 0
+    ? minimumVolumeRiskCash / Number(snapshot.account.balance) * 100 : null;
   const reasons: string[] = [];
   if (!Number.isFinite(lossPerLot) || lossPerLot <= 0) reasons.push("Broker loss-per-lot calculation is invalid.");
+  if (!Number.isFinite(riskCash) || riskCash <= 0) reasons.push("Broker-reported balance does not produce a valid positive 1% risk budget.");
+  if (!Number.isFinite(step) || step <= 0 || !Number.isFinite(min) || min <= 0 || !Number.isFinite(max) || max < min) reasons.push("Broker volume specification is invalid.");
   if (normalizedLots < min) reasons.push("Minimum broker volume would exceed the 1% risk budget. Skip this setup.");
   return json({
     allowed: reasons.length === 0, status: reasons.length ? "BLOCKED" : "BROKER_SIZED_PREVIEW_ONLY",
     symbol, side, entry, stopLoss, stopDistancePrice: Math.abs(entry - stopLoss),
     riskPct: 1, riskCash: Number(riskCash.toFixed(8)), accountCurrency: snapshot.account.currency,
-    lossPerLot: Number(lossPerLot.toFixed(8)), estimatedLots: reasons.length ? 0 : normalizedLots,
+    accountBalance: snapshot.account.balance, accountEquity: snapshot.account.equity,
+    accountFreeMargin: snapshot.account.freeMargin, currencyDigits: snapshot.account.currencyDigits ?? null,
+    balanceEquityDifference: Number((Number(snapshot.account.equity) - Number(snapshot.account.balance)).toFixed(8)),
+    lossPerLot: Number(lossPerLot.toFixed(8)), rawLots: Number.isFinite(rawLots) ? Number(rawLots.toFixed(8)) : null,
+    estimatedLots: reasons.length ? 0 : normalizedLots,
     estimatedRiskCash: reasons.length ? 0 : Number((lossPerLot * normalizedLots).toFixed(8)),
+    minimumVolumeRiskCash: Number(minimumVolumeRiskCash.toFixed(8)),
+    minimumVolumeRiskPct: Number.isFinite(minimumVolumeRiskPct) ? Number(minimumVolumeRiskPct.toFixed(4)) : null,
     volumeStep: step, minVolume: min, maxVolume: max, tickSize,
     quoteTime: snapshot.quote.time, reasons,
     executionEnabled: false,
-    disclaimer: "Broker-derived sizing preview only. No order is sent. Daily/total drawdown history and live authorization are still required."
+    disclaimer: "Broker-derived sizing preview only. Risk budget uses the broker-reported balance, not equity. Confirm account denomination and reconcile balance/equity before relying on this estimate. No order is sent."
   });
 }
 

@@ -1254,7 +1254,7 @@ async function ericOutcomes(req:Request,env:Env){
  if(!env.EQUITY_STATE)return json({error:"Learning storage is not configured. Configure the EQUITY_STATE KV binding."},503);
  const owner=String(new URL(req.url).searchParams.get("owner")||"").slice(0,80);
  if(req.method==="GET"&&!/^[a-zA-Z0-9_-]{12,80}$/.test(owner))return json({error:"Learning profile is invalid."},400);
- const bodyForKey=req.method==="POST"?await req.clone().json().catch(()=>({})):null;
+ const bodyForKey:any=req.method==="POST"?await req.clone().json().catch(()=>({})):null;
  const ownerId=String(bodyForKey?.owner_id||owner);if(!/^[a-zA-Z0-9_-]{12,80}$/.test(ownerId))return json({error:"Learning profile ID is required."},400);
  const key="eric_learning_outcomes_v1_"+ownerId;
  if(req.method==="GET"){const raw=await env.EQUITY_STATE.get(key);let rows:any[]=[];try{rows=raw?JSON.parse(raw):[]}catch{};return json({count:rows.length,records:rows.slice(-100),review:learningReview(rows)});}
@@ -1276,7 +1276,7 @@ function learningReview(rows:any[]){
 
 async function ericSetups(req:Request,env:Env){
  if(!env.EQUITY_STATE)return json({error:"Setup storage is not configured. Configure EQUITY_STATE KV."},503);
- const body=req.method==="GET"?null:await req.json().catch(()=>null);
+ const body:any=req.method==="GET"?null:await req.json().catch(()=>null);
  const owner=String(req.method==="GET"?new URL(req.url).searchParams.get("owner")||"":body?.owner_id||"");
  if(!/^[a-zA-Z0-9_-]{12,80}$/.test(owner))return json({error:"Valid owner_id is required."},400);
  const key="eric_active_setups_v1_"+owner;let rows:any[]=[];

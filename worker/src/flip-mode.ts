@@ -30,9 +30,11 @@ export function twelveTickStream(request: Request, env: FlipEnv): Response {
     return json({ error: "Provide 1–8 supported symbols in BASE/QUOTE format, for example EUR/USD,BTC/USD." }, 400);
   }
 
-  const pair = new WebSocketPair();
-  const client = pair[0];
-  const server = pair[1];
+  const Pair = (globalThis as any).WebSocketPair;
+  if (typeof Pair !== "function") return json({ error: "WebSocket proxy is unavailable in this Worker runtime." }, 501);
+  const pair = new Pair();
+  const client = pair[0] as WebSocket;
+  const server: any = pair[1];
   server.accept();
 
   let upstream: WebSocket | null = null;
@@ -89,7 +91,7 @@ export function twelveTickStream(request: Request, env: FlipEnv): Response {
     return json({ error: "Unable to open Twelve Data WebSocket." }, 502);
   }
 
-  return new Response(null, { status: 101, webSocket: client });
+  return new Response(null, { status: 101, webSocket: client } as ResponseInit & { webSocket: WebSocket });
 }
 
 export async function flipModeRoute(request: Request, env: FlipEnv): Promise<Response> {

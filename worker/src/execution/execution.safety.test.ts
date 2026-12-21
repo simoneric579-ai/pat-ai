@@ -203,7 +203,9 @@ describe("MetaApi history correlation", () => {
     const deals = await broker.dealsByOrder("order-77", "intent-77", now);
     expect(deals).toEqual([matching]);
   });
-});\n\ndescribe("execution controller", () => {
+});
+
+describe("execution controller", () => {
   it("rejects a request without the server execution secret before broker access", async () => {
     const response = await executeControlledTrade(
       new Request("https://worker.test/api/mt5/execute", { method: "POST" }),

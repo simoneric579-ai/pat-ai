@@ -111,7 +111,7 @@ def evaluate_candidate(candidate: dict, broker: dict, *,
         reward_distance = abs(target - entry)
         reward_risk = reward_distance / stop_distance if stop_distance > 0 else Decimal("0")
         if reward_risk < min_reward_risk:
-            reasons.append(f"Reward-to-risk is below the required {min_reward_risk}:1 minimum.")
+            reasons.append(f"Minimum reward-to-risk is below the required {min_reward_risk}:1 minimum.")
 
     lots = Decimal("0")
     growth_cash = dec(growth_allocation_cash, "growth_allocation_cash")

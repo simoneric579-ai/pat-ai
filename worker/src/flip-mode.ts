@@ -100,7 +100,7 @@ export function twelveTickStream(request: Request, env: FlipEnv): Response {
 
 async function metaApiGet(env: FlipEnv, path: string): Promise<any> {
   if (!env.METAAPI_TOKEN || !env.METAAPI_ACCOUNT_ID) throw new Error("MetaApi token or account ID is not configured in Worker secrets.");
-  const base = (env.METAAPI_REGION_URL || "https://mt-client-api-v1.new-york.agiliumtrade.ai").replace(/\\/+$/, "");
+  const base = (env.METAAPI_REGION_URL || "https://mt-client-api-v1.new-york.agiliumtrade.ai").replace(/\/+$/, "");
   const response = await fetch(base + "/users/current/accounts/" + encodeURIComponent(env.METAAPI_ACCOUNT_ID) + path, {
     headers: { "auth-token": env.METAAPI_TOKEN, "Accept": "application/json" }
   });

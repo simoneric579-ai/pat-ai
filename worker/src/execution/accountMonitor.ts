@@ -47,7 +47,7 @@ export async function refreshAccountMonitor(
   const configuredCredit = Number(state.excluded_credit_usc);
   const allocation = finitePositive(state.allocation_equity_usc, "allocation equity");
   const allocatedCapital = finitePositive(state.allocated_capital_usc, "allocated capital");
-  const target = finitePositive(state.allocation_target_usc, "allocation target");
+  const target = finitePositive(state.allocation_target_usc, "allocation target"); // legacy display field; no longer caps the verified 100% allocation.
   const excludedCredit = Math.max(brokerCredit, configuredCredit);
   if (!Number.isFinite(brokerCredit) || brokerCredit < 0 ||
       !Number.isFinite(configuredCredit) || configuredCredit < 0 ||
@@ -108,7 +108,7 @@ export async function refreshAccountMonitor(
     allocatedCapitalUsc: allocatedCapital,
     allocationEquityUsc: allocation,
     allocationTargetUsc: target,
-    tradableAllocationUsc: Math.min(allocation, target),
+    tradableAllocationUsc: allocation,
     openPositionsCount: openPositions.length,
     dailyDdPct,
     totalDdPct,

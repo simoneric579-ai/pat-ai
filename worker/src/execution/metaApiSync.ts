@@ -36,6 +36,8 @@ type SyncStatus = {
   closeCode?: number | null;
   closeReason?: string | null;
   accountRegion?: string | null;
+  streamingAccountId?: string | null;
+  streamingRegion?: string | null;
   accountState?: string | null;
   accountConnectionStatus?: string | null;
   configuredRegionHost?: string | null;
@@ -115,6 +117,8 @@ export class MetaApiSyncDurableObject {
   private namespaceConnected = false;
   private subscribeRequestId = "";
   private synchronizeRequestId = "";
+  private streamingAccountId = "";
+  private streamingRegion = "";
   private status: SyncStatus = { ...EMPTY_STATUS };
 
   constructor(private readonly state: SyncState, private readonly env: SyncEnv) {}
@@ -175,7 +179,7 @@ export class MetaApiSyncDurableObject {
         // synchronization: authenticated event, then send synchronize.
         this.subscribeRequestId = crypto.randomUUID();
         this.sendEvent("request", {
-          accountId: this.env.METAAPI_ACCOUNT_ID,
+          accountId: this.streamingAccountId || this.env.METAAPI_ACCOUNT_ID,
           type: "subscribe",
           requestId: this.subscribeRequestId,
         });
@@ -193,7 +197,7 @@ export class MetaApiSyncDurableObject {
           if (requestId === this.subscribeRequestId) void this.save({ connectionStage: "subscribe_acknowledged", error: null });
           else if (requestId === this.synchronizeRequestId) void this.save({ connectionStage: "synchronize_acknowledged", error: null });
         } else if (event === "synchronization") {
-          if (data.accountId !== this.env.METAAPI_ACCOUNT_ID) continue;
+          if (data.accountId !== (this.streamingAccountId || this.env.METAAPI_ACCOUNT_ID)) continue;
           const type = String(data.type || "");
           if (type === "authenticated") {
             void this.save({ authenticated: true, error: null });
@@ -201,7 +205,7 @@ export class MetaApiSyncDurableObject {
             // reports authenticated; use a new requestId as in its official example.
             this.synchronizeRequestId = crypto.randomUUID();
             this.sendEvent("request", {
-              accountId: this.env.METAAPI_ACCOUNT_ID,
+              accountId: this.streamingAccountId || this.env.METAAPI_ACCOUNT_ID,
               type: "synchronize",
               requestId: this.synchronizeRequestId,
               startingDealTime: new Date(Date.now() - 7 * 86400_000).toISOString(),
@@ -320,11 +324,17 @@ export class MetaApiSyncDurableObject {
       const region = typeof body.region === "string" ? body.region : null;
       const state = typeof body.state === "string" ? body.state : null;
       const connectionStatus = typeof body.connectionStatus === "string" ? body.connectionStatus : null;
+      const replicas = Array.isArray(body.accountReplicas) ? body.accountReplicas as Array<Record<string, unknown>> : [];
+      const connectedReplica = replicas.find(replica => replica.state === "DEPLOYED" && replica.connectionStatus === "CONNECTED" && typeof replica._id === "string" && typeof replica.region === "string");
+      this.streamingAccountId = connectedReplica && typeof connectedReplica._id === "string" ? connectedReplica._id : accountId;
+      this.streamingRegion = connectedReplica && typeof connectedReplica.region === "string" ? connectedReplica.region : (region || "new-york");
       await this.save({
         accountRegion: region,
         accountState: state,
         accountConnectionStatus: connectionStatus,
-        configuredRegionHost,
+        streamingAccountId: this.streamingAccountId,
+        streamingRegion: this.streamingRegion,
+        configuredRegionHost: "mt-client-api-v1." + this.streamingRegion + ".agiliumtrade.ai",
         provisioningCheckedAt: new Date().toISOString(),
         provisioningError: null,
       });

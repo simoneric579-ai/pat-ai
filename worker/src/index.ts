@@ -62,6 +62,21 @@ async function privateAccess(request:Request,env:Env):Promise<Response|null>{
 
 const json=(d:unknown,s=200)=>new Response(JSON.stringify(d),{status:s,headers:{"Content-Type":"application/json; charset=utf-8",...CORS}});
 async function metaApiSyncCall(env:Env, action:"connect"|"status"):Promise<Response>{
+ if(env.MT5_BRIDGE_URL&&env.MT5_BRIDGE_SECRET){
+  try{
+   const base=env.MT5_BRIDGE_URL.replace(/\\/+$/,"");
+   const upstream=await fetch(base+(action==="connect"?"/connect":"/status"),{
+    method:action==="connect"?"POST":"GET",
+    headers:{"Accept":"application/json","X-Bridge-Secret":env.MT5_BRIDGE_SECRET},
+    signal:AbortSignal.timeout(15000),
+   });
+   const body=await upstream.json().catch(()=>({error:"Invalid response from official MetaApi bridge."}));
+   return new Response(JSON.stringify(body),{status:upstream.status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...CORS}});
+  }catch(error){
+   return json({configured:true,connected:false,authenticated:false,synchronized:false,error:"Official MetaApi bridge is unavailable: "+(error instanceof Error?error.message:"request failed")},503);
+  }
+ }
+
  const binding=(env as Env & {METAAPI_SYNC?:{idFromName:(name:string)=>unknown;get:(id:unknown)=>{fetch:(input:RequestInfo|URL,init?:RequestInit)=>Promise<Response>}}}).METAAPI_SYNC;
  if(!binding || typeof binding.idFromName!=="function" || typeof binding.get!=="function"){
   return json({configured:false,synchronized:false,error:"MetaApi Durable Object binding is unavailable in this deployed Worker.",diagnostic:{worker:"pat-ai",binding_name:"METAAPI_SYNC",binding_present:!!binding,id_from_name_available:typeof binding?.idFromName==="function",get_available:typeof binding?.get==="function",deployment_config:"worker/wrangler.toml",expected_class:"MetaApiSyncDurableObject",checked_at:new Date().toISOString()}},503);

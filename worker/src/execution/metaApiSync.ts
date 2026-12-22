@@ -41,6 +41,11 @@ type SyncStatus = {
   configuredRegionHost?: string | null;
   provisioningCheckedAt?: string | null;
   provisioningError?: string | null;
+  lastServerErrorCode?: string | number | null;
+  lastServerErrorAccountId?: string | null;
+  lastServerErrorRequestId?: string | null;
+  lastServerErrorHost?: string | null;
+  lastServerErrorDetails?: string | null;
 };
 
 const EMPTY_STATUS: SyncStatus = {
@@ -166,14 +171,28 @@ export class MetaApiSyncDurableObject {
             this.refreshSynchronizedFlag();
           }
         } else if (event === "processingError") {
-          const messageText = String(data.message || data.error || "MetaApi synchronization error").slice(0, 240);
+          const messageText = String(data.message || data.error || "MetaApi synchronization error").slice(0, 900);
           const detail = [
             typeof data.name === "string" ? data.name : "",
             typeof data.code === "string" ? data.code : "",
+            typeof data.stringCode === "string" ? data.stringCode : "",
             typeof data.numericCode === "number" ? String(data.numericCode) : "",
             messageText,
-          ].filter(Boolean).join(": ").slice(0, 240);
-          void this.save({ synchronized: false, connectionStage: "processing_error", lastServerError: detail, error: detail });
+          ].filter(Boolean).join(": ").slice(0, 1200);
+          const safeDetails = data.details && typeof data.details === "object"
+            ? JSON.stringify(data.details).slice(0, 700)
+            : typeof data.details === "string" ? data.details.slice(0, 700) : null;
+          void this.save({
+            synchronized: false,
+            connectionStage: "processing_error",
+            lastServerError: detail,
+            error: detail,
+            lastServerErrorCode: typeof data.stringCode === "string" ? data.stringCode : typeof data.code === "string" ? data.code : typeof data.numericCode === "number" ? data.numericCode : null,
+            lastServerErrorAccountId: typeof data.accountId === "string" ? data.accountId : null,
+            lastServerErrorRequestId: typeof data.requestId === "string" ? data.requestId : null,
+            lastServerErrorHost: typeof data.host === "string" ? data.host : null,
+            lastServerErrorDetails: safeDetails,
+          });
         }
         continue;
       }

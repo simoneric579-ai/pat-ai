@@ -317,7 +317,6 @@ export async function executeControlledTrade(
     };
   }
 
-  const reason = "Account monitor, news gate and MetaApi server-side margin estimate passed. Order submission remains locked until synchronized broker snapshot, D1 policy sizing/reservation, fill verification, SL/TP reconciliation, emergency-close handling and deal settlement are connected and tested.";
   return {
     status: "PREFLIGHT_ONLY",
     brokerOrderSubmitted: false,

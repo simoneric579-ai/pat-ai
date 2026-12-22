@@ -76,7 +76,25 @@
 <section id="tab-scanner" class="tab space-y-4"><div><h1 class="text-2xl font-bold">Market Scanner</h1><p class="muted text-sm mt-1">Scan symbols using the configured Worker market feed.</p></div><div class="glass rounded-2xl p-4"><div class="flex flex-wrap gap-2 mb-4"><button class="btn" onclick="scanWatchlist()">Scan all watchlist pairs</button><span class="pill">XAUUSD · EURUSD · GBPUSD · USDJPY</span></div><div id="scannerResults" class="space-y-2 text-sm muted">No scan performed.</div></div></section>
 <section id="tab-strategy" class="tab space-y-4"><div><h1 class="text-2xl font-bold">AI Strategy Builder</h1><p class="muted text-sm mt-1">Configure a transparent rule-based SMC checklist.</p></div><div class="glass rounded-2xl p-4 grid md:grid-cols-2 gap-4"><div class="space-y-3"><label class="block text-xs muted">Strategy name<input id="strategyName" class="field mt-1" value="Patwin SMC Confluence"></label><label class="block text-xs muted">Higher timeframe<select id="htf" class="field mt-1"><option>H4</option><option selected>H1</option><option>D1</option></select></label><label class="block text-xs muted">Entry timeframe<select id="ltf" class="field mt-1"><option selected>M15</option><option>M5</option><option>M30</option></select></label><label class="block text-xs muted">Minimum confluence score<input id="minScore" type="number" min="1" max="5" value="3" class="field mt-1"></label><div class="space-y-2 text-sm"><label class="flex gap-2"><input type="checkbox" id="ruleStructure" checked> Structure alignment</label><label class="flex gap-2"><input type="checkbox" id="ruleOB" checked> Order block reaction</label><label class="flex gap-2"><input type="checkbox" id="ruleFVG" checked> Fair value gap</label><label class="flex gap-2"><input type="checkbox" id="ruleLiquidity" checked> Liquidity sweep</label><label class="flex gap-2"><input type="checkbox" id="ruleEngulf" checked> Engulfing confirmation</label></div><button class="btn" onclick="buildStrategy()">Build strategy rules</button></div><div class="zone min-h-48"><div class="font-semibold mb-2">Strategy specification</div><pre id="strategyOutput" class="text-xs whitespace-pre-wrap muted">Configure rules and build your strategy.</pre></div></div><p class="text-xs muted">This creates a checklist specification. It does not compile or deploy an Expert Advisor.</p></section>
 <section id="tab-risk" class="tab space-y-4"><div><h1 class="text-2xl font-bold">PropPass Guardrails</h1><p class="muted text-sm mt-1">Position sizing and drawdown planning.</p></div><div class="glass rounded-2xl p-4 grid md:grid-cols-2 gap-4"><div class="space-y-3"><label class="block text-xs muted">Account equity (USD)<input id="equity" class="field mt-1" type="number" value="1000"></label><label class="block text-xs muted">Risk per trade (%)<input id="riskPct" class="field mt-1" type="number" value="0.5" step="0.1" min="0.1" max="2"></label><label class="block text-xs muted">Stop distance (pips / points)<input id="stopDistance" class="field mt-1" type="number" value="30" min="0.1"></label><label class="block text-xs muted">Pip/point value per lot (USD)<input id="pipValue" class="field mt-1" type="number" value="10" min="0.01"></label><button class="btn" onclick="calculateRisk()">Calculate risk</button></div><div class="zone"><div class="muted text-xs">Maximum planned loss</div><div id="riskCash" class="text-3xl font-bold mt-2">$—</div><div class="muted text-xs mt-4">Indicative position size</div><div id="lotSize" class="text-2xl font-bold mt-1">— lots</div><p id="riskNote" class="muted text-xs mt-4">Confirm contract specifications with your broker. This calculator does not place orders.</p></div></div></section>
-<section id="tab-bridge" class="tab space-y-4"><div><h1 class="text-2xl font-bold">MT5 & Cloud Bridge</h1><p class="muted text-sm mt-1">Connection configuration and honest integration status.</p></div><div class="glass rounded-2xl p-4 space-y-3"><div class="flex justify-between"><span class="font-semibold">Cloudflare market-data bridge</span><span class="text-emerald-300 text-xs">Configured</span></div><div class="text-xs muted break-all" id="bridgeUrl"></div><div class="border-t border-white/10 pt-3 flex justify-between"><span class="font-semibold">MT5 execution</span><span class="text-amber-300 text-xs">Not connected</span></div><p class="text-sm muted">This web terminal currently reads market data from your Worker. Live MT5 execution requires a separately deployed authenticated execution bridge or MT5 EA, plus broker/account authorization. No trades can be placed from this build.</p><div class="text-xs muted">Never enter your MT5 password or investor credentials into this page.</div></div></section>
+<section id="tab-bridge" class="tab space-y-4">
+<div><h1 class="text-2xl font-bold">MT5 Sync</h1><p class="muted text-sm mt-1">MetaApi connection and terminal synchronization status.</p></div>
+<div class="glass rounded-2xl p-4 space-y-4">
+ <div class="flex flex-wrap items-center justify-between gap-3"><div><div class="font-semibold">Headway MT5 · MetaApi</div><div class="text-xs muted mt-1">Account ID ending …769d062</div></div><span id="mt5SyncBadge" class="pill">Checking status…</span></div>
+ <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+  <div class="zone"><div class="muted">WebSocket</div><b id="mt5Socket">—</b></div>
+  <div class="zone"><div class="muted">Broker connection</div><b id="mt5Broker">—</b></div>
+  <div class="zone"><div class="muted">Authenticated</div><b id="mt5Auth">—</b></div>
+  <div class="zone"><div class="muted">Terminal sync</div><b id="mt5Terminal">—</b></div>
+  <div class="zone"><div class="muted">Orders sync</div><b id="mt5Orders">—</b></div>
+  <div class="zone"><div class="muted">Deals sync</div><b id="mt5Deals">—</b></div>
+ </div>
+ <div class="zone space-y-2"><div class="muted">Connection stage</div><b id="mt5Stage">Not checked</b><div class="muted">Last server event</div><span id="mt5Event">—</span><div class="muted">Last update</div><span id="mt5Updated">—</span></div>
+ <div id="mt5Error" class="text-xs text-amber-300 break-words">Status has not been checked.</div>
+ <div class="flex flex-wrap gap-2"><button id="mt5ConnectBtn" class="btn" type="button" onclick="connectMetaApiSync()">Connect / restart sync</button><button class="btn" type="button" onclick="refreshMetaApiSync()">Refresh status</button></div>
+ <p class="text-xs muted">This panel verifies connection only. It does not place trades. Live execution stays disabled until broker authentication, full terminal synchronization and risk checks are independently verified.</p>
+</div>
+<div class="glass rounded-2xl p-4 space-y-2"><div class="font-semibold">Cloudflare Worker</div><div class="text-xs muted break-all" id="bridgeUrl"></div><div class="text-xs muted">Never enter your MT5 password or investor credentials into this page.</div></div>
+</section>
 <section id="tab-settings" class="tab space-y-4"><div><h1 class="text-2xl font-bold">Settings</h1><p class="muted text-sm mt-1">Configure your Cloudflare Worker connection.</p></div><div class="glass rounded-2xl p-4 max-w-2xl space-y-3"><label class="block text-xs muted">Worker base URL<input id="workerInput" class="field mt-1" value="https://patwinai.simoneric579.workers.dev"></label><button class="btn" onclick="saveWorker()">Save & test connection</button><div class="text-xs muted">The URL is stored only in this browser. API keys must remain in Cloudflare Worker secrets, never in frontend code.</div><div id="settingsMessage" class="text-xs muted"></div></div></section>
 <section id="tab-chat" class="tab space-y-4">
  <div><h1 class="text-2xl font-bold">Patwin AI Chat</h1><p class="muted text-sm mt-1">Ask the connected AI about market structure, SMC concepts and your current chart context.</p></div>
@@ -95,8 +113,8 @@
 <footer class="text-[10px] muted text-center py-4">PATWIN AI · Independent analysis software · Trading involves substantial risk.</footer>
 </main></div>
 <script>
-const DEFAULT_WORKER='https://patwinai.simoneric579.workers.dev';
-let worker=localStorage.getItem('patwin_worker')||DEFAULT_WORKER, symbol='XAUUSD', timeframe='1h', candles=[], analysis=null, overlays={ob:true,fvg:true,liq:true};
+const DEFAULT_WORKER='https://pat-ai.simoneric579.workers.dev/';
+let worker=(localStorage.getItem('patwin_worker')||DEFAULT_WORKER).replace(/\/$/,''), symbol='XAUUSD', timeframe='1h', candles=[], analysis=null, overlays={ob:true,fvg:true,liq:true};
 const $=id=>document.getElementById(id);
 function toggleMenu(){ $('sidebar').classList.toggle('open');$('scrim').classList.toggle('show');$('scrim').classList.toggle('hidden'); }
 function setWorkerStatus(ok,msg){$('workerDot').className='status-dot '+(ok?'ok':'err');$('workerStatus').textContent=msg;$('workerHost').textContent=worker;}
@@ -126,7 +144,7 @@ function runAnalysisCore(){// analysis is recalculated by the market data pipeli
 function addChatMessage(role,text){const box=$('chatMessages'),el=document.createElement('div');el.className='zone max-w-[95%] whitespace-pre-wrap break-words '+(role==='user'?'ml-auto border-cyan-500/30':'');const label=document.createElement('div');label.className='text-[10px] uppercase tracking-wider muted mb-1';label.textContent=role==='user'?'You':'Patwin AI';const body=document.createElement('div');body.textContent=text;el.append(label,body);box.appendChild(el);box.scrollTop=box.scrollHeight;return el;}
 async function sendChatMessage(message){const send=$('chatSend'),status=$('chatStatus');send.disabled=true;status.textContent='Thinking…';const pending=addChatMessage('assistant','Patwin AI is preparing a response…');try{const response=await fetch(worker+'/chat',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({message,symbol:$('topSymbol').value,timeframe,context:{marketPrice:$('priceKpi').textContent,marketBias:$('bias').textContent,structure:$('structureKpi').textContent}})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||data.message||('Chat service returned HTTP '+response.status));const answer=data.reply??data.response??data.answer??data.text??data.message??data.output?.text??data.candidates?.[0]?.content?.parts?.map(p=>p.text).join('\\n');if(typeof answer!=='string'||!answer.trim())throw new Error('The chat endpoint responded, but no readable answer field was returned.');pending.lastChild.textContent=answer;status.textContent='Connected';}catch(error){pending.lastChild.textContent='I could not reach the AI chat service: '+error.message+'\\nCheck that the Worker /chat route accepts POST requests and allows this app origin.';status.textContent='Unavailable';}finally{send.disabled=false;}}
 $('chatForm').addEventListener('submit',event=>{event.preventDefault();const input=$('chatInput'),message=input.value.trim();if(!message)return;addChatMessage('user',message);input.value='';sendChatMessage(message);});
-const API_BASE = 'https://patwin-ai.simoneric579.workers.dev';
+const API_BASE = worker;
 
 async function scanChartWithBackend(file, pair, timeframeValue) {
   const formData = new FormData();
@@ -196,7 +214,26 @@ async function analyzeUploadedChart() {
   }
 }
 
-async function init(){$('workerInput').value=worker;$('bridgeUrl').textContent=worker;$('workerHost').textContent=worker;await testWorker();await loadMarket();calculateRisk();buildStrategy();setInterval(loadMarket,60000);}
+function setSyncValue(id,value){$(id).textContent=value===true?'YES':value===false?'NO':(value??'—');}
+function renderMetaApiSync(s){
+ setSyncValue('mt5Socket',s.connected);setSyncValue('mt5Broker',s.connectedToBroker);setSyncValue('mt5Auth',s.authenticated);setSyncValue('mt5Terminal',s.terminalSynchronized);setSyncValue('mt5Orders',s.ordersSynchronized);setSyncValue('mt5Deals',s.dealsSynchronized);
+ $('mt5Stage').textContent=s.connectionStage||'unknown';$('mt5Event').textContent=s.lastServerEvent||s.lastServerError||'No server event yet';$('mt5Updated').textContent=s.lastEventAt?new Date(s.lastEventAt).toLocaleString():'—';
+ const ready=s.synchronized===true&&s.connectedToBroker===true&&s.authenticated===true&&s.terminalSynchronized===true;
+ $('mt5SyncBadge').textContent=ready?'SYNCHRONIZED':'NOT SYNCHRONIZED';$('mt5SyncBadge').style.color=ready?'#6ee7b7':'#fbbf24';
+ $('mt5Error').textContent=ready?'Terminal synchronized. This confirms data sync only; execution safety checks remain separate.':(s.error||s.provisioningError||'Waiting for MetaApi authentication and terminal synchronization.');
+}
+async function refreshMetaApiSync(){
+ $('mt5Error').textContent='Checking MetaApi sync status…';
+ try{const s=await api('/api/mt5/sync/status');renderMetaApiSync(s);return s;}
+ catch(e){$('mt5SyncBadge').textContent='STATUS ERROR';$('mt5Error').textContent='Could not load sync status: '+e.message;return null;}
+}
+async function connectMetaApiSync(){
+ const b=$('mt5ConnectBtn');b.disabled=true;b.textContent='Connecting…';$('mt5Error').textContent='Requesting MetaApi connection…';
+ try{const s=await api('/api/mt5/sync/connect');renderMetaApiSync(s);await new Promise(r=>setTimeout(r,1500));await refreshMetaApiSync();}
+ catch(e){$('mt5Error').textContent='Connect request failed: '+e.message;}
+ finally{b.disabled=false;b.textContent='Connect / restart sync';}
+}
+async function init(){$('workerInput').value=worker;$('bridgeUrl').textContent=worker;$('workerHost').textContent=worker;await testWorker();await refreshMetaApiSync();await loadMarket();calculateRisk();buildStrategy();setInterval(loadMarket,60000);}
 window.addEventListener('resize',drawChart);if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));init();lucide.createIcons();
 </script>
 </body></html>

@@ -35,6 +35,12 @@ type SyncStatus = {
   lastServerError?: string | null;
   closeCode?: number | null;
   closeReason?: string | null;
+  accountRegion?: string | null;
+  accountState?: string | null;
+  accountConnectionStatus?: string | null;
+  configuredRegionHost?: string | null;
+  provisioningCheckedAt?: string | null;
+  provisioningError?: string | null;
 };
 
 const EMPTY_STATUS: SyncStatus = {
@@ -203,8 +209,52 @@ export class MetaApiSyncDurableObject {
     }
   }
 
+  private async checkProvisioningAccount() {
+    const token = this.env.METAAPI_TOKEN;
+    const accountId = this.env.METAAPI_ACCOUNT_ID;
+    if (!token || !accountId) return;
+    const configuredRegionHost = (() => {
+      try { return new URL(this.env.METAAPI_REGION_URL || "https://mt-client-api-v1.london.agiliumtrade.ai").hostname; }
+      catch { return null; }
+    })();
+    try {
+      const response = await fetch("https://mt-provisioning-api-v1.agiliumtrade.agiliumtrade.ai/users/current/accounts/" + encodeURIComponent(accountId), {
+        method: "GET",
+        headers: { "auth-token": token, "Accept": "application/json" },
+      });
+      const body = await response.json().catch(() => ({})) as Record<string, unknown>;
+      if (!response.ok) {
+        const detail = String(body.message || body.error || ("HTTP " + response.status)).slice(0, 220);
+        await this.save({
+          configuredRegionHost,
+          provisioningCheckedAt: new Date().toISOString(),
+          provisioningError: detail,
+        });
+        return;
+      }
+      const region = typeof body.region === "string" ? body.region : null;
+      const state = typeof body.state === "string" ? body.state : null;
+      const connectionStatus = typeof body.connectionStatus === "string" ? body.connectionStatus : null;
+      await this.save({
+        accountRegion: region,
+        accountState: state,
+        accountConnectionStatus: connectionStatus,
+        configuredRegionHost,
+        provisioningCheckedAt: new Date().toISOString(),
+        provisioningError: null,
+      });
+    } catch (error) {
+      await this.save({
+        configuredRegionHost,
+        provisioningCheckedAt: new Date().toISOString(),
+        provisioningError: error instanceof Error ? error.message.slice(0, 220) : "Provisioning API request failed.",
+      });
+    }
+  }
+
   private async connect() {
     await this.load();
+    await this.checkProvisioningAccount();
     if (!this.env.METAAPI_TOKEN || !this.env.METAAPI_ACCOUNT_ID) {
       await this.save({ connected: false, connectedToBroker: false, authenticated: false, synchronized: false, error: "MetaApi token or account ID is missing." });
       return this.status;

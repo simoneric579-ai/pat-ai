@@ -92,6 +92,8 @@ class MetaApiTcpWebSocket {
   static async connect(raw: string, onStage: (stage: string) => Promise<void>) {
     const url = new URL(raw);
     if (url.protocol !== "wss:") throw new Error("MetaApi streaming requires wss://.");
+    // Workers fetch-based WebSocket upgrades require https://, not wss://.
+    url.protocol = "https:";
     await onStage("websocket_handshake");
     // Use Workers' documented fetch-based outbound WebSocket upgrade. This
     // exposes the HTTP handshake response when the upstream rejects it,

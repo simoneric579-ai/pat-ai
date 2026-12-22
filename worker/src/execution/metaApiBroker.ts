@@ -189,20 +189,6 @@ export class MetaApiBroker {
     return this.dealsByOrder(orderId);
   }
 
-  async modifyPositionForAccount(
-    accountId: string, positionId: string, stopLoss: number, takeProfit: number
-  ): Promise<MetaApiTradeResult> {
-    this.assertAccount(accountId);
-    return this.modifyPosition(positionId, stopLoss, takeProfit);
-  }
-
-  async closePositionForAccount(
-    accountId: string, positionId: string
-  ): Promise<MetaApiTradeResult> {
-    this.assertAccount(accountId);
-    return this.closePosition(positionId);
-  }
-
   // --- Write methods (double-gated) ---
 
   async submitMarketOrder(input: {
@@ -238,33 +224,32 @@ export class MetaApiBroker {
     return this.parseTradeResult(data);
   }
 
-  async modifyPosition(positionId: string, stopLoss: number, takeProfit: number): Promise<MetaApiTradeResult> {
+  async modifyPosition(positionId: string, stopLoss: number, takeProfit: number): Promise<MetaApiTradeResult>;
+  async modifyPosition(accountId: string, positionId: string, stopLoss: number, takeProfit: number): Promise<MetaApiTradeResult>;
+  async modifyPosition(a: string, b: string | number, c: number, d?: number): Promise<MetaApiTradeResult> {
+    const accountScoped = d !== undefined;
+    if (accountScoped) this.assertAccount(a);
+    const positionId = accountScoped ? String(b) : a;
+    const stopLoss = accountScoped ? c : Number(b);
+    const takeProfit = accountScoped ? Number(d) : c;
     this.assertWriteAuthorized();
-
     const data = await this.request("/trade", {
       method: "POST",
-      body: JSON.stringify({
-        actionType: "POSITION_MODIFY",
-        positionId,
-        stopLoss,
-        takeProfit,
-      }),
+      body: JSON.stringify({ actionType: "POSITION_MODIFY", positionId, stopLoss, takeProfit }),
     });
-
     return this.parseTradeResult(data);
   }
 
-  async closePosition(positionId: string): Promise<MetaApiTradeResult> {
+  async closePosition(positionId: string): Promise<MetaApiTradeResult>;
+  async closePosition(accountId: string, positionId: string): Promise<MetaApiTradeResult>;
+  async closePosition(a: string, b?: string): Promise<MetaApiTradeResult> {
+    if (b !== undefined) this.assertAccount(a);
+    const positionId = b ?? a;
     this.assertWriteAuthorized();
-
     const data = await this.request("/trade", {
       method: "POST",
-      body: JSON.stringify({
-        actionType: "POSITION_CLOSE_ID",
-        positionId,
-      }),
+      body: JSON.stringify({ actionType: "POSITION_CLOSE_ID", positionId }),
     });
-
     return this.parseTradeResult(data);
   }
 }

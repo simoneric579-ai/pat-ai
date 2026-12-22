@@ -160,6 +160,43 @@
   }
 
 
+
+  async function refreshMetaApiSync() {
+    const put=(id,value)=>{const el=$(id);if(el)el.textContent=value==null||value===""?"—":String(value);};
+    put("mt5SyncState","CHECKING");
+    try {
+      const response=await fetch("/api/mt5/sync/status",{cache:"no-store"});
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error||"MT5 sync status unavailable");
+      const flag=v=>v===true?"CONNECTED":v===false?"NOT CONNECTED":"UNKNOWN";
+      put("mt5SyncConnected",flag(data.connected));
+      put("mt5SyncBroker",flag(data.connectedToBroker));
+      put("mt5SyncAuth",flag(data.authenticated));
+      put("mt5SyncTerminal",flag(data.terminalSynchronized));
+      put("mt5SyncOrders",flag(data.ordersSynchronized));
+      put("mt5SyncDeals",flag(data.dealsSynchronized));
+      put("mt5SyncStage",data.connectionStage||data.stage||"—");
+      put("mt5SyncEvent",data.lastEventAt||"No server event received");
+      put("mt5SyncError",data.error||"No reported error");
+      put("mt5SyncState",data.synchronized===true&&data.connectedToBroker===true&&data.authenticated===true&&data.terminalSynchronized===true?"SYNCHRONIZED":"NOT SYNCHRONIZED");
+      const raw=$("mt5SyncRaw");if(raw)raw.textContent=JSON.stringify(data,null,2);
+    } catch(error) {put("mt5SyncState","STATUS ERROR");put("mt5SyncError",error.message||"Could not read MT5 sync status");}
+  }
+  async function connectMetaApiSync() {
+    const button=$("mt5SyncConnectBtn");if(button){button.disabled=true;button.textContent="Connecting…";}
+    try {
+      const response=await fetch("/api/mt5/sync/connect",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+      const data=await response.json();if(!response.ok)throw new Error(data.error||"MetaApi sync connection request failed");
+      setTimeout(refreshMetaApiSync,1500);setTimeout(refreshMetaApiSync,5000);
+    } catch(error) {const el=$("mt5SyncError");if(el)el.textContent=error.message||"Connection request failed";refreshMetaApiSync();}
+    finally {if(button){button.disabled=false;button.textContent="Connect / Restart Sync";}}
+  }
+  window.refreshMetaApiSync=refreshMetaApiSync;
+  document.addEventListener("click",event=>{
+    if(event.target.closest("#mt5SyncRefreshBtn"))refreshMetaApiSync();
+    if(event.target.closest("#mt5SyncConnectBtn"))connectMetaApiSync();
+  });
+
   const GROWTH_KEY = "patwin_flip_growth_v1";
   const GROWTH_START = 2.69, GROWTH_TARGET = 15, GROWTH_RISK_PCT = 10;
   function growthState() {

@@ -1,0 +1,224 @@
+/**
+ * Persistent MetaApi Socket.IO synchronization client.
+ *
+ * This Durable Object is the one-account streaming connection used to prove
+ * terminal synchronization. REST account reads alone never set synchronized=true.
+ */
+interface SyncStorage {
+  get<T = unknown>(key: string): Promise<T | undefined>;
+  put<T>(key: string, value: T): Promise<void>;
+  setAlarm(scheduledTime: number | Date): Promise<void>;
+}
+interface SyncState {
+  storage: SyncStorage;
+}
+interface SyncEnv {
+  METAAPI_TOKEN?: string;
+  METAAPI_ACCOUNT_ID?: string;
+  METAAPI_REGION_URL?: string;
+}
+type SyncStatus = {
+  configured: boolean;
+  connected: boolean;
+  connectedToBroker: boolean;
+  authenticated: boolean;
+  synchronized: boolean;
+  ordersSynchronized: boolean;
+  dealsSynchronized: boolean;
+  accountId: string | null;
+  lastEventAt: string | null;
+  synchronizedAt: string | null;
+  error: string | null;
+};
+
+const EMPTY_STATUS: SyncStatus = {
+  configured: false, connected: false, connectedToBroker: false,
+  authenticated: false, synchronized: false, ordersSynchronized: false,
+  dealsSynchronized: false, accountId: null, lastEventAt: null,
+  synchronizedAt: null, error: "MetaApi synchronization has not started.",
+};
+
+export class MetaApiSyncDurableObject {
+  private socket: WebSocket | null = null;
+  private namespaceConnected = false;
+  private subscribeRequestId = "";
+  private synchronizeRequestId = "";
+  private status: SyncStatus = { ...EMPTY_STATUS };
+
+  constructor(private readonly state: SyncState, private readonly env: SyncEnv) {}
+
+  private async save(patch: Partial<SyncStatus>) {
+    this.status = {
+      ...this.status, ...patch,
+      configured: !!(this.env.METAAPI_TOKEN && this.env.METAAPI_ACCOUNT_ID),
+      accountId: this.env.METAAPI_ACCOUNT_ID || null,
+      lastEventAt: new Date().toISOString(),
+    };
+    await this.state.storage.put("metaapi-sync-status", this.status);
+  }
+
+  private async load() {
+    const stored = await this.state.storage.get<SyncStatus>("metaapi-sync-status");
+    if (stored) this.status = stored;
+    this.status = {
+      ...EMPTY_STATUS, ...this.status,
+      configured: !!(this.env.METAAPI_TOKEN && this.env.METAAPI_ACCOUNT_ID),
+      accountId: this.env.METAAPI_ACCOUNT_ID || null,
+    };
+    return this.status;
+  }
+
+  private sendEvent(event: string, payload: Record<string, unknown>) {
+    if (!this.socket || this.socket.readyState !== WebSocket.OPEN || !this.namespaceConnected) {
+      throw new Error("MetaApi streaming socket is not ready.");
+    }
+    this.socket.send("42" + JSON.stringify([event, payload]));
+  }
+
+  private processSocketMessage(raw: string) {
+    // Engine.IO may combine multiple packets in one WebSocket frame.
+    for (const packet of raw.split("\x1e")) {
+      if (!packet) continue;
+      if (packet.startsWith("0")) {
+        // Engine.IO open packet. Establish the Socket.IO namespace.
+        if (this.socket?.readyState === WebSocket.OPEN) this.socket.send("40");
+        continue;
+      }
+      if (packet === "2") {
+        this.socket?.send("3");
+        continue;
+      }
+      if (packet.startsWith("1")) {
+        this.namespaceConnected = false;
+        void this.save({ connected: false, connectedToBroker: false, authenticated: false, synchronized: false, error: "MetaApi Socket.IO session closed." });
+        continue;
+      }
+      if (packet.startsWith("40")) {
+        this.namespaceConnected = true;
+        this.subscribeRequestId = crypto.randomUUID();
+        this.sendEvent("request", {
+          accountId: this.env.METAAPI_ACCOUNT_ID,
+          type: "subscribe",
+          requestId: this.subscribeRequestId,
+        });
+        continue;
+      }
+      if (packet.startsWith("42")) {
+        let message: unknown;
+        try { message = JSON.parse(packet.slice(2)); } catch { continue; }
+        if (!Array.isArray(message) || typeof message[0] !== "string") continue;
+        const event = message[0];
+        const data = message[1] && typeof message[1] === "object" ? message[1] as Record<string, unknown> : {};
+        if (event === "synchronization") {
+          const type = String(data.type || "");
+          if (type === "authenticated") {
+            void this.save({ authenticated: true, error: null });
+            this.synchronizeRequestId = crypto.randomUUID();
+            this.sendEvent("request", {
+              accountId: this.env.METAAPI_ACCOUNT_ID,
+              type: "synchronize",
+              requestId: this.synchronizeRequestId,
+              // Start with a bounded recent history window; the SDK sync events
+              // still have to confirm that orders and deals finished syncing.
+              timestamps: { start: new Date(Date.now() - 7 * 86400_000).toISOString() },
+            });
+          } else if (type === "status") {
+            const connected = data.connected === true;
+            const authenticated = data.authenticated === true;
+            void this.save({
+              connected,
+              connectedToBroker: connected && authenticated,
+              authenticated: this.status.authenticated || authenticated,
+              synchronized: false,
+              error: connected ? null : "MetaApi terminal is not connected to the broker.",
+            });
+          } else if (type === "orderSynchronizationFinished") {
+            void this.save({ ordersSynchronized: true });
+            this.refreshSynchronizedFlag();
+          } else if (type === "dealSynchronizationFinished") {
+            void this.save({ dealsSynchronized: true });
+            this.refreshSynchronizedFlag();
+          }
+        } else if (event === "processingError") {
+          const messageText = String(data.message || data.error || "MetaApi synchronization error").slice(0, 240);
+          void this.save({ synchronized: false, error: messageText });
+        }
+        continue;
+      }
+      if (packet.startsWith("44")) {
+        void this.save({ synchronized: false, error: "MetaApi Socket.IO namespace connection failed." });
+      }
+    }
+  }
+
+  private refreshSynchronizedFlag() {
+    const synchronized =
+      this.status.connectedToBroker &&
+      this.status.authenticated &&
+      this.status.ordersSynchronized &&
+      this.status.dealsSynchronized;
+    if (synchronized && !this.status.synchronized) {
+      void this.save({ synchronized: true, synchronizedAt: new Date().toISOString(), error: null });
+    }
+  }
+
+  private async connect() {
+    await this.load();
+    if (!this.env.METAAPI_TOKEN || !this.env.METAAPI_ACCOUNT_ID) {
+      await this.save({ connected: false, connectedToBroker: false, authenticated: false, synchronized: false, error: "MetaApi token or account ID is missing." });
+      return this.status;
+    }
+    if (this.socket && (this.socket.readyState === WebSocket.OPEN || this.socket.readyState === WebSocket.CONNECTING)) {
+      return this.status;
+    }
+    const base = (this.env.METAAPI_REGION_URL || "https://mt-client-api-v1.london.agiliumtrade.ai")
+      .replace(/^https:/, "wss:").replace(/^http:/, "ws:").replace(/\/+$/, "");
+    const url = base + "/ws/?EIO=4&transport=websocket&auth-token=" + encodeURIComponent(this.env.METAAPI_TOKEN);
+    await this.save({
+      connected: false, connectedToBroker: false, authenticated: false,
+      synchronized: false, ordersSynchronized: false, dealsSynchronized: false,
+      synchronizedAt: null, error: null,
+    });
+    try {
+      const socket = new WebSocket(url);
+      this.socket = socket;
+      socket.addEventListener("message", event => {
+        if (typeof event.data === "string") this.processSocketMessage(event.data);
+      });
+      socket.addEventListener("error", () => {
+        void this.save({ connected: false, connectedToBroker: false, synchronized: false, error: "MetaApi streaming WebSocket error." });
+      });
+      socket.addEventListener("close", () => {
+        this.namespaceConnected = false;
+        this.socket = null;
+        void this.save({ connected: false, connectedToBroker: false, authenticated: false, synchronized: false, error: "MetaApi streaming connection closed; reconnect scheduled." });
+        void this.state.storage.setAlarm(Date.now() + 10_000);
+      });
+      await this.state.storage.setAlarm(Date.now() + 60_000);
+    } catch (error) {
+      await this.save({ connected: false, connectedToBroker: false, synchronized: false, error: error instanceof Error ? error.message.slice(0, 240) : "Unable to open MetaApi streaming connection." });
+      await this.state.storage.setAlarm(Date.now() + 10_000);
+    }
+    return this.status;
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    if (url.pathname === "/connect" && request.method === "POST") {
+      const status = await this.connect();
+      return Response.json(status, { headers: { "Cache-Control": "no-store" } });
+    }
+    if (url.pathname === "/status" && request.method === "GET") {
+      return Response.json(await this.load(), { headers: { "Cache-Control": "no-store" } });
+    }
+    return new Response("Not found", { status: 404 });
+  }
+
+  async alarm(): Promise<void> {
+    if (!this.socket || this.socket.readyState === WebSocket.CLOSED) {
+      await this.connect();
+    } else {
+      await this.state.storage.setAlarm(Date.now() + 60_000);
+    }
+  }
+}

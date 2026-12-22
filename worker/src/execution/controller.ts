@@ -2,6 +2,7 @@ import { MetaApiBroker } from "./metaApiBroker";
 import type { D1Database } from "./d1Ledger";
 import { refreshAccountMonitor } from "./accountMonitor";
 import { checkNewsGate, type NewsEvent } from "./newsGate";
+import { evaluatePreOrderGates, type BrokerSnapshot, type AccountPolicy } from "./preOrderChecks";
 
 export interface ControlledExecutionEnv {
   MT5_EXECUTION_SECRET?: string;
@@ -43,6 +44,8 @@ export interface InstructionPreflightResult {
   news?: Awaited<ReturnType<typeof checkNewsGate>>;
   reason: string;
   marginEstimateUsc?: number;
+  finalVolumeLots?: number;
+  preOrderGate?: ReturnType<typeof evaluatePreOrderGates>;
 }
 
 async function constantTimeSecretMatch(provided: string, expected: string): Promise<boolean> {
@@ -177,6 +180,29 @@ export async function executeControlledTrade(
     return { status: "PREFLIGHT_BLOCKED", brokerOrderSubmitted: false, executable: false, signalId: ix.signalId, reason: "Execution dependencies are incomplete." };
   }
 
+  // Every execution path requires fresh account-scoped streaming evidence.
+  let syncStatus: any;
+  try {
+    const binding = deps.env.METAAPI_SYNC;
+    if (!binding) throw new Error("Persistent MetaApi synchronization binding is missing.");
+    const syncId = binding.idFromName("headway-real-cent");
+    const response = await binding.get(syncId).fetch("https://metaapi-sync/status");
+    if (!response.ok) throw new Error("MetaApi synchronization status is unavailable.");
+    syncStatus = await response.json();
+    const age = Date.now() - Date.parse(String(syncStatus?.lastEventAt || ""));
+    if (syncStatus?.accountId !== deps.env.METAAPI_ACCOUNT_ID ||
+        syncStatus?.synchronized !== true ||
+        syncStatus?.connectedToBroker !== true ||
+        syncStatus?.authenticated !== true ||
+        syncStatus?.terminalSynchronized !== true ||
+        !Number.isFinite(age) || age < 0 || age > 45_000) {
+      throw new Error("MetaApi terminal synchronization is not verified and fresh.");
+    }
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "MetaApi synchronization check failed.";
+    return { status: "PREFLIGHT_BLOCKED", brokerOrderSubmitted: false, executable: false, signalId: ix.signalId, reason };
+  }
+
   let monitor: Awaited<ReturnType<typeof refreshAccountMonitor>>;
   try {
     monitor = await refreshAccountMonitor(deps.db, deps.broker);
@@ -199,8 +225,23 @@ export async function executeControlledTrade(
   }
 
   let marginEstimateUsc: number;
+  let preOrderGate: ReturnType<typeof evaluatePreOrderGates>;
   try {
-    const quote = await deps.broker.price(ix.symbol);
+    const [acct, positions, quote, spec, riskState] = await Promise.all([
+      deps.broker.account(),
+      deps.broker.positions(),
+      deps.broker.price(ix.symbol),
+      deps.broker.specification(ix.symbol),
+      deps.db.prepare(`SELECT allocated_capital_usc, excluded_credit_usc,
+        allocation_equity_usc, allocation_daily_start_usc, allocation_peak_usc,
+        max_risk_pct_per_trade, max_daily_dd_pct, max_total_dd_pct,
+        kill_switch_active, kill_switch_reason
+        FROM account_execution_state WHERE account_key = 'headway-real-cent'`).first<any>(),
+    ]);
+    if (!riskState) throw new Error("Headway allocation policy row is missing.");
+    if (Number(riskState.kill_switch_active) === 1) {
+      throw new Error(String(riskState.kill_switch_reason || "Headway allocation kill switch is active."));
+    }
     const entry = ix.side === "BUY" ? Number(quote?.ask) : Number(quote?.bid);
     if (!Number.isFinite(entry) || entry <= 0) {
       throw new Error("MetaApi returned an invalid entry quote for margin calculation.");
@@ -211,6 +252,62 @@ export async function executeControlledTrade(
       volume: ix.requestedVolumeLots,
       openPrice: entry,
     });
+    const snapshot: BrokerSnapshot = {
+      connected: syncStatus.connectedToBroker === true,
+      synchronized: syncStatus.synchronized === true && syncStatus.terminalSynchronized === true,
+      balance: Number(acct?.balance),
+      credit: Number(acct?.credit ?? 0),
+      equity: Number(acct?.equity),
+      freeMargin: Number(acct?.freeMargin),
+      openPositions: (Array.isArray(positions) ? positions : []).map((p: any) => ({
+        id: String(p.id ?? p.ticket ?? ""),
+        symbol: String(p.symbol ?? ""),
+        volume: Number(p.volume),
+        type: String(p.type ?? ""),
+      })),
+      price: { bid: Number(quote?.bid), ask: Number(quote?.ask), time: quote?.time },
+      spec: {
+        point: Number(spec?.point),
+        tickSize: Number(spec?.tickSize),
+        tickValue: Number(spec?.tickValue),
+        minVolume: Number(spec?.minVolume),
+        maxVolume: Number(spec?.maxVolume),
+        volumeStep: Number(spec?.volumeStep),
+        stopsLevel: Number(spec?.stopsLevel ?? 0),
+      },
+    };
+    const allocationEquity = Number(riskState.allocation_equity_usc);
+    const policy: AccountPolicy = {
+      allocatedCapitalUsc: Number(riskState.allocated_capital_usc),
+      allocationEquityUsc: allocationEquity,
+      excludedCreditUsc: Number(riskState.excluded_credit_usc),
+      allocationDailyStartUsc: Number(riskState.allocation_daily_start_usc ?? allocationEquity),
+      allocationPeakUsc: Number(riskState.allocation_peak_usc ?? allocationEquity),
+      maxRiskPctPerTrade: Number(riskState.max_risk_pct_per_trade),
+      maxDailyDdPct: Number(riskState.max_daily_dd_pct),
+      maxTotalDdPct: Number(riskState.max_total_dd_pct),
+      maxOpenPositions: 3,
+      maxSpreadPoints: 80,
+      maxQuoteAgeMs: 5_000,
+      minMarginBufferRatio: 0.30,
+    };
+    preOrderGate = evaluatePreOrderGates({
+      side: ix.side,
+      stopLoss: ix.stopLoss,
+      takeProfit: ix.takeProfit,
+      requestedVolumeLots: ix.requestedVolumeLots,
+      estimatedRequiredMarginUsc: marginEstimateUsc,
+      snap: snapshot,
+      news: { healthy: news.healthy, blackoutActive: news.blackoutActive, reason: news.reason },
+      policy,
+    });
+    if (!preOrderGate.ok) {
+      return {
+        status: "PREFLIGHT_BLOCKED", brokerOrderSubmitted: false, executable: false,
+        signalId: ix.signalId, monitor, news, marginEstimateUsc, preOrderGate,
+        reason: preOrderGate.reason,
+      };
+    }
   } catch (error) {
     const reason = error instanceof Error ? error.message : "Server-side margin estimation failed.";
     await deps.onAlert("Patwin execution blocked: margin estimation failed: " + reason);
@@ -229,6 +326,8 @@ export async function executeControlledTrade(
     monitor,
     news,
     marginEstimateUsc,
-    reason
+    finalVolumeLots: preOrderGate.ok ? preOrderGate.finalVolume : undefined,
+    preOrderGate,
+    reason: "Verified MetaApi synchronization, account monitor, news gate, live broker snapshot, contract specification, margin check and 1% allocation risk sizing passed. Durable reservation and verified fill/protection lifecycle are not yet enabled; no order was submitted."
   };
 }

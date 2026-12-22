@@ -60,6 +60,12 @@ const EMPTY_STATUS: SyncStatus = {
 
 import { connect as connectTcp } from "cloudflare:sockets";
 
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try { return await Promise.race([promise, new Promise<T>((_, reject) => { timer = setTimeout(() => reject(new Error(label + " timed out after " + ms + "ms.")), ms); })]); }
+  finally { if (timer !== undefined) clearTimeout(timer); }
+}
+
 class MetaApiTcpWebSocket {
   static readonly CONNECTING = 0; static readonly OPEN = 1; static readonly CLOSING = 2; static readonly CLOSED = 3;
   readyState = MetaApiTcpWebSocket.CONNECTING;
@@ -105,10 +111,17 @@ class MetaApiTcpWebSocket {
       }
     }await this.finish(1006,"MetaApi TCP stream ended.");
   }
-  static async connect(raw:string) {
+  static async connect(raw:string, onStage:(stage:string)=>Promise<void>) {
     const u=new URL(raw);if(u.protocol!=="wss:")throw new Error("MetaApi streaming requires wss://.");
     const c=new MetaApiTcpWebSocket(),tcp=connectTcp({hostname:u.hostname,port:Number(u.port||443)},{secureTransport:"on",allowHalfOpen:true});c.tcp=tcp;
-    await tcp.opened;c.reader=tcp.readable.getReader();c.writer=tcp.writable.getWriter();await c.handshake(u);c.readyState=MetaApiTcpWebSocket.OPEN;c.emit("open",{});void c.readFrames().catch(e=>c.fail(e));return c;
+    try {
+      await onStage("tcp_connecting");
+      await withTimeout(tcp.opened, 12000, "MetaApi TCP/TLS connection");
+      c.reader=tcp.readable.getReader();c.writer=tcp.writable.getWriter();
+      await onStage("websocket_handshake");
+      await withTimeout(c.handshake(u), 12000, "MetaApi WebSocket handshake");
+      c.readyState=MetaApiTcpWebSocket.OPEN;c.emit("open",{});void c.readFrames().catch(e=>c.fail(e));return c;
+    } catch (error) { try { await tcp.close(); } catch {} throw error; }
   }
 }
 
@@ -376,7 +389,7 @@ export class MetaApiSyncDurableObject {
       synchronizedAt: null, error: null, connectionStage: "opening_websocket",
     });
     try {
-      const socket = await MetaApiTcpWebSocket.connect(url);
+      const socket = await MetaApiTcpWebSocket.connect(url, stage => this.save({ connectionStage: stage, error: null }));
       socket.addEventListener("open", () => {
         void this.save({ connectionStage: "websocket_open", error: null });
       });
@@ -398,7 +411,7 @@ export class MetaApiSyncDurableObject {
       });
       await this.state.storage.setAlarm(Date.now() + 60_000);
     } catch (error) {
-      await this.save({ connected: false, connectedToBroker: false, synchronized: false, error: error instanceof Error ? error.message.slice(0, 240) : "Unable to open MetaApi streaming connection." });
+      await this.save({ connected: false, connectedToBroker: false, authenticated: false, synchronized: false, connectionStage: "websocket_connect_failed", error: error instanceof Error ? error.message.slice(0, 240) : "Unable to open MetaApi streaming connection." });
       await this.state.storage.setAlarm(Date.now() + 10_000);
     }
     return this.status;

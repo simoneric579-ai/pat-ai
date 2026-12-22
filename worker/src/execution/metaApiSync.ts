@@ -414,7 +414,7 @@ export class MetaApiSyncDurableObject {
       synchronizedAt: null, error: null, connectionStage: "opening_websocket",
     });
     try {
-      const socket = await MetaApiTcpWebSocket.connect(url, stage => this.save({ connectionStage: stage, error: null }));
+      const socket = await MetaApiTcpWebSocket.connect(url.toString(), stage => this.save({ connectionStage: stage, error: null }));
       socket.addEventListener("open", () => {
         void this.save({ connectionStage: "websocket_open", error: null });
       });

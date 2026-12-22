@@ -80,9 +80,9 @@ describe("pre-order risk gates", () => {
 
   it("halts when the isolated allocation breaches its own daily drawdown", () => {
     const p = policy();
-    p.allocationEquityUsc = 2.55;
-    p.allocationDailyStartUsc = 2.69;
-    p.allocationPeakUsc = 2.69;
+    p.allocationEquityUsc = 255.71;
+    p.allocationDailyStartUsc = 269.17;
+    p.allocationPeakUsc = 269.17;
     const result = evaluatePreOrderGates({
       side: "BUY", stopLoss: 99.9, takeProfit: 100.3,
       requestedVolumeLots: 1, estimatedRequiredMarginUsc: 0.1,
@@ -169,6 +169,19 @@ describe("MetaApi adapter authorization", () => {
       symbol: "XAUUSD", side: "BUY", volume: 0.01,
       stopLoss: 2000, takeProfit: 2010, clientId: "test-intent",
     })).rejects.toThrow("WRITE_BLOCKED");
+  });
+
+  it("implements account-scoped protection methods and rejects a mismatched account", async () => {
+    const broker = new MetaApiBroker({
+      METAAPI_TOKEN: "test-token",
+      METAAPI_ACCOUNT_ID: "headway-account",
+    });
+    await expect(broker.getPositionById("another-account", "position-1"))
+      .rejects.toThrow("METAAPI_ACCOUNT_MISMATCH");
+    await expect(broker.modifyPosition("another-account", "position-1", 99, 102))
+      .rejects.toThrow("METAAPI_ACCOUNT_MISMATCH");
+    await expect(broker.closePosition("another-account", "position-1"))
+      .rejects.toThrow("METAAPI_ACCOUNT_MISMATCH");
   });
 
   it("accepts a broker-confirmed placed response when both flags are enabled", async () => {

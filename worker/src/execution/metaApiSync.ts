@@ -326,8 +326,11 @@ export class MetaApiSyncDurableObject {
       const connectionStatus = typeof body.connectionStatus === "string" ? body.connectionStatus : null;
       const replicas = Array.isArray(body.accountReplicas) ? body.accountReplicas as Array<Record<string, unknown>> : [];
       const connectedReplica = replicas.find(replica => replica.state === "DEPLOYED" && replica.connectionStatus === "CONNECTED" && typeof replica._id === "string" && typeof replica.region === "string");
-      this.streamingAccountId = connectedReplica && typeof connectedReplica._id === "string" ? connectedReplica._id : accountId;
-      this.streamingRegion = connectedReplica && typeof connectedReplica.region === "string" ? connectedReplica.region : (region || "new-york");
+      // Replicas have their own IDs, but streaming requests use the primary account ID.
+      this.streamingAccountId = accountId;
+      const replicaRegion = connectedReplica && typeof connectedReplica.region === "string" ? connectedReplica.region : null;
+      // MetaApi backup region IDs map to their underlying regional API hostname.
+      this.streamingRegion = replicaRegion?.startsWith("backup-") ? replicaRegion.slice("backup-".length) : (replicaRegion || region || "new-york");
       await this.save({
         accountRegion: region,
         accountState: state,

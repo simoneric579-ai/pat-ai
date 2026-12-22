@@ -132,9 +132,10 @@ export async function executeControlledTrade(
       if (!syncResponse.ok) throw new Error("MetaApi synchronization status is unavailable.");
       syncStatus = await syncResponse.json();
       const eventAgeMs = Date.now() - Date.parse(String(syncStatus?.lastEventAt || ""));
-      if (syncStatus?.synchronized !== true || syncStatus?.connectedToBroker !== true ||
-          syncStatus?.authenticated !== true || !Number.isFinite(eventAgeMs) ||
-          eventAgeMs < 0 || eventAgeMs > 45_000) {
+      if (syncStatus?.accountId !== env.METAAPI_ACCOUNT_ID ||
+          syncStatus?.synchronized !== true || syncStatus?.terminalSynchronized !== true ||
+          syncStatus?.connectedToBroker !== true || syncStatus?.authenticated !== true ||
+          !Number.isFinite(eventAgeMs) || eventAgeMs < 0 || eventAgeMs > 45_000) {
         return Response.json({
           status: "EXECUTION_LOCKED",
           execution_enabled: false,

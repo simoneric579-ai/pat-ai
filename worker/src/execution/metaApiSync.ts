@@ -380,8 +380,9 @@ export class MetaApiSyncDurableObject {
       this.socket = null;
       this.namespaceConnected = false;
     }
-    const base = ("https://mt-client-api-v1." + (this.streamingRegion || "new-york") + ".agiliumtrade.ai")
-      .replace(/^https:/, "wss:").replace(/^http:/, "ws:").replace(/\/+$/, "");
+    // MetaApi official Socket.IO streaming examples use the global gateway.
+    // Do not derive this WebSocket host from a backup replica region.
+    const base = "wss://mt-client-api-v1.agiliumtrade.agiliumtrade.ai";
     const url = base + "/ws?EIO=4&transport=websocket&auth-token=" + encodeURIComponent(this.env.METAAPI_TOKEN);
     await this.save({
       connected: false, connectedToBroker: false, authenticated: false,

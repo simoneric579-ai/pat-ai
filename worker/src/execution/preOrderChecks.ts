@@ -161,7 +161,7 @@ export function evaluatePreOrderGates(params: {
 
   // 3. Isolated allocation ledger is the sole risk capital source.
   // Broker balance/equity may include unrelated deposits and bonus credit, so
-  // neither is allowed to increase the 2.69 USC allocation. Realized P/L may
+  // neither is allowed to increase the verified allocated capital. Realized P/L may
   // increase allocationEquityUsc only through idempotent broker-deal settlement.
   const excludedCredit = Math.max(snap.credit, policy.excludedCreditUsc);
   const rawRealEquity = Math.max(0, snap.equity - excludedCredit);

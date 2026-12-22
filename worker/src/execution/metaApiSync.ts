@@ -219,7 +219,18 @@ export class MetaApiSyncDurableObject {
   }
 
   async alarm(): Promise<void> {
-    if (!this.socket || this.socket.readyState === WebSocket.CLOSED) {
+    const eventAge = Date.now() - Date.parse(String(this.status.lastEventAt || ""));
+    const socketHealthy = !!this.socket &&
+      this.socket.readyState === WebSocket.OPEN &&
+      Number.isFinite(eventAge) && eventAge >= 0 && eventAge < 60_000;
+    if (!socketHealthy) {
+      try { this.socket?.close(); } catch {}
+      this.socket = null;
+      this.namespaceConnected = false;
+      await this.save({
+        connected: false, connectedToBroker: false, authenticated: false,
+        synchronized: false, error: "MetaApi synchronization heartbeat expired; reconnecting.",
+      });
       await this.connect();
     } else {
       await this.state.storage.setAlarm(Date.now() + 60_000);

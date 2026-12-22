@@ -30,13 +30,14 @@ type SyncStatus = {
   lastEventAt: string | null;
   synchronizedAt: string | null;
   error: string | null;
+  connectionStage?: string;
 };
 
 const EMPTY_STATUS: SyncStatus = {
   configured: false, connected: false, connectedToBroker: false,
   authenticated: false, synchronized: false, ordersSynchronized: false,
   dealsSynchronized: false, terminalSynchronized: false, accountId: null, lastEventAt: null,
-  synchronizedAt: null, error: "MetaApi synchronization has not started.",
+  synchronizedAt: null, error: "MetaApi synchronization has not started.", connectionStage: "idle",
 };
 
 export class MetaApiSyncDurableObject {
@@ -82,6 +83,7 @@ export class MetaApiSyncDurableObject {
       if (!packet) continue;
       if (packet.startsWith("0")) {
         // Engine.IO open packet. Establish the Socket.IO namespace.
+        void this.save({ connectionStage: "engine_open" });
         if (this.socket?.readyState === WebSocket.OPEN) this.socket.send("40");
         continue;
       }
@@ -98,6 +100,7 @@ export class MetaApiSyncDurableObject {
       }
       if (packet.startsWith("40")) {
         this.namespaceConnected = true;
+        void this.save({ connectionStage: "socketio_namespace_connected" });
         this.subscribeRequestId = crypto.randomUUID();
         this.sendEvent("request", {
           accountId: this.env.METAAPI_ACCOUNT_ID,
@@ -112,7 +115,11 @@ export class MetaApiSyncDurableObject {
         if (!Array.isArray(message) || typeof message[0] !== "string") continue;
         const event = message[0];
         const data = message[1] && typeof message[1] === "object" ? message[1] as Record<string, unknown> : {};
-        if (event === "synchronization") {
+        if (event === "response") {
+          const requestId = String(data.requestId || "");
+          if (requestId === this.subscribeRequestId) void this.save({ connectionStage: "subscribe_acknowledged", error: null });
+          else if (requestId === this.synchronizeRequestId) void this.save({ connectionStage: "synchronize_acknowledged", error: null });
+        } else if (event === "synchronization") {
           if (data.accountId !== this.env.METAAPI_ACCOUNT_ID) continue;
           const type = String(data.type || "");
           if (type === "authenticated") {
@@ -183,14 +190,17 @@ export class MetaApiSyncDurableObject {
     }
     const base = (this.env.METAAPI_REGION_URL || "https://mt-client-api-v1.london.agiliumtrade.ai")
       .replace(/^https:/, "wss:").replace(/^http:/, "ws:").replace(/\/+$/, "");
-    const url = base + "/ws/?EIO=3&transport=websocket&auth-token=" + encodeURIComponent(this.env.METAAPI_TOKEN);
+    const url = base + "/ws/?EIO=4&transport=websocket&auth-token=" + encodeURIComponent(this.env.METAAPI_TOKEN);
     await this.save({
       connected: false, connectedToBroker: false, authenticated: false,
       synchronized: false, ordersSynchronized: false, dealsSynchronized: false, terminalSynchronized: false,
-      synchronizedAt: null, error: null,
+      synchronizedAt: null, error: null, connectionStage: "opening_websocket",
     });
     try {
       const socket = new WebSocket(url);
+      socket.addEventListener("open", () => {
+        void this.save({ connectionStage: "websocket_open", error: null });
+      });
       this.socket = socket;
       socket.addEventListener("message", event => {
         if (typeof event.data === "string") this.processSocketMessage(event.data);
@@ -201,7 +211,7 @@ export class MetaApiSyncDurableObject {
       socket.addEventListener("close", () => {
         this.namespaceConnected = false;
         this.socket = null;
-        void this.save({ connected: false, connectedToBroker: false, authenticated: false, synchronized: false, error: "MetaApi streaming connection closed; reconnect scheduled." });
+        void this.save({ connected: false, connectedToBroker: false, authenticated: false, synchronized: false, connectionStage: "websocket_closed", error: "MetaApi streaming connection closed; reconnect scheduled." });
         void this.state.storage.setAlarm(Date.now() + 10_000);
       });
       await this.state.storage.setAlarm(Date.now() + 60_000);

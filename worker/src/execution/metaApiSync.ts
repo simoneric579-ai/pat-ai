@@ -93,29 +93,24 @@ class MetaApiTcpWebSocket {
     const url = new URL(raw);
     if (url.protocol !== "wss:") throw new Error("MetaApi streaming requires wss://.");
     await onStage("websocket_handshake");
-    const socket = new WebSocket(url.toString());
-    try {
-      await withTimeout(new Promise<void>((resolve, reject) => {
-        const onOpen = () => { cleanup(); resolve(); };
-        const onError = () => { cleanup(); reject(new Error("MetaApi WebSocket connection failed during TLS/handshake.")); };
-        const onClose = (event: CloseEvent) => {
-          cleanup();
-          reject(new Error("MetaApi closed during WebSocket handshake (" + event.code + "): " + String(event.reason || "").slice(0, 160)));
-        };
-        const cleanup = () => {
-          socket.removeEventListener("open", onOpen);
-          socket.removeEventListener("error", onError);
-          socket.removeEventListener("close", onClose);
-        };
-        socket.addEventListener("open", onOpen, { once: true });
-        socket.addEventListener("error", onError, { once: true });
-        socket.addEventListener("close", onClose, { once: true });
-      }), 15000, "MetaApi WebSocket handshake");
-      return new MetaApiTcpWebSocket(socket);
-    } catch (error) {
-      try { socket.close(); } catch {}
-      throw error;
+    // Use Workers' documented fetch-based outbound WebSocket upgrade. This
+    // exposes the HTTP handshake response when the upstream rejects it,
+    // unlike the WebSocket constructor's generic error event.
+    const response = await withTimeout(fetch(url.toString(), {
+      headers: { Upgrade: "websocket" },
+    }), 15000, "MetaApi WebSocket HTTP upgrade");
+    const socket = (response as Response & { webSocket?: WebSocket }).webSocket;
+    if (!socket) {
+      let detail = "";
+      try { detail = (await response.text()).slice(0, 300); } catch {}
+      throw new Error(
+        "MetaApi WebSocket upgrade rejected (HTTP " + response.status + ")" +
+        (detail ? ": " + detail : "")
+      );
     }
+    socket.accept();
+    await onStage("websocket_open");
+    return new MetaApiTcpWebSocket(socket);
   }
 }
 

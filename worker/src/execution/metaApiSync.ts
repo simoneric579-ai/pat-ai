@@ -31,13 +31,14 @@ type SyncStatus = {
   synchronizedAt: string | null;
   error: string | null;
   connectionStage?: string;
+  lastServerEvent?: string | null;
 };
 
 const EMPTY_STATUS: SyncStatus = {
   configured: false, connected: false, connectedToBroker: false,
   authenticated: false, synchronized: false, ordersSynchronized: false,
   dealsSynchronized: false, terminalSynchronized: false, accountId: null, lastEventAt: null,
-  synchronizedAt: null, error: "MetaApi synchronization has not started.", connectionStage: "idle",
+  synchronizedAt: null, error: "MetaApi synchronization has not started.", connectionStage: "idle", lastServerEvent: null,
 };
 
 export class MetaApiSyncDurableObject {
@@ -115,6 +116,7 @@ export class MetaApiSyncDurableObject {
         if (!Array.isArray(message) || typeof message[0] !== "string") continue;
         const event = message[0];
         const data = message[1] && typeof message[1] === "object" ? message[1] as Record<string, unknown> : {};
+        void this.save({ lastServerEvent: event + (data.type ? ":" + String(data.type) : "") });
         if (event === "response") {
           const requestId = String(data.requestId || "");
           if (requestId === this.subscribeRequestId) void this.save({ connectionStage: "subscribe_acknowledged", error: null });
@@ -159,8 +161,19 @@ export class MetaApiSyncDurableObject {
         continue;
       }
       if (packet.startsWith("44")) {
-        void this.save({ synchronized: false, error: "MetaApi Socket.IO namespace connection failed." });
+        let detail = "MetaApi Socket.IO namespace connection failed.";
+        try {
+          const parsed = JSON.parse(packet.slice(2));
+          if (parsed && typeof parsed.message === "string") detail += " " + parsed.message.slice(0, 180);
+          else if (parsed && typeof parsed === "object") detail += " " + JSON.stringify(parsed).slice(0, 180);
+        } catch { detail += " Packet: " + packet.slice(0, 180); }
+        void this.save({ synchronized: false, connectionStage: "socketio_connect_error", error: detail });
         this.socket?.close();
+        continue;
+      }
+      if (packet.startsWith("4") && !packet.startsWith("40") && !packet.startsWith("42")) {
+        void this.save({ connectionStage: "engine_or_socketio_error", error: ("MetaApi server error packet: " + packet.slice(0, 200)).slice(0, 240) });
+        continue;
       }
     }
   }

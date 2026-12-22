@@ -29,3 +29,12 @@ crons = ["* * * * *"]
 [assets]
 directory = "../www"
 binding = "ASSETS"
+
+
+[[durable_objects.bindings]]
+name = "METAAPI_SYNC"
+class_name = "MetaApiSyncDurableObject"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["MetaApiSyncDurableObject"]

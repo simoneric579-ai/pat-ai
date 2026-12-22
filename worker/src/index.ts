@@ -64,7 +64,7 @@ const json=(d:unknown,s=200)=>new Response(JSON.stringify(d),{status:s,headers:{
 async function metaApiSyncCall(env:Env, action:"connect"|"status"):Promise<Response>{
  if(env.MT5_BRIDGE_URL&&env.MT5_BRIDGE_SECRET){
   try{
-   const base=env.MT5_BRIDGE_URL.replace(/\\/+$/,"");
+   const base=env.MT5_BRIDGE_URL.replace(/\/+$/, "");
    const upstream=await fetch(base+(action==="connect"?"/connect":"/status"),{
     method:action==="connect"?"POST":"GET",
     headers:{"Accept":"application/json","X-Bridge-Secret":env.MT5_BRIDGE_SECRET},

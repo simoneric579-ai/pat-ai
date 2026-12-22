@@ -62,10 +62,17 @@ async function privateAccess(request:Request,env:Env):Promise<Response|null>{
 
 const json=(d:unknown,s=200)=>new Response(JSON.stringify(d),{status:s,headers:{"Content-Type":"application/json; charset=utf-8",...CORS}});
 async function metaApiSyncCall(env:Env, action:"connect"|"status"):Promise<Response>{
- if(!env.METAAPI_SYNC)return json({configured:false,synchronized:false,error:"MetaApi Durable Object binding is not configured."},503);
- const id=env.METAAPI_SYNC.idFromName("headway-real-cent");
- const stub=env.METAAPI_SYNC.get(id);
- return await stub.fetch("https://metaapi-sync/"+action,{method:action==="connect"?"POST":"GET"});
+ const binding=(env as Env & {METAAPI_SYNC?:{idFromName:(name:string)=>unknown;get:(id:unknown)=>{fetch:(input:RequestInfo|URL,init?:RequestInit)=>Promise<Response>}}}).METAAPI_SYNC;
+ if(!binding || typeof binding.idFromName!=="function" || typeof binding.get!=="function"){
+  return json({configured:false,synchronized:false,error:"MetaApi Durable Object binding is unavailable in this deployed Worker.",diagnostic:{worker:"pat-ai",binding_name:"METAAPI_SYNC",binding_present:!!binding,id_from_name_available:typeof binding?.idFromName==="function",get_available:typeof binding?.get==="function",deployment_config:"worker/wrangler.toml",expected_class:"MetaApiSyncDurableObject",checked_at:new Date().toISOString()}},503);
+ }
+ try{
+  const id=binding.idFromName("headway-real-cent");
+  const stub=binding.get(id);
+  return await stub.fetch("https://metaapi-sync/"+action,{method:action==="connect"?"POST":"GET"});
+ }catch(error){
+  return json({configured:false,synchronized:false,error:"MetaApi Durable Object binding exists but could not be reached.",diagnostic:{worker:"pat-ai",binding_name:"METAAPI_SYNC",failure:error instanceof Error?error.message.slice(0,240):"unknown",checked_at:new Date().toISOString()}},503);
+ }
 }
 
 function timingSafeEqualStr(a:string,b:string):boolean{const x=new TextEncoder().encode(a),y=new TextEncoder().encode(b);if(x.length!==y.length)return false;let diff=0;for(let i=0;i<x.length;i++)diff|=x[i]^y[i];return diff===0;}

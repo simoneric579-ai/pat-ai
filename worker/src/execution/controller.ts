@@ -131,7 +131,7 @@ export async function executeControlledTrade(
       const eventAgeMs = Date.now() - Date.parse(String(syncStatus?.lastEventAt || ""));
       if (syncStatus?.synchronized !== true || syncStatus?.connectedToBroker !== true ||
           syncStatus?.authenticated !== true || !Number.isFinite(eventAgeMs) ||
-          eventAgeMs < 0 || eventAgeMs > 15_000) {
+          eventAgeMs < 0 || eventAgeMs > 45_000) {
         return Response.json({
           status: "EXECUTION_LOCKED",
           execution_enabled: false,

@@ -52,7 +52,7 @@ const EMPTY_STATUS: SyncStatus = {
   configured: false, connected: false, connectedToBroker: false,
   authenticated: false, synchronized: false, ordersSynchronized: false,
   dealsSynchronized: false, terminalSynchronized: false, accountId: null, lastEventAt: null,
-  synchronizedAt: null, error: "MetaApi synchronization has not started.", connectionStage: "idle", lastServerEvent: null, lastServerError: null, closeCode: null, closeReason: null,
+  synchronizedAt: null, error: "MetaApi synchronization has not started.", connectionStage: "idle", lastServerEvent: null, lastServerError: null, closeCode: null, closeReason: null, lastServerErrorCode: null, lastServerErrorAccountId: null, lastServerErrorRequestId: null, lastServerErrorHost: null, lastServerErrorDetails: null, accountRegion: null, accountState: null, accountConnectionStatus: null, configuredRegionHost: null, provisioningCheckedAt: null, provisioningError: null,
 };
 
 export class MetaApiSyncDurableObject {
@@ -191,7 +191,18 @@ export class MetaApiSyncDurableObject {
             lastServerErrorAccountId: typeof data.accountId === "string" ? data.accountId : null,
             lastServerErrorRequestId: typeof data.requestId === "string" ? data.requestId : null,
             lastServerErrorHost: typeof data.host === "string" ? data.host : null,
-            lastServerErrorDetails: safeDetails,
+            lastServerErrorDetails: safeDetails || JSON.stringify({
+              type: data.type ?? null,
+              accountId: data.accountId ?? null,
+              requestId: data.requestId ?? null,
+              host: data.host ?? null,
+              metadata: data.metadata ?? null,
+            }).slice(0, 700),
+          }).then(() => {
+            // A processingError means this subscription attempt has failed.
+            // Do not keep a heartbeat-alive socket that can never authenticate.
+            try { this.socket?.close(); } catch {}
+            void this.state.storage.setAlarm(Date.now() + 10_000);
           });
         }
         continue;
@@ -279,11 +290,18 @@ export class MetaApiSyncDurableObject {
       return this.status;
     }
     if (this.socket && (this.socket.readyState === WebSocket.OPEN || this.socket.readyState === WebSocket.CONNECTING)) {
-      return this.status;
+      if (this.status.connectionStage !== "processing_error" && this.status.connectionStage !== "processing_error_then_closed") {
+        return this.status;
+      }
+      // A prior processingError leaves the WebSocket open but unusable.
+      // Explicit connect must replace that failed session.
+      try { this.socket.close(); } catch {}
+      this.socket = null;
+      this.namespaceConnected = false;
     }
     const base = (this.env.METAAPI_REGION_URL || "https://mt-client-api-v1.london.agiliumtrade.ai")
       .replace(/^https:/, "wss:").replace(/^http:/, "ws:").replace(/\/+$/, "");
-    const url = base + "/ws/?EIO=4&transport=websocket&auth-token=" + encodeURIComponent(this.env.METAAPI_TOKEN);
+    const url = base + "/ws?EIO=4&transport=websocket&auth-token=" + encodeURIComponent(this.env.METAAPI_TOKEN);
     await this.save({
       connected: false, connectedToBroker: false, authenticated: false,
       synchronized: false, ordersSynchronized: false, dealsSynchronized: false, terminalSynchronized: false,
@@ -334,6 +352,8 @@ export class MetaApiSyncDurableObject {
     const eventAge = Date.now() - Date.parse(String(this.status.lastEventAt || ""));
     const socketHealthy = !!this.socket &&
       this.socket.readyState === WebSocket.OPEN &&
+      this.status.connectionStage !== "processing_error" &&
+      this.status.connectionStage !== "processing_error_then_closed" &&
       Number.isFinite(eventAge) && eventAge >= 0 && eventAge < 60_000;
     if (!socketHealthy) {
       try { this.socket?.close(); } catch {}

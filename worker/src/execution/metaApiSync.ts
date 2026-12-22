@@ -364,7 +364,7 @@ export class MetaApiSyncDurableObject {
       this.socket = null;
       this.namespaceConnected = false;
     }
-    const base = (this.env.METAAPI_REGION_URL || "https://mt-client-api-v1.london.agiliumtrade.ai")
+    const base = ("https://mt-client-api-v1." + (this.streamingRegion || "new-york") + ".agiliumtrade.ai")
       .replace(/^https:/, "wss:").replace(/^http:/, "ws:").replace(/\/+$/, "");
     const url = base + "/ws?EIO=4&transport=websocket&auth-token=" + encodeURIComponent(this.env.METAAPI_TOKEN);
     await this.save({

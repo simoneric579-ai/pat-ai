@@ -90,15 +90,46 @@ class MetaApiTcpWebSocket {
   send(data: string) { this.socket.send(data); }
   close() { try { this.socket.close(); } catch {} }
   static async connect(raw: string, onStage: (stage: string) => Promise<void>) {
-    const url = new URL(raw);
-    if (url.protocol !== "wss:") throw new Error("MetaApi streaming requires wss://.");
-    // Workers fetch-based WebSocket upgrades require https://, not wss://.
-    url.protocol = "https:";
-    await onStage("websocket_handshake");
-    // Use Workers' documented fetch-based outbound WebSocket upgrade. This
-    // exposes the HTTP handshake response when the upstream rejects it,
-    // unlike the WebSocket constructor's generic error event.
-    const response = await withTimeout(fetch(url.toString(), {
+    const target = new URL(raw);
+    if (target.protocol !== "wss:") throw new Error("MetaApi streaming requires wss://.");
+
+    // Cloudflare Workers supports outbound WebSocket(url). Prefer the native
+    // client first; some upstream gateways reject the fetch-based upgrade
+    // path even though the Worker runtime supports it.
+    let nativeFailure = "native WebSocket connection failed";
+    await onStage("native_websocket_connecting");
+    let nativeSocket: WebSocket | null = null;
+    try {
+      nativeSocket = new WebSocket(target.toString());
+      await withTimeout(new Promise<void>((resolve, reject) => {
+        const onOpen = () => { cleanup(); resolve(); };
+        const onError = () => { cleanup(); reject(new Error("Native WebSocket transport error.")); };
+        const onClose = (event: CloseEvent) => {
+          cleanup();
+          reject(new Error("Native WebSocket closed before opening (" + event.code + "): " + (event.reason || "no reason")));
+        };
+        const cleanup = () => {
+          nativeSocket?.removeEventListener("open", onOpen);
+          nativeSocket?.removeEventListener("error", onError);
+          nativeSocket?.removeEventListener("close", onClose);
+        };
+        nativeSocket?.addEventListener("open", onOpen);
+        nativeSocket?.addEventListener("error", onError);
+        nativeSocket?.addEventListener("close", onClose);
+      }), 12000, "MetaApi native WebSocket connection");
+      await onStage("websocket_open_native");
+      return new MetaApiTcpWebSocket(nativeSocket);
+    } catch (error) {
+      nativeFailure = error instanceof Error ? error.message : String(error);
+      try { nativeSocket?.close(); } catch {}
+    }
+
+    // Cloudflare's documented fetch-based outbound WebSocket upgrade is the
+    // fallback. The fetch URL must use https://, not wss://.
+    const fetchUrl = new URL(target.toString());
+    fetchUrl.protocol = "https:";
+    await onStage("fetch_websocket_fallback");
+    const response = await withTimeout(fetch(fetchUrl.toString(), {
       headers: { Upgrade: "websocket" },
     }), 15000, "MetaApi WebSocket HTTP upgrade");
     const socket = (response as Response & { webSocket?: WebSocket & { accept(): void } }).webSocket;
@@ -106,12 +137,13 @@ class MetaApiTcpWebSocket {
       let detail = "";
       try { detail = (await response.text()).slice(0, 300); } catch {}
       throw new Error(
-        "MetaApi WebSocket upgrade rejected (HTTP " + response.status + ")" +
+        "MetaApi WebSocket rejected both transports. Native: " + nativeFailure +
+        ". Fetch upgrade: HTTP " + response.status + " " + response.statusText +
         (detail ? ": " + detail : "")
       );
     }
     socket.accept();
-    await onStage("websocket_open");
+    await onStage("websocket_open_fetch");
     return new MetaApiTcpWebSocket(socket);
   }
 }
@@ -328,13 +360,11 @@ export class MetaApiSyncDurableObject {
       const region = typeof body.region === "string" ? body.region : null;
       const state = typeof body.state === "string" ? body.state : null;
       const connectionStatus = typeof body.connectionStatus === "string" ? body.connectionStatus : null;
-      const replicas = Array.isArray(body.accountReplicas) ? body.accountReplicas as Array<Record<string, unknown>> : [];
-      const connectedReplica = replicas.find(replica => replica.state === "DEPLOYED" && replica.connectionStatus === "CONNECTED" && typeof replica._id === "string" && typeof replica.region === "string");
-      // Replicas have their own IDs, but streaming requests use the primary account ID.
+      // This stream subscribes using the PRIMARY account ID, so it must use
+      // the primary account's region. A connected backup replica is not a
+      // reason to route the primary account ID to the backup region.
       this.streamingAccountId = accountId;
-      const replicaRegion = connectedReplica && typeof connectedReplica.region === "string" ? connectedReplica.region : null;
-      // MetaApi backup region IDs map to their underlying regional API hostname.
-      this.streamingRegion = replicaRegion?.startsWith("backup-") ? replicaRegion.slice("backup-".length) : (replicaRegion || region || "new-york");
+      this.streamingRegion = region || "london";
       await this.save({
         accountRegion: region,
         accountState: state,
@@ -371,12 +401,13 @@ export class MetaApiSyncDurableObject {
       this.socket = null;
       this.namespaceConnected = false;
     }
-    // MetaApi official Socket.IO streaming examples use the global gateway.
-    // Do not derive this WebSocket host from a backup replica region.
-    // Route to the account's deployed primary region. The global gateway
-    // returned HTTP 526 from the Worker; use the direct regional API endpoint.
-    const base = "wss://mt-client-api-v1.london.agiliumtrade.ai";
-    const url = base + "/ws?EIO=4&transport=websocket&auth-token=" + encodeURIComponent(this.env.METAAPI_TOKEN);
+    // Use the primary account's documented regional API host and the
+    // Socket.IO path shown in MetaApi's subscribe example (/ws, no trailing slash).
+    const region = this.streamingRegion || "london";
+    const url = new URL("wss://mt-client-api-v1." + region + ".agiliumtrade.ai/ws");
+    url.searchParams.set("EIO", "4");
+    url.searchParams.set("transport", "websocket");
+    url.searchParams.set("auth-token", this.env.METAAPI_TOKEN);
     await this.save({
       connected: false, connectedToBroker: false, authenticated: false,
       synchronized: false, ordersSynchronized: false, dealsSynchronized: false, terminalSynchronized: false,
@@ -388,6 +419,9 @@ export class MetaApiSyncDurableObject {
         void this.save({ connectionStage: "websocket_open", error: null });
       });
       this.socket = socket;
+      // A completed transport handshake is distinct from broker connection
+      // and terminal authentication, which are confirmed by later events.
+      await this.save({ connected: true, connectionStage: "websocket_open", error: null });
       socket.addEventListener("message", event => {
         if (typeof event.data === "string") this.processSocketMessage(event.data);
       });

@@ -4,6 +4,6 @@
   "version": "1.0.0",
   "type": "module",
   "engines": { "node": ">=20" },
-  "scripts": { "start": "node index.mjs" },
+  "scripts": { "start": "node index.mjs", "check": "node --check index.mjs" },
   "dependencies": { "metaapi.cloud-sdk": "29.3.4" }
 }

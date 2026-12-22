@@ -99,7 +99,7 @@ class MetaApiTcpWebSocket {
     const response = await withTimeout(fetch(url.toString(), {
       headers: { Upgrade: "websocket" },
     }), 15000, "MetaApi WebSocket HTTP upgrade");
-    const socket = (response as Response & { webSocket?: WebSocket }).webSocket;
+    const socket = (response as Response & { webSocket?: WebSocket & { accept(): void } }).webSocket;
     if (!socket) {
       let detail = "";
       try { detail = (await response.text()).slice(0, 300); } catch {}

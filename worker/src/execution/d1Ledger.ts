@@ -119,8 +119,8 @@ export interface AllocationSettlementInput {
 /**
  * Applies a broker-confirmed closing deal exactly once.
  * The account's unrelated equity and bonus credit are never used to compound
- * the isolated allocation. Three consecutive losses, depletion, or the target
- * permanently trip the server-side kill switch.
+ * the verified allocation. Three consecutive losses or depletion trip the
+ * server-side kill switch. The legacy target column is not a trading cap.
  */
 export async function settleAllocationDeal(
   db: D1Database,
@@ -146,25 +146,23 @@ export async function settleAllocationDeal(
   const update = db.prepare(`
     UPDATE account_execution_state
     SET
-      allocation_equity_usc = MAX(0.0000001,
-        MIN(allocation_target_usc, allocation_equity_usc + ?1)),
+      allocation_equity_usc = MAX(0.0000001, allocation_equity_usc + ?1),
       allocation_day_key = ?2,
       allocation_daily_start_usc = CASE
         WHEN allocation_day_key <> ?2 THEN
-          MAX(0.0000001, MIN(allocation_target_usc, allocation_equity_usc + ?1))
+          MAX(0.0000001, allocation_equity_usc + ?1)
         ELSE allocation_daily_start_usc END,
       allocation_peak_usc = MAX(allocation_peak_usc,
-        MAX(0.0000001, MIN(allocation_target_usc, allocation_equity_usc + ?1))),
+        MAX(0.0000001, allocation_equity_usc + ?1)),
       consecutive_losses = CASE WHEN ?1 < 0 THEN consecutive_losses + 1 ELSE 0 END,
       kill_switch_active = CASE
         WHEN (?1 < 0 AND consecutive_losses + 1 >= 3)
           OR allocation_equity_usc + ?1 <= 0
-          OR allocation_equity_usc + ?1 >= allocation_target_usc
+
         THEN 1 ELSE kill_switch_active END,
       kill_switch_reason = CASE
         WHEN ?1 < 0 AND consecutive_losses + 1 >= 3 THEN 'Three consecutive losing deals'
         WHEN allocation_equity_usc + ?1 <= 0 THEN 'Isolated allocation depleted'
-        WHEN allocation_equity_usc + ?1 >= allocation_target_usc THEN '15 USC allocation target reached'
         ELSE kill_switch_reason END,
       updated_at = CURRENT_TIMESTAMP
     WHERE account_key = 'headway-real-cent' AND changes() = 1

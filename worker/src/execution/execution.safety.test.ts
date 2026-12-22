@@ -267,6 +267,22 @@ describe("execution controller", () => {
     expect(response.status).toBe(401);
     expect(await response.json()).toMatchObject({ error: "Unauthorized execution request." });
   });
+
+  it("fails closed when a correctly authenticated request has no persistent sync bridge", async () => {
+    const response = await executeControlledTrade(
+      new Request("https://worker.test/api/mt5/execute", {
+        method: "POST",
+        headers: { "X-Execution-Secret": "server-secret" },
+      }),
+      { MT5_EXECUTION_SECRET: "server-secret" },
+    );
+    expect(response.status).toBe(423);
+    expect(await response.json()).toMatchObject({
+      status: "EXECUTION_LOCKED",
+      broker_order_submitted: false,
+      synchronization: { synchronized: false },
+    });
+  });
 });
 
 describe("post-fill protection", () => {

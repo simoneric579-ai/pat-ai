@@ -120,7 +120,8 @@ export class MetaApiSyncDurableObject {
               requestId: this.synchronizeRequestId,
               // Start with a bounded recent history window; the SDK sync events
               // still have to confirm that orders and deals finished syncing.
-              timestamps: { start: new Date(Date.now() - 7 * 86400_000).toISOString() },
+              startingDealTime: new Date(Date.now() - 7 * 86400_000).toISOString(),
+              startingHistoryOrderTime: new Date(Date.now() - 7 * 86400_000).toISOString(),
             });
           } else if (type === "status") {
             const connected = data.connected === true;

@@ -14,10 +14,10 @@ afterEach(() => {
 const snapshot = (): BrokerSnapshot => ({
   connected: true,
   synchronized: true,
-  balance: 2.69,
+  balance: 269.17,
   credit: 80,
-  equity: 82.69,
-  freeMargin: 82.69,
+  equity: 349.17,
+  freeMargin: 349.17,
   openPositions: [],
   price: { bid: 100, ask: 100.01, time: new Date() },
   spec: {
@@ -27,11 +27,11 @@ const snapshot = (): BrokerSnapshot => ({
 });
 
 const policy = (): AccountPolicy => ({
-  allocatedCapitalUsc: 2.69,
-  allocationEquityUsc: 2.69,
+  allocatedCapitalUsc: 269.17,
+  allocationEquityUsc: 269.17,
   excludedCreditUsc: 80,
-  allocationDailyStartUsc: 2.69,
-  allocationPeakUsc: 2.69,
+  allocationDailyStartUsc: 269.17,
+  allocationPeakUsc: 269.17,
   maxRiskPctPerTrade: 0.01,
   maxDailyDdPct: 0.05,
   maxTotalDdPct: 0.10,
@@ -51,8 +51,8 @@ describe("pre-order risk gates", () => {
     });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.rawRealEquity).toBeCloseTo(2.69, 6);
-    expect(result.maxRiskUsc).toBeLessThanOrEqual(0.0269 + 1e-9);
+    expect(result.rawRealEquity).toBeCloseTo(269.17, 6);
+    expect(result.maxRiskUsc).toBeLessThanOrEqual(2.6917 + 1e-9);
     expect(result.finalVolume).toBeGreaterThanOrEqual(0.01);
   });
 

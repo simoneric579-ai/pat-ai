@@ -1,5 +1,5 @@
 import http from "node:http";
-import MetaApi from "metaapi.cloud-sdk";
+import MetaApi from "metaapi.cloud-sdk/esm-node";
 
 const PORT = Number(process.env.PORT || 10000);
 const TOKEN = process.env.METAAPI_TOKEN;

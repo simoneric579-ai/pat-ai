@@ -44,7 +44,6 @@ export class MetaApiSyncDurableObject {
   private namespaceConnected = false;
   private subscribeRequestId = "";
   private synchronizeRequestId = "";
-  private waitSynchronizedRequestId = "";
   private status: SyncStatus = { ...EMPTY_STATUS };
 
   constructor(private readonly state: SyncState, private readonly env: SyncEnv) {}
@@ -113,11 +112,6 @@ export class MetaApiSyncDurableObject {
         if (!Array.isArray(message) || typeof message[0] !== "string") continue;
         const event = message[0];
         const data = message[1] && typeof message[1] === "object" ? message[1] as Record<string, unknown> : {};
-        if (event === "response" && String(data.requestId || "") === this.waitSynchronizedRequestId && data.accountId === this.env.METAAPI_ACCOUNT_ID) {
-          void this.save({ terminalSynchronized: true });
-          this.refreshSynchronizedFlag();
-          continue;
-        }
         if (event === "synchronization") {
           if (data.accountId !== this.env.METAAPI_ACCOUNT_ID) continue;
           const type = String(data.type || "");
@@ -133,13 +127,6 @@ export class MetaApiSyncDurableObject {
               startingDealTime: new Date(Date.now() - 7 * 86400_000).toISOString(),
               startingHistoryOrderTime: new Date(Date.now() - 7 * 86400_000).toISOString(),
             });
-            this.waitSynchronizedRequestId = crypto.randomUUID();
-            this.sendEvent("request", {
-              accountId: this.env.METAAPI_ACCOUNT_ID,
-              type: "waitSynchronized",
-              requestId: this.waitSynchronizedRequestId,
-              timeoutInSeconds: 300,
-            });
           } else if (type === "status") {
             const connected = data.connected === true;
             const authenticated = data.authenticated === true;
@@ -148,6 +135,7 @@ export class MetaApiSyncDurableObject {
               connectedToBroker: connected,
               authenticated,
               synchronized: connected && authenticated ? this.status.synchronized : false,
+              terminalSynchronized: connected && authenticated ? this.status.terminalSynchronized : false,
               error: connected && authenticated ? null : "MetaApi terminal is not connected and authenticated.",
             });
           } else if (type === "orderSynchronizationFinished") {
@@ -171,13 +159,15 @@ export class MetaApiSyncDurableObject {
   }
 
   private refreshSynchronizedFlag() {
-    const synchronized =
+    const terminalSynchronized =
       this.status.connectedToBroker &&
       this.status.authenticated &&
-      this.status.terminalSynchronized &&
       this.status.ordersSynchronized &&
       this.status.dealsSynchronized;
-    if (synchronized && !this.status.synchronized) {
+    if (terminalSynchronized && !this.status.terminalSynchronized) {
+      void this.save({ terminalSynchronized: true });
+    }
+    if (terminalSynchronized && !this.status.synchronized) {
       void this.save({ synchronized: true, synchronizedAt: new Date().toISOString(), error: null });
     }
   }

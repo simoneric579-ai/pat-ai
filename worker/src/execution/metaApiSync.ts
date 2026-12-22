@@ -44,6 +44,7 @@ const EMPTY_STATUS: SyncStatus = {
 export class MetaApiSyncDurableObject {
   private socket: WebSocket | null = null;
   private namespaceConnected = false;
+  private subscribeRequestId = "";
   private synchronizeRequestId = "";
   private status: SyncStatus = { ...EMPTY_STATUS };
 
@@ -101,15 +102,13 @@ export class MetaApiSyncDurableObject {
       if (packet.startsWith("40")) {
         this.namespaceConnected = true;
         void this.save({ connectionStage: "socketio_namespace_connected" });
-        // MetaApi's streaming protocol starts with a synchronize request.
-        // A generic "subscribe" request is not the terminal synchronization handshake.
-        this.synchronizeRequestId = crypto.randomUUID();
+        // Official MetaApi sequence: subscribe first, wait for the
+        // synchronization: authenticated event, then send synchronize.
+        this.subscribeRequestId = crypto.randomUUID();
         this.sendEvent("request", {
           accountId: this.env.METAAPI_ACCOUNT_ID,
-          type: "synchronize",
-          requestId: this.synchronizeRequestId,
-          startingDealTime: new Date(Date.now() - 7 * 86400_000).toISOString(),
-          startingHistoryOrderTime: new Date(Date.now() - 7 * 86400_000).toISOString(),
+          type: "subscribe",
+          requestId: this.subscribeRequestId,
         });
         continue;
       }
@@ -122,7 +121,8 @@ export class MetaApiSyncDurableObject {
         void this.save({ lastServerEvent: event + (data.type ? ":" + String(data.type) : "") });
         if (event === "response") {
           const requestId = String(data.requestId || "");
-          if (requestId === this.synchronizeRequestId) void this.save({ connectionStage: "synchronize_acknowledged", error: null });
+          if (requestId === this.subscribeRequestId) void this.save({ connectionStage: "subscribe_acknowledged", error: null });
+          else if (requestId === this.synchronizeRequestId) void this.save({ connectionStage: "synchronize_acknowledged", error: null });
         } else if (event === "synchronization") {
           if (data.accountId !== this.env.METAAPI_ACCOUNT_ID) continue;
           const type = String(data.type || "");
@@ -158,7 +158,13 @@ export class MetaApiSyncDurableObject {
           }
         } else if (event === "processingError") {
           const messageText = String(data.message || data.error || "MetaApi synchronization error").slice(0, 240);
-          void this.save({ synchronized: false, error: messageText });
+          const detail = [
+            typeof data.name === "string" ? data.name : "",
+            typeof data.code === "string" ? data.code : "",
+            typeof data.numericCode === "number" ? String(data.numericCode) : "",
+            messageText,
+          ].filter(Boolean).join(": ").slice(0, 240);
+          void this.save({ synchronized: false, connectionStage: "processing_error", error: detail });
         }
         continue;
       }

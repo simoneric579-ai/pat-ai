@@ -6,7 +6,7 @@ compatibility_flags = ["nodejs_compat"]
 [vars]
 APP_NAME = "Patwin AI"
 ASSISTANT_NAME = "Eric"
-METAAPI_REGION_URL = "https://mt-client-api-v1.new-york.agiliumtrade.ai"
+METAAPI_REGION_URL = "https://mt-client-api-v1.london.agiliumtrade.ai"
 MAX_DAILY_DD_PCT = "5.0"
 MAX_TOTAL_DD_PCT = "10.0"
 INITIAL_ACCOUNT_BALANCE = "269.17"

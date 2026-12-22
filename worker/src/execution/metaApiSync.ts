@@ -86,6 +86,7 @@ export class MetaApiSyncDurableObject {
       }
       if (packet === "2") {
         this.socket?.send("3");
+        void this.save({});
         continue;
       }
       if (packet.startsWith("1")) {
@@ -130,7 +131,7 @@ export class MetaApiSyncDurableObject {
               connected,
               connectedToBroker: connected && authenticated,
               authenticated: this.status.authenticated || authenticated,
-              synchronized: false,
+              synchronized: connected && authenticated ? this.status.synchronized : false,
               error: connected ? null : "MetaApi terminal is not connected to the broker.",
             });
           } else if (type === "orderSynchronizationFinished") {

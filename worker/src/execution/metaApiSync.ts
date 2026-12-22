@@ -32,13 +32,16 @@ type SyncStatus = {
   error: string | null;
   connectionStage?: string;
   lastServerEvent?: string | null;
+  lastServerError?: string | null;
+  closeCode?: number | null;
+  closeReason?: string | null;
 };
 
 const EMPTY_STATUS: SyncStatus = {
   configured: false, connected: false, connectedToBroker: false,
   authenticated: false, synchronized: false, ordersSynchronized: false,
   dealsSynchronized: false, terminalSynchronized: false, accountId: null, lastEventAt: null,
-  synchronizedAt: null, error: "MetaApi synchronization has not started.", connectionStage: "idle", lastServerEvent: null,
+  synchronizedAt: null, error: "MetaApi synchronization has not started.", connectionStage: "idle", lastServerEvent: null, lastServerError: null, closeCode: null, closeReason: null,
 };
 
 export class MetaApiSyncDurableObject {
@@ -164,7 +167,7 @@ export class MetaApiSyncDurableObject {
             typeof data.numericCode === "number" ? String(data.numericCode) : "",
             messageText,
           ].filter(Boolean).join(": ").slice(0, 240);
-          void this.save({ synchronized: false, connectionStage: "processing_error", error: detail });
+          void this.save({ synchronized: false, connectionStage: "processing_error", lastServerError: detail, error: detail });
         }
         continue;
       }
@@ -229,10 +232,13 @@ export class MetaApiSyncDurableObject {
       socket.addEventListener("error", () => {
         void this.save({ connected: false, connectedToBroker: false, synchronized: false, error: "MetaApi streaming WebSocket error." });
       });
-      socket.addEventListener("close", () => {
+      socket.addEventListener("close", event => {
         this.namespaceConnected = false;
         this.socket = null;
-        void this.save({ connected: false, connectedToBroker: false, authenticated: false, synchronized: false, connectionStage: "websocket_closed", error: "MetaApi streaming connection closed; reconnect scheduled." });
+        const reason = String(event.reason || "").slice(0, 160);
+        const priorError = this.status.lastServerError || this.status.error;
+        const closeDetail = `WebSocket closed (${event.code})${reason ? `: ${reason}` : ""}; reconnect scheduled.`;
+        void this.save({ connected: false, connectedToBroker: false, authenticated: false, synchronized: false, connectionStage: this.status.lastServerError ? "processing_error_then_closed" : "websocket_closed", closeCode: event.code, closeReason: reason || null, error: priorError ? `${priorError} | ${closeDetail}`.slice(0, 400) : closeDetail });
         void this.state.storage.setAlarm(Date.now() + 10_000);
       });
       await this.state.storage.setAlarm(Date.now() + 60_000);

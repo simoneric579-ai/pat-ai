@@ -9,6 +9,7 @@ ASSISTANT_NAME = "Eric"
 METAAPI_REGION_URL = "https://mt-client-api-v1.london.agiliumtrade.ai"
 MAX_DAILY_DD_PCT = "5.0"
 MAX_TOTAL_DD_PCT = "10.0"
+INITIAL_ACCOUNT_BALANCE = "269.17"
 NEWS_LOOKAHEAD_HOURS = "24"
 GEMINI_MODEL = "gemini-2.5-flash"
 

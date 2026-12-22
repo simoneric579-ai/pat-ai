@@ -60,7 +60,7 @@ import { connect as connectTcp } from "cloudflare:sockets";
 
 class MetaApiTcpWebSocket {
   static readonly CONNECTING = 0; static readonly OPEN = 1; static readonly CLOSING = 2; static readonly CLOSED = 3;
-  readyState = MetaApiTcpMetaApiTcpWebSocket.CONNECTING;
+  readyState = MetaApiTcpWebSocket.CONNECTING;
   private tcp: ReturnType<typeof connectTcp> | null = null;
   private reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   private writer: WritableStreamDefaultWriter<Uint8Array> | null = null;
@@ -70,7 +70,7 @@ class MetaApiTcpWebSocket {
   private emit(type:string,event:any={}) { for(const fn of this.listeners.get(type)||[]) { try{fn(event);}catch{} } }
   private concat(a:Uint8Array,b:Uint8Array) { const o=new Uint8Array(a.length+b.length);o.set(a);o.set(b,a.length);return o; }
   private async writeFrame(opcode:number,payload:Uint8Array) {
-    if(!this.writer||this.readyState!==MetaApiTcpMetaApiTcpWebSocket.OPEN) throw new Error("MetaApi TCP stream is not open.");
+    if(!this.writer||this.readyState!==MetaApiTcpWebSocket.OPEN) throw new Error("MetaApi TCP stream is not open.");
     const mask=crypto.getRandomValues(new Uint8Array(4)), n=payload.length; let h:Uint8Array;
     if(n<126) h=new Uint8Array([128|opcode,128|n,...mask]);
     else if(n<=65535) h=new Uint8Array([128|opcode,254,(n>>8)&255,n&255,...mask]);
@@ -92,7 +92,7 @@ class MetaApiTcpWebSocket {
     }
   }
   private async readFrames() {
-    while(this.readyState===MetaApiTcpMetaApiTcpWebSocket.OPEN){const r=await this.reader!.read();if(r.done)break;if(r.value?.length)this.buffer=this.concat(this.buffer,r.value);
+    while(this.readyState===MetaApiTcpWebSocket.OPEN){const r=await this.reader!.read();if(r.done)break;if(r.value?.length)this.buffer=this.concat(this.buffer,r.value);
       while(this.buffer.length>=2){const b0=this.buffer[0],b1=this.buffer[1],op=b0&15,masked=(b1&128)!==0;let n=b1&127,off=2;
         if(n===126){if(this.buffer.length<4)break;n=(this.buffer[2]<<8)|this.buffer[3];off=4;}
         else if(n===127){if(this.buffer.length<10)break;const z=new DataView(this.buffer.buffer,this.buffer.byteOffset+2,8).getBigUint64(0);if(z>16777216n)throw new Error("MetaApi frame exceeds 16 MB.");n=Number(z);off=10;}
@@ -106,7 +106,7 @@ class MetaApiTcpWebSocket {
   static async connect(raw:string) {
     const u=new URL(raw);if(u.protocol!=="wss:")throw new Error("MetaApi streaming requires wss://.");
     const c=new MetaApiTcpWebSocket(),tcp=connectTcp({hostname:u.hostname,port:Number(u.port||443)},{secureTransport:"on",allowHalfOpen:true});c.tcp=tcp;
-    await tcp.opened;c.reader=tcp.readable.getReader();c.writer=tcp.writable.getWriter();await c.handshake(u);c.readyState=MetaApiTcpMetaApiTcpWebSocket.OPEN;c.emit("open",{});void c.readFrames().catch(e=>c.fail(e));return c;
+    await tcp.opened;c.reader=tcp.readable.getReader();c.writer=tcp.writable.getWriter();await c.handshake(u);c.readyState=MetaApiTcpWebSocket.OPEN;c.emit("open",{});void c.readFrames().catch(e=>c.fail(e));return c;
   }
 }
 

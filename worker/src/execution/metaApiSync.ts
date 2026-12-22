@@ -92,6 +92,7 @@ export class MetaApiSyncDurableObject {
       if (packet.startsWith("1")) {
         this.namespaceConnected = false;
         void this.save({ connected: false, connectedToBroker: false, authenticated: false, synchronized: false, error: "MetaApi Socket.IO session closed." });
+        this.socket?.close();
         continue;
       }
       if (packet.startsWith("40")) {
@@ -149,6 +150,7 @@ export class MetaApiSyncDurableObject {
       }
       if (packet.startsWith("44")) {
         void this.save({ synchronized: false, error: "MetaApi Socket.IO namespace connection failed." });
+        this.socket?.close();
       }
     }
   }

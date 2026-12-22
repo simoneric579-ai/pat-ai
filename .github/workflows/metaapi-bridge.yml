@@ -1,0 +1,27 @@
+name: MetaApi bridge validation
+on:
+  push:
+    branches: [main]
+    paths:
+      - "metaapi-stream-bridge/**"
+      - ".github/workflows/metaapi-bridge.yml"
+  pull_request:
+    paths:
+      - "metaapi-stream-bridge/**"
+      - ".github/workflows/metaapi-bridge.yml"
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: metaapi-stream-bridge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: metaapi-stream-bridge/package.json
+      - run: npm install --package-lock-only
+      - run: npm install
+      - run: npm run check

@@ -10,6 +10,7 @@ export interface ControlledExecutionEnv {
   METAAPI_REGION_URL?: string;
   FLIP_AUTO_EXECUTION_ENABLED?: string;
   FLIP_DB?: D1Database;
+  METAAPI_SYNC?: { idFromName(name: string): unknown; get(id: unknown): { fetch(input: string, init?: RequestInit): Promise<Response> } };
 }
 
 export interface TradeInstruction {
@@ -120,6 +121,34 @@ export async function executeControlledTrade(
         { status: 401, headers: { "Cache-Control": "no-store" } }
       );
     }
+    let syncStatus: any = null;
+    try {
+      if (!env.METAAPI_SYNC) throw new Error("Persistent MetaApi synchronization binding is missing.");
+      const syncId = env.METAAPI_SYNC.idFromName("headway-real-cent");
+      const syncResponse = await env.METAAPI_SYNC.get(syncId).fetch("https://metaapi-sync/status");
+      if (!syncResponse.ok) throw new Error("MetaApi synchronization status is unavailable.");
+      syncStatus = await syncResponse.json();
+      const eventAgeMs = Date.now() - Date.parse(String(syncStatus?.lastEventAt || ""));
+      if (syncStatus?.synchronized !== true || syncStatus?.connectedToBroker !== true ||
+          syncStatus?.authenticated !== true || !Number.isFinite(eventAgeMs) ||
+          eventAgeMs < 0 || eventAgeMs > 15_000) {
+        return Response.json({
+          status: "EXECUTION_LOCKED",
+          execution_enabled: false,
+          broker_order_submitted: false,
+          synchronization: syncStatus,
+          reason: "MetaApi terminal synchronization is not verified and fresh. No order was submitted."
+        }, { status: 423, headers: { "Cache-Control": "no-store" } });
+      }
+    } catch (error) {
+      return Response.json({
+        status: "EXECUTION_LOCKED",
+        execution_enabled: false,
+        broker_order_submitted: false,
+        synchronization: { synchronized: false, error: error instanceof Error ? error.message : "Synchronization check failed." },
+        reason: "Persistent MetaApi synchronization is unavailable. No order was submitted."
+      }, { status: 423, headers: { "Cache-Control": "no-store" } });
+    }
     let monitor: unknown;
     try {
       if (!env.FLIP_DB) throw new Error("D1 execution ledger is not configured.");
@@ -132,7 +161,8 @@ export async function executeControlledTrade(
       execution_enabled: false,
       broker_order_submitted: false,
       monitor,
-      reason: "Read-only monitor route. News gating, pre-order risk sizing, intent reservation, fill verification, SL/TP reconciliation, emergency-close handling and settlement are not yet connected."
+      synchronization: syncStatus,
+      reason: "Synchronization and account monitoring are verified. News gating, pre-order risk sizing, durable intent reservation, fill verification, SL/TP reconciliation, emergency-close handling and settlement still require final integration tests. No order was submitted."
     }, { status: 423, headers: { "Cache-Control": "no-store" } });
   }
 

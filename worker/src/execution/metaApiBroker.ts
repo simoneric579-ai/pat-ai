@@ -171,6 +171,38 @@ export class MetaApiBroker {
     );
   }
 
+  // Adapter bridge for reconcileAndProtect.ts. Account IDs are checked so
+  // callers cannot accidentally reconcile a different MetaApi account.
+  private assertAccount(accountId: string): void {
+    if (accountId !== this.env.METAAPI_ACCOUNT_ID) {
+      throw new Error("METAAPI_ACCOUNT_MISMATCH");
+    }
+  }
+
+  async getPositionById(accountId: string, positionId: string): Promise<any | null> {
+    this.assertAccount(accountId);
+    return this.position(positionId);
+  }
+
+  async getDealsByOrder(accountId: string, orderId: string): Promise<any[]> {
+    this.assertAccount(accountId);
+    return this.dealsByOrder(orderId);
+  }
+
+  async modifyPositionForAccount(
+    accountId: string, positionId: string, stopLoss: number, takeProfit: number
+  ): Promise<MetaApiTradeResult> {
+    this.assertAccount(accountId);
+    return this.modifyPosition(positionId, stopLoss, takeProfit);
+  }
+
+  async closePositionForAccount(
+    accountId: string, positionId: string
+  ): Promise<MetaApiTradeResult> {
+    this.assertAccount(accountId);
+    return this.closePosition(positionId);
+  }
+
   // --- Write methods (double-gated) ---
 
   async submitMarketOrder(input: {

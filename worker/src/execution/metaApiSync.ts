@@ -55,8 +55,63 @@ const EMPTY_STATUS: SyncStatus = {
   synchronizedAt: null, error: "MetaApi synchronization has not started.", connectionStage: "idle", lastServerEvent: null, lastServerError: null, closeCode: null, closeReason: null, lastServerErrorCode: null, lastServerErrorAccountId: null, lastServerErrorRequestId: null, lastServerErrorHost: null, lastServerErrorDetails: null, accountRegion: null, accountState: null, accountConnectionStatus: null, configuredRegionHost: null, provisioningCheckedAt: null, provisioningError: null,
 };
 
+
+import { connect as connectTcp } from "cloudflare:sockets";
+
+class MetaApiTcpWebSocket {
+  static readonly CONNECTING = 0; static readonly OPEN = 1; static readonly CLOSING = 2; static readonly CLOSED = 3;
+  readyState = MetaApiTcpMetaApiTcpWebSocket.CONNECTING;
+  private tcp: ReturnType<typeof connectTcp> | null = null;
+  private reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+  private writer: WritableStreamDefaultWriter<Uint8Array> | null = null;
+  private listeners = new Map<string, Array<(event: any) => void>>();
+  private buffer = new Uint8Array(0); private fragments: Uint8Array[] = []; private fragmentOpcode = 0;
+  addEventListener(type: string, callback: (event: any) => void) { const a=this.listeners.get(type)||[]; a.push(callback); this.listeners.set(type,a); }
+  private emit(type:string,event:any={}) { for(const fn of this.listeners.get(type)||[]) { try{fn(event);}catch{} } }
+  private concat(a:Uint8Array,b:Uint8Array) { const o=new Uint8Array(a.length+b.length);o.set(a);o.set(b,a.length);return o; }
+  private async writeFrame(opcode:number,payload:Uint8Array) {
+    if(!this.writer||this.readyState!==MetaApiTcpMetaApiTcpWebSocket.OPEN) throw new Error("MetaApi TCP stream is not open.");
+    const mask=crypto.getRandomValues(new Uint8Array(4)), n=payload.length; let h:Uint8Array;
+    if(n<126) h=new Uint8Array([128|opcode,128|n,...mask]);
+    else if(n<=65535) h=new Uint8Array([128|opcode,254,(n>>8)&255,n&255,...mask]);
+    else { const x=BigInt(n);h=new Uint8Array([128|opcode,255,...new Uint8Array(8).map((_,i)=>Number((x>>BigInt((7-i)*8))&255n)),...mask]); }
+    const m=new Uint8Array(n);for(let i=0;i<n;i++)m[i]=payload[i]^mask[i&3];await this.writer.write(this.concat(h,m));
+  }
+  send(data:string) { void this.writeFrame(1,new TextEncoder().encode(data)).catch(e=>this.fail(e)); }
+  private fail(e:unknown) { this.emit("error",{message:e instanceof Error?e.message:String(e)});void this.finish(1006,e instanceof Error?e.message:String(e)); }
+  private async finish(code=1000,reason="") { if(this.readyState===MetaApiTcpWebSocket.CLOSED)return;this.readyState=MetaApiTcpWebSocket.CLOSED;try{await this.tcp?.close();}catch{}this.emit("close",{code,reason,wasClean:code===1000}); }
+  close() { if(this.readyState===MetaApiTcpWebSocket.CLOSED)return;this.readyState=MetaApiTcpWebSocket.CLOSING;void this.finish(1000,"closed"); }
+  private async handshake(url:URL) {
+    const kb=crypto.getRandomValues(new Uint8Array(16)),key=btoa(String.fromCharCode(...kb)),host=url.port?url.hostname+":"+url.port:url.hostname;
+    const req="GET "+url.pathname+url.search+" HTTP/1.1\r\nHost: "+host+"\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: "+key+"\r\nSec-WebSocket-Version: 13\r\n\r\n";
+    await this.writer!.write(new TextEncoder().encode(req));let res=new Uint8Array(0);
+    while(true){const r=await this.reader!.read();if(r.done||!r.value)throw new Error("MetaApi closed TCP before WebSocket handshake.");res=this.concat(res,r.value);let end=-1;
+      for(let i=0;i<=res.length-4;i++)if(res[i]===13&&res[i+1]===10&&res[i+2]===13&&res[i+3]===10){end=i+4;break;}
+      if(end>=0){const headers=new TextDecoder().decode(res.slice(0,end));if(!/^HTTP\/1\.[01] 101\b/m.test(headers))throw new Error("MetaApi WebSocket handshake rejected: "+headers.slice(0,240).replace(/\r?\n/g," "));this.buffer=res.slice(end);return;}
+      if(res.length>16384)throw new Error("MetaApi handshake headers exceeded limit.");
+    }
+  }
+  private async readFrames() {
+    while(this.readyState===MetaApiTcpMetaApiTcpWebSocket.OPEN){const r=await this.reader!.read();if(r.done)break;if(r.value?.length)this.buffer=this.concat(this.buffer,r.value);
+      while(this.buffer.length>=2){const b0=this.buffer[0],b1=this.buffer[1],op=b0&15,masked=(b1&128)!==0;let n=b1&127,off=2;
+        if(n===126){if(this.buffer.length<4)break;n=(this.buffer[2]<<8)|this.buffer[3];off=4;}
+        else if(n===127){if(this.buffer.length<10)break;const z=new DataView(this.buffer.buffer,this.buffer.byteOffset+2,8).getBigUint64(0);if(z>16777216n)throw new Error("MetaApi frame exceeds 16 MB.");n=Number(z);off=10;}
+        if(masked)off+=4;if(this.buffer.length<off+n)break;let p=this.buffer.slice(off,off+n);if(masked){const m=this.buffer.slice(off-4,off);for(let i=0;i<p.length;i++)p[i]^=m[i&3];}this.buffer=this.buffer.slice(off+n);
+        if(op===8){await this.finish(1000,"MetaApi closed stream.");return;}if(op===9){await this.writeFrame(10,p);continue;}if(op===10)continue;
+        if(op===0){this.fragments.push(p);if(b0&128){let all=new Uint8Array(0);for(const q of this.fragments)all=this.concat(all,q);const f=this.fragmentOpcode;this.fragments=[];this.fragmentOpcode=0;if(f===1)this.emit("message",{data:new TextDecoder().decode(all)});}continue;}
+        if(op===1||op===2){if(!(b0&128)){this.fragmentOpcode=op;this.fragments=[p];continue;}if(op===1)this.emit("message",{data:new TextDecoder().decode(p)});}
+      }
+    }await this.finish(1006,"MetaApi TCP stream ended.");
+  }
+  static async connect(raw:string) {
+    const u=new URL(raw);if(u.protocol!=="wss:")throw new Error("MetaApi streaming requires wss://.");
+    const c=new MetaApiTcpWebSocket(),tcp=connectTcp({hostname:u.hostname,port:Number(u.port||443)},{secureTransport:"on",allowHalfOpen:true});c.tcp=tcp;
+    await tcp.opened;c.reader=tcp.readable.getReader();c.writer=tcp.writable.getWriter();await c.handshake(u);c.readyState=MetaApiTcpMetaApiTcpWebSocket.OPEN;c.emit("open",{});void c.readFrames().catch(e=>c.fail(e));return c;
+  }
+}
+
 export class MetaApiSyncDurableObject {
-  private socket: WebSocket | null = null;
+  private socket: MetaApiTcpWebSocket | null = null;
   private namespaceConnected = false;
   private subscribeRequestId = "";
   private synchronizeRequestId = "";
@@ -86,7 +141,7 @@ export class MetaApiSyncDurableObject {
   }
 
   private sendEvent(event: string, payload: Record<string, unknown>) {
-    if (!this.socket || this.socket.readyState !== WebSocket.OPEN || !this.namespaceConnected) {
+    if (!this.socket || this.socket.readyState !== MetaApiTcpWebSocket.OPEN || !this.namespaceConnected) {
       throw new Error("MetaApi streaming socket is not ready.");
     }
     this.socket.send("42" + JSON.stringify([event, payload]));
@@ -99,7 +154,7 @@ export class MetaApiSyncDurableObject {
       if (packet.startsWith("0")) {
         // Engine.IO open packet. Establish the Socket.IO namespace.
         void this.save({ connectionStage: "engine_open" });
-        if (this.socket?.readyState === WebSocket.OPEN) this.socket.send("40");
+        if (this.socket?.readyState === MetaApiTcpWebSocket.OPEN) this.socket.send("40");
         continue;
       }
       if (packet === "2") {
@@ -289,7 +344,7 @@ export class MetaApiSyncDurableObject {
       await this.save({ connected: false, connectedToBroker: false, authenticated: false, synchronized: false, error: "MetaApi token or account ID is missing." });
       return this.status;
     }
-    if (this.socket && (this.socket.readyState === WebSocket.OPEN || this.socket.readyState === WebSocket.CONNECTING)) {
+    if (this.socket && (this.socket.readyState === MetaApiTcpWebSocket.OPEN || this.socket.readyState === MetaApiTcpWebSocket.CONNECTING)) {
       if (this.status.connectionStage !== "processing_error" && this.status.connectionStage !== "processing_error_then_closed") {
         return this.status;
       }
@@ -308,7 +363,7 @@ export class MetaApiSyncDurableObject {
       synchronizedAt: null, error: null, connectionStage: "opening_websocket",
     });
     try {
-      const socket = new WebSocket(url);
+      const socket = await MetaApiTcpWebSocket.connect(url);
       socket.addEventListener("open", () => {
         void this.save({ connectionStage: "websocket_open", error: null });
       });
@@ -351,7 +406,7 @@ export class MetaApiSyncDurableObject {
   async alarm(): Promise<void> {
     const eventAge = Date.now() - Date.parse(String(this.status.lastEventAt || ""));
     const socketHealthy = !!this.socket &&
-      this.socket.readyState === WebSocket.OPEN &&
+      this.socket.readyState === MetaApiTcpWebSocket.OPEN &&
       this.status.connectionStage !== "processing_error" &&
       this.status.connectionStage !== "processing_error_then_closed" &&
       Number.isFinite(eventAge) && eventAge >= 0 && eventAge < 60_000;

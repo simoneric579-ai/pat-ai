@@ -1059,7 +1059,26 @@ async function mt5ConnectionStatus(env:Env){
  const base=(env.METAAPI_REGION_URL||"https://mt-client-api-v1.new-york.agiliumtrade.ai").replace(/\/+$/,"");
  const headers={"Accept":"application/json","auth-token":env.METAAPI_TOKEN};
  const accountRes=await fetch(`${base}/users/current/accounts/${encodeURIComponent(env.METAAPI_ACCOUNT_ID)}`,{headers});
- if(!accountRes.ok)return json({configured:true,connected:false,funded:false,canExecute:false,riskMonitorReady:false,status:"account_check_failed",message:`MetaApi account check failed (${accountRes.status}). Check the account in MetaApi dashboard.`},502);
+ if(!accountRes.ok){
+  // The regional terminal API can return 404 when the account is deployed in a
+  // different region. Verify ownership and the account's authoritative region
+  // through MetaApi's global provisioning API before reporting the failure.
+  let provisioningStatus="unverified",accountRegion:string|null=null,accountName:string|null=null,accountLogin:string|null=null,provisioningHttpStatus:number|null=null;
+  try{
+   const listRes=await fetch("https://mt-provisioning-api-v1.agiliumtrade.agiliumtrade.ai/users/current/accounts?limit=1000",{headers});
+   provisioningHttpStatus=listRes.status;
+   if(listRes.ok){
+    const payload:any=await listRes.json().catch(()=>[]);
+    const items=Array.isArray(payload)?payload:(Array.isArray(payload?.items)?payload.items:[]);
+    const match=items.find((item:any)=>String(item?._id||item?.id||"")===String(env.METAAPI_ACCOUNT_ID));
+    if(match){provisioningStatus="found";accountRegion=typeof match.region==="string"?match.region:null;accountName=typeof match.name==="string"?match.name:null;accountLogin=match.login===undefined?null:String(match.login);}
+    else provisioningStatus="not_found_in_token_profile";
+   }else if(listRes.status===401||listRes.status===403)provisioningStatus="token_not_authorized";
+  }catch{provisioningStatus="lookup_unavailable";}
+  const configuredRegion=base.match(/mt-client-api-v1\.([^.]+)/)?.[1]||"unknown";
+  const regionMatches=!!accountRegion&&accountRegion.toLowerCase()===configuredRegion.toLowerCase();
+  return json({configured:true,connected:false,funded:false,canExecute:false,riskMonitorReady:false,status:"account_check_failed",message:provisioningStatus==="found"&&!regionMatches?"MetaApi account exists, but its deployed region does not match the Worker API region.":provisioningStatus==="found"?"MetaApi provisioning confirms the account, but the regional terminal API still cannot resolve it.":provisioningStatus==="not_found_in_token_profile"?"The configured MetaApi token cannot see this account in its provisioning account list.":provisioningStatus==="token_not_authorized"?"MetaApi rejected the provisioning lookup; verify the Worker token permissions.":`MetaApi regional account lookup failed (${accountRes.status}); provisioning lookup could not confirm the account.`,diagnostics:{regionalHttpStatus:accountRes.status,configuredRegion,provisioningHttpStatus,provisioningStatus,accountRegion,regionMatches,accountName,accountLogin},canExecute:false},502);
+ }
  const account:any=await accountRes.json().catch(()=>({}));
  const connection=String(account.connectionStatus||account.connection_status||"UNKNOWN").toUpperCase();
  const state=String(account.state||"UNKNOWN").toUpperCase();

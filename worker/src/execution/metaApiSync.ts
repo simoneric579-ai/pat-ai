@@ -44,7 +44,6 @@ const EMPTY_STATUS: SyncStatus = {
 export class MetaApiSyncDurableObject {
   private socket: WebSocket | null = null;
   private namespaceConnected = false;
-  private subscribeRequestId = "";
   private synchronizeRequestId = "";
   private status: SyncStatus = { ...EMPTY_STATUS };
 
@@ -102,11 +101,15 @@ export class MetaApiSyncDurableObject {
       if (packet.startsWith("40")) {
         this.namespaceConnected = true;
         void this.save({ connectionStage: "socketio_namespace_connected" });
-        this.subscribeRequestId = crypto.randomUUID();
+        // MetaApi's streaming protocol starts with a synchronize request.
+        // A generic "subscribe" request is not the terminal synchronization handshake.
+        this.synchronizeRequestId = crypto.randomUUID();
         this.sendEvent("request", {
           accountId: this.env.METAAPI_ACCOUNT_ID,
-          type: "subscribe",
-          requestId: this.subscribeRequestId,
+          type: "synchronize",
+          requestId: this.synchronizeRequestId,
+          startingDealTime: new Date(Date.now() - 7 * 86400_000).toISOString(),
+          startingHistoryOrderTime: new Date(Date.now() - 7 * 86400_000).toISOString(),
         });
         continue;
       }
@@ -119,20 +122,19 @@ export class MetaApiSyncDurableObject {
         void this.save({ lastServerEvent: event + (data.type ? ":" + String(data.type) : "") });
         if (event === "response") {
           const requestId = String(data.requestId || "");
-          if (requestId === this.subscribeRequestId) void this.save({ connectionStage: "subscribe_acknowledged", error: null });
-          else if (requestId === this.synchronizeRequestId) void this.save({ connectionStage: "synchronize_acknowledged", error: null });
+          if (requestId === this.synchronizeRequestId) void this.save({ connectionStage: "synchronize_acknowledged", error: null });
         } else if (event === "synchronization") {
           if (data.accountId !== this.env.METAAPI_ACCOUNT_ID) continue;
           const type = String(data.type || "");
           if (type === "authenticated") {
             void this.save({ authenticated: true, error: null });
+            // MetaApi requires a second synchronize request after the terminal
+            // reports authenticated; use a new requestId as in its official example.
             this.synchronizeRequestId = crypto.randomUUID();
             this.sendEvent("request", {
               accountId: this.env.METAAPI_ACCOUNT_ID,
               type: "synchronize",
               requestId: this.synchronizeRequestId,
-              // Start with a bounded recent history window; the SDK sync events
-              // still have to confirm that orders and deals finished syncing.
               startingDealTime: new Date(Date.now() - 7 * 86400_000).toISOString(),
               startingHistoryOrderTime: new Date(Date.now() - 7 * 86400_000).toISOString(),
             });

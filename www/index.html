@@ -182,6 +182,7 @@
         <button data-tab="strategy" class="nav-tab shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 text-slate-400 hover:text-white border border-transparent"><i data-lucide="cpu" class="w-3.5 h-3.5"></i><span>Backtest</span></button>
         <button data-tab="calculator" class="nav-tab shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 text-slate-400 hover:text-white border border-transparent"><i data-lucide="calculator" class="w-3.5 h-3.5"></i><span>Lot Calc</span></button>
         <button data-tab="upload" class="nav-tab shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 text-slate-400 hover:text-white border border-transparent"><i data-lucide="scan-line" class="w-3.5 h-3.5"></i><span>Vision</span></button>
+        <button data-tab="mt5sync" class="nav-tab shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 text-slate-400 hover:text-white border border-transparent"><i data-lucide="plug-zap" class="w-3.5 h-3.5"></i><span>MT5 Sync</span></button>
         <button data-tab="flipmode" class="nav-tab shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 text-slate-400 hover:text-white border border-transparent"><i data-lucide="rocket" class="w-3.5 h-3.5"></i><span>Flip Mode</span></button>
         <button data-tab="proppass" class="nav-tab shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 text-slate-400 hover:text-white border border-transparent"><i data-lucide="shield-check" class="w-3.5 h-3.5"></i><span>PropPass</span></button>
       </nav>
@@ -657,6 +658,23 @@
           <div id="propCheckedAt" class="text-[10px] text-slate-500">Not yet refreshed.</div>
         </div>
         <p class="text-[10px] text-slate-500">This is a live broker risk monitor, not a separate funded prop-firm challenge or official Headway rule set. Intraday DD uses the highest broker equity/balance observed by this monitor during the UTC day; if the monitor was offline earlier, earlier losses may not be captured. The 5% / 10% limits are Patwin internal guardrails. Credit is shown separately and excluded from cash-risk sizing. Live execution remains independently locked until its protections are verified.</p>
+      </div>
+    </section>
+
+    <section id="tab-mt5sync" class="tab-panel space-y-4">
+      <div class="glass-card rounded-xl p-4 space-y-4">
+        <div class="flex items-center justify-between gap-2"><div><h2 class="text-lg font-bold">Headway MT5 Sync</h2><p class="text-xs text-slate-400">MetaApi connection, authentication and terminal synchronization.</p></div><span id="mt5SyncState" class="text-xs font-bold text-amber-300">CHECKING</span></div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+          <div class="bg-surface-900 rounded-lg p-3">Connection<div id="mt5SyncConnected" class="font-bold mt-1">—</div></div>
+          <div class="bg-surface-900 rounded-lg p-3">Broker<div id="mt5SyncBroker" class="font-bold mt-1">—</div></div>
+          <div class="bg-surface-900 rounded-lg p-3">Authenticated<div id="mt5SyncAuth" class="font-bold mt-1">—</div></div>
+          <div class="bg-surface-900 rounded-lg p-3">Terminal sync<div id="mt5SyncTerminal" class="font-bold mt-1">—</div></div>
+          <div class="bg-surface-900 rounded-lg p-3">Orders sync<div id="mt5SyncOrders" class="font-bold mt-1">—</div></div>
+          <div class="bg-surface-900 rounded-lg p-3">Deals sync<div id="mt5SyncDeals" class="font-bold mt-1">—</div></div>
+        </div>
+        <div class="rounded-lg bg-surface-900 border border-slate-800 p-3 text-xs space-y-2"><div class="text-slate-400">Connection stage</div><div id="mt5SyncStage">—</div><div class="text-slate-400">Last server event</div><div id="mt5SyncEvent">—</div><div class="text-slate-400">Error / details</div><div id="mt5SyncError" class="text-rose-300 break-words">—</div><pre id="mt5SyncRaw" class="hidden whitespace-pre-wrap break-words text-[10px] text-slate-500"></pre></div>
+        <div class="flex flex-wrap gap-2"><button id="mt5SyncConnectBtn" type="button" class="px-4 py-2 rounded-lg bg-emerald-500 text-surface-950 text-xs font-bold">Connect / Restart Sync</button><button id="mt5SyncRefreshBtn" type="button" class="px-4 py-2 rounded-lg bg-surface-800 border border-slate-700 text-xs font-semibold">Refresh Status</button></div>
+        <p class="text-[10px] text-amber-200">Read-only monitor. No orders are placed. Live execution remains locked until all broker and risk checks pass.</p>
       </div>
     </section>
 
@@ -2203,6 +2221,7 @@
       });
       if (id === 'dashboard') setTimeout(() => { drawPriceChart(); drawCvdChart(); }, 30);
       if (id === 'strategy') runRealBacktest();
+      if (id === 'mt5sync' && window.refreshMetaApiSync) window.refreshMetaApiSync();
     }
 
     function openSettings() {

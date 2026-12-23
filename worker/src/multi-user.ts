@@ -1,6 +1,6 @@
 import type { D1Database } from "./execution/d1Ledger";
 
-type Env = { FLIP_DB?: D1Database; METAAPI_TOKEN?: string };
+type Env = { FLIP_DB?: D1Database; METAAPI_TOKEN?: string; METAAPI_SYNC?: { idFromName(name:string): any; get(id:any): any } };
 const COOKIE = "__Host-patwin_user";
 const SESSION_SECONDS = 60 * 60 * 24 * 14;
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "https://localhost", "Access-Control-Allow-Credentials": "true" };
@@ -96,7 +96,7 @@ export async function multiUserRoute(request: Request, env: Env): Promise<Respon
     const accounts = [];
     for (const row of rows.results || []) {
       if (!row.metaapi_account_id || !env.METAAPI_TOKEN) {
-        accounts.push({...row,live_connection_status:"UNKNOWN",terminal_state:"UNKNOWN",synchronized:false});
+        accounts.push({id:row.id,broker_name:row.broker_name,server_name:row.server_name,connection_status:row.connection_status,live_connection_status:"UNKNOWN",terminal_state:"UNKNOWN",streaming:null,synchronized:false,execution_enabled:false});
         continue;
       }
       try {
@@ -104,7 +104,7 @@ export async function multiUserRoute(request: Request, env: Env): Promise<Respon
           headers:{"Accept":"application/json","auth-token":env.METAAPI_TOKEN}
         });
         if (!response.ok) {
-          accounts.push({...row,live_connection_status:"STATUS_UNAVAILABLE",terminal_state:"UNKNOWN",synchronized:false});
+          accounts.push({id:row.id,broker_name:row.broker_name,server_name:row.server_name,connection_status:row.connection_status,live_connection_status:"STATUS_UNAVAILABLE",terminal_state:"UNKNOWN",streaming:null,synchronized:false,execution_enabled:false});
           continue;
         }
         const remote:any = await response.json().catch(()=>({}));
@@ -113,12 +113,26 @@ export async function multiUserRoute(request: Request, env: Env): Promise<Respon
         const next = live === "CONNECTED" ? "CONNECTED" : (state === "DRAFT" ? "PENDING_AUTH" : (live === "DISCONNECTED" ? "NOT_CONNECTED" : "ERROR"));
         await db.prepare("UPDATE app_user_broker_accounts SET connection_status=?,mt5_account_login=COALESCE(?,mt5_account_login),updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=?")
           .bind(next,remote.login ? String(remote.login) : null,row.id,user.id).run();
-        accounts.push({id:row.id,broker_name:row.broker_name,server_name:row.server_name,login:remote.login?String(remote.login):null,connection_status:next,live_connection_status:live,terminal_state:state,region:remote.region||null,synchronized:false,execution_enabled:false});
-      } catch {
-        accounts.push({...row,live_connection_status:"STATUS_UNAVAILABLE",terminal_state:"UNKNOWN",synchronized:false});
+        let streaming:any = null;
+        if (live === "CONNECTED" && env.METAAPI_SYNC) {
+          const objectName = "user:" + user.id + ":account:" + row.id;
+          const stub = env.METAAPI_SYNC.get(env.METAAPI_SYNC.idFromName(objectName));
+          const syncResponse = await stub.fetch("https://metaapi-sync.internal/connect", {
+            method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accountId:row.metaapi_account_id})
+          });
+          streaming = await syncResponse.json().catch(()=>({error:"Invalid streaming status response"}));
+        } else if (!env.METAAPI_SYNC) {
+          streaming = {error:"Per-user streaming service is not bound to this Worker."};
+        } else {
+          streaming = {connectionStage:"waiting_for_broker_connection",synchronized:false,error:"MetaApi reports the account is not connected yet."};
+        }
+        const synchronized = streaming?.synchronized === true && streaming?.ordersSynchronized === true && streaming?.dealsSynchronized === true && streaming?.terminalSynchronized === true;
+        accounts.push({id:row.id,broker_name:row.broker_name,server_name:row.server_name,login:remote.login?String(remote.login):null,connection_status:next,live_connection_status:live,terminal_state:state,region:remote.region||null,streaming,synchronized,execution_enabled:false});
+      } catch (error) {
+        accounts.push({id:row.id,broker_name:row.broker_name,server_name:row.server_name,connection_status:row.connection_status,live_connection_status:"STATUS_UNAVAILABLE",terminal_state:"UNKNOWN",streaming:null,synchronized:false,execution_enabled:false,error:error instanceof Error?error.message.slice(0,180):"Status check failed"});
       }
     }
-    return reply({accounts,account_sync_note:"CONNECTED confirms MetaApi's broker connection only. Terminal history, orders and deals have not yet been independently synchronized; trading remains disabled."});
+    return reply({accounts,account_sync_note:"Each account receives its own Durable Object streaming session. SYNCED is reported only after broker connection, terminal authentication, order synchronization and deal synchronization are all confirmed. Automated execution remains disabled."});
   }
 
   if (path === "/api/user/broker-accounts/connect" && request.method === "POST") {

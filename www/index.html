@@ -1675,6 +1675,75 @@
         else { ctx.stroke(); ctx.fillRect(cx - bodyW / 2, Math.min(yOf(c.open), yOf(c.close)), bodyW, Math.max(1.5, Math.abs(yOf(c.close) - yOf(c.open)))); }
       });
 
+      // Confirmed market-structure overlays: HH/HL/LH/LL and close-confirmed BOS/CHoCH.
+      if (state.overlays.structure !== false && a?.ms?.swings?.length) {
+        const swings = a.ms.swings;
+        const closedEnd = Math.max(0, state.candles.length - 1); // exclude the still-forming candle
+        const events = [];
+        swings.forEach((sw, si) => {
+          if (!Number.isFinite(sw.idx) || !Number.isFinite(sw.price) || sw.idx >= closedEnd) return;
+          let breakIdx = -1;
+          for (let j = sw.idx + 1; j < closedEnd; j++) {
+            const c = state.candles[j];
+            if ((sw.kind === 'HIGH' && c.close > sw.price) || (sw.kind === 'LOW' && c.close < sw.price)) {
+              breakIdx = j; break;
+            }
+          }
+          if (breakIdx < 0) return;
+          const prevHighs = swings.filter(x => x.kind === 'HIGH' && x.idx < sw.idx).slice(-2);
+          const prevLows = swings.filter(x => x.kind === 'LOW' && x.idx < sw.idx).slice(-2);
+          let priorTrend = 'NEUTRAL';
+          if (prevHighs.length === 2 && prevLows.length === 2) {
+            const hh = prevHighs[1].price > prevHighs[0].price;
+            const hl = prevLows[1].price > prevLows[0].price;
+            const lh = prevHighs[1].price < prevHighs[0].price;
+            const ll = prevLows[1].price < prevLows[0].price;
+            if (hh && hl) priorTrend = 'BULLISH';
+            else if (lh && ll) priorTrend = 'BEARISH';
+          }
+          const direction = sw.kind === 'HIGH' ? 'BULLISH' : 'BEARISH';
+          const type = priorTrend !== 'NEUTRAL' && priorTrend !== direction ? 'CHoCH' : 'BOS';
+          events.push({ sw, breakIdx, direction, type });
+        });
+        const latestEvents = events.sort((x, y) => x.breakIdx - y.breakIdx).slice(-5);
+        ctx.save();
+        latestEvents.forEach(ev => {
+          const localBreak = ev.breakIdx - offset;
+          if (localBreak < -1 || localBreak >= data.length) return;
+          const x1 = pad.left + Math.max(0, ev.sw.idx - offset) * stepX + stepX / 2;
+          const x2 = pad.left + localBreak * stepX + stepX / 2;
+          const y = yOf(ev.sw.price);
+          if (y < pad.top - 8 || y > pad.top + plotH + 8) return;
+          const bullish = ev.direction === 'BULLISH';
+          const color = bullish ? '#22c55e' : '#fb7185';
+          ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.35;
+          ctx.setLineDash([5, 3]);
+          ctx.beginPath(); ctx.moveTo(Math.max(pad.left, x1), y); ctx.lineTo(Math.min(W - pad.right, x2), y); ctx.stroke();
+          ctx.setLineDash([]);
+          const label = ev.type + (bullish ? ' ↑' : ' ↓');
+          ctx.font = 'bold 9px Inter, sans-serif';
+          const tw = ctx.measureText(label).width;
+          const tx = Math.max(pad.left + 2, Math.min(W - pad.right - tw - 8, x2 - tw / 2));
+          const ty = Math.max(pad.top + 11, Math.min(pad.top + plotH - 4, y - 7));
+          ctx.fillStyle = 'rgba(5,8,15,0.9)'; ctx.fillRect(tx - 3, ty - 9, tw + 6, 13);
+          ctx.fillStyle = color; ctx.fillText(label, tx, ty);
+        });
+        const visibleSwings = swings.filter(sw => sw.idx >= offset && sw.idx < endIdx).slice(-12);
+        visibleSwings.forEach(sw => {
+          const li = sw.idx - offset, x = pad.left + li * stepX + stepX / 2, y = yOf(sw.price);
+          if (y < pad.top + 8 || y > pad.top + plotH - 8) return;
+          const prev = swings.filter(x => x.kind === sw.kind && x.idx < sw.idx).slice(-1)[0];
+          let label = sw.kind === 'HIGH' ? 'SH' : 'SL';
+          if (prev) label = sw.kind === 'HIGH' ? (sw.price > prev.price ? 'HH' : 'LH') : (sw.price > prev.price ? 'HL' : 'LL');
+          ctx.font = 'bold 8px Inter, sans-serif';
+          ctx.fillStyle = sw.kind === 'HIGH' ? '#fbbf24' : '#60a5fa';
+          ctx.textAlign = 'center';
+          ctx.fillText(label, x, sw.kind === 'HIGH' ? y - 7 : y + 12);
+        });
+        ctx.textAlign = 'left';
+        ctx.restore();
+      }
+
       // Time axis: show candle timestamps along the bottom in the device's local timezone.
       // Choose a readable interval so labels do not overlap on narrow mobile screens.
       const labelTarget = W < 430 ? 4 : 6;

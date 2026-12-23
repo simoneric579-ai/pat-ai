@@ -5,6 +5,7 @@ import { mt5BridgeMarket } from "./mt5-bridge";
 import { flipModeRoute, twelveTickStream } from "./flip-mode";
 import { executeControlledTrade } from "./execution/controller";
 import { MetaApiSyncDurableObject } from "./execution/metaApiSync";
+import { multiUserRoute, userSession } from "./multi-user";
 export { MetaApiSyncDurableObject };
 // Production health verification is run by deploy-worker.yml after each deployment.
 export interface Env { METAAPI_SYNC?: any; FLIP_DB?: D1Database; FLIP_GROWTH_ALLOCATION_CASH?:string; FLIP_AUTO_EXECUTION_ENABLED?:string; PATWIN_SITE_PASSWORD?:string; PATWIN_SESSION_SECRET?:string; GEMINI_API_KEY?:string; FINNHUB_API_KEY?:string; HELIOUS_API_KEY?:string; NEWS_LOOKAHEAD_HOURS?:string; GEMINI_MODEL?:string; GEMINI_TTS_MODEL?:string; TWELVE_DATA_API_KEY?:string; OANDA_API_TOKEN?:string; OANDA_ACCOUNT_ID?:string; OANDA_ENVIRONMENT?:string; METAAPI_TOKEN?:string; METAAPI_ACCOUNT_ID?:string; METAAPI_REGION_URL?:string; MT5_EXECUTION_SECRET?:string; MT5_BRIDGE_URL?:string; MT5_BRIDGE_SECRET?:string; MAX_DAILY_DD_PCT?:string; MAX_TOTAL_DD_PCT?:string; INITIAL_ACCOUNT_BALANCE?:string; EQUITY_STATE?:{get(key:string):Promise<string|null>;put(key:string,value:string,options?:{expirationTtl?:number}):Promise<void>;list?(options?:{prefix?:string;cursor?:string;limit?:number}):Promise<{keys:{name:string}[];list_complete:boolean;cursor?:string}>}; ASSETS:{fetch(request:Request):Promise<Response>} }
@@ -49,7 +50,7 @@ async function privateAccess(request:Request,env:Env):Promise<Response|null>{
  }
  if(path==="/access/logout"){return new Response(null,{status:303,headers:{"Location":"/access/login","Set-Cookie":PRIVATE_COOKIE+"=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax","Cache-Control":"no-store"}});}
  if(!env.PATWIN_SITE_PASSWORD||!env.PATWIN_SESSION_SECRET)return new Response(privateLoginPage("Private mode is locked. Owner setup is required before the site can be used."),{status:503,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow"}});
- if(!(await validPrivateSession(request,env.PATWIN_SESSION_SECRET))){
+ if(!(await validPrivateSession(request,env.PATWIN_SESSION_SECRET)) && !(await userSession(request,env.FLIP_DB))){
   if(path.startsWith("/api/")||path==="/market-data"||path==="/market-candles"||path==="/chat"||path==="/health"){
    const auth=request.headers.get("Authorization")||"";
    const cookie=request.headers.get("Cookie")||"";
@@ -1511,6 +1512,7 @@ async function runFlipAutoCycle(env:Env){
 }
 
 export default {async fetch(request:Request,env:Env):Promise<Response>{const u=new URL(request.url);if(request.method==="OPTIONS")return new Response(null,{status:204,headers:CORS});try{
+const userRoute=await multiUserRoute(request,env);if(userRoute)return userRoute;
 if(u.pathname==="/api/signal-latest"&&request.method==="GET"){
  const supplied=request.headers.get("X-Execution-Secret")||"";
  if(!env.MT5_EXECUTION_SECRET)return json({error:"MT5 execution secret is not configured.",active:false},503);

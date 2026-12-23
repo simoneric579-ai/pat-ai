@@ -1776,7 +1776,29 @@
         });
       }
 
-      // Live Price Tag
+      // Live price tag with MT5-style candle-close countdown on the price scale.
+      const last = data[data.length - 1], ly = yOf(last.close);
+      const candleMs = ({ M1: 60000, M5: 300000, M15: 900000, M30: 1800000, H1: 3600000, H4: 14400000, D1: 86400000, W1: 604800000, MN1: 2592000000 })[state.tf] || 300000;
+      const isAtLiveEdge = state.viewOffset === 0 && endIdx === state.candles.length;
+      const candleOpenMs = Number(last.time);
+      const elapsedMs = Date.now() - candleOpenMs;
+      const remainingMs = Math.max(0, candleMs - ((elapsedMs % candleMs + candleMs) % candleMs));
+      const totalSeconds = Math.ceil(remainingMs / 1000);
+      const countdownText = isAtLiveEdge && Number.isFinite(candleOpenMs) && elapsedMs >= 0
+        ? String(Math.floor(totalSeconds / 60)).padStart(2, '0') + ':' + String(totalSeconds % 60).padStart(2, '0')
+        : '';
+      const tagHeight = countdownText ? 30 : 18;
+      ctx.fillStyle = last.close >= last.open ? '#10b981' : '#f43f5e';
+      ctx.fillRect(W - pad.right, ly - tagHeight / 2, pad.right - 2, tagHeight);
+      ctx.fillStyle = '#05080f';
+      ctx.textAlign = 'left';
+      ctx.font = 'bold 10px Inter, sans-serif';
+      ctx.fillText(fmtPrice(last.close), W - pad.right + 4, ly + (countdownText ? -2 : 3.5));
+      if (countdownText) {
+        ctx.font = 'bold 9px Inter, sans-serif';
+        ctx.fillText(countdownText, W - pad.right + 4, ly + 11);
+      }
+
       const last = data[data.length - 1], ly = yOf(last.close);
       ctx.fillStyle = last.close >= last.open ? '#10b981' : '#f43f5e';
       ctx.fillRect(W - pad.right, ly - 9, pad.right - 2, 18);

@@ -1254,6 +1254,7 @@
       else return;
       if (primary) {
         document.getElementById('chartLivePrice').textContent = fmtPrice(bar.close, pair);
+        document.getElementById('chartOHLC').textContent = `O ${fmtPrice(bar.open, pair)} H ${fmtPrice(bar.high, pair)} L ${fmtPrice(bar.low, pair)} C ${fmtPrice(bar.close, pair)}`;
         const stamp = document.getElementById('lastUpdatedText');
         if (stamp) stamp.textContent = 'Deriv tick stream • ' + new Date().toLocaleTimeString() + ' • ' + rows.length + ' candles';
         if (openedNew) { state.analysis = analyzeFullEngine(candlesForAnalysis(state.candles), state.pair, state.htfAnalysis); state.selectedZoneId = state.analysis?.setup?.zone?.id || null; renderDashboard(); pushSignal(state.analysis); renderSignals(); }

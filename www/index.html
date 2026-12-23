@@ -1535,7 +1535,7 @@
         (liq.equalHighs || []).slice(-2).forEach(x => liqLines.push(`Equal highs near ${fmtPrice(x.level)}: possible buy-side stops above repeated swing highs.`));
         (liq.equalLows || []).slice(-2).forEach(x => liqLines.push(`Equal lows near ${fmtPrice(x.level)}: possible sell-side stops below repeated swing lows.`));
         (liq.traps || []).slice(-3).forEach(x => liqLines.push(`${x.classification.replaceAll('_',' ')} at ${fmtPrice(x.level)}. ${x.confirmed ? 'A displacement candle adds reversal evidence.' : 'Wait for displacement and structure shift; not confirmed.'}`));
-        document.getElementById('aiSummaryText').textContent = s.summary + (liqLines.length ? '\\n\\nLIQUIDITY INTELLIGENCE\\n' + liqLines.join('\\n') : '\\n\\nLiquidity: no recent confirmed sweep candidate.') + `\\n\\nZONE MANAGEMENT\\n${a.invalidationNote}`;
+        document.getElementById('aiSummaryText').textContent = s.summary + '\n\n' + buildMarketExplanation(a) + `\n\nZONE MANAGEMENT\n${a.invalidationNote}`;
         document.getElementById('aiEntryVal').textContent = fmtPrice(s.entry);
         document.getElementById('aiSlVal').textContent = fmtPrice(s.sl);
         document.getElementById('aiTp1Val').textContent = fmtPrice(s.tp1);
@@ -1545,7 +1545,7 @@
         document.getElementById('aiBiasBadge').textContent = a.ms.bias === 'NEUTRAL' ? 'WAIT' : a.ms.bias;
         document.getElementById('aiBiasBadge').className = 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30';
         document.getElementById('topZoneGrade').textContent = 'No qualified setup';
-        document.getElementById('aiSummaryText').textContent = `MARKET READ: ${a.marketRead}\\n\\nNO ACTIVE TRADE PLAN: No valid zone met institutional S&D qualification. ${a.invalidationNote}\\n\\nThe engine continues scanning verified candles for a fresh base → displacement → structure-break sequence. Directional bias alone is not an entry signal.`;
+        document.getElementById('aiSummaryText').textContent = buildMarketExplanation(a) + `\n\nNO ACTIVE TRADE PLAN: No valid zone met institutional S&D qualification. ${a.invalidationNote}\n\nThe engine continues scanning verified candles for a fresh base → displacement → structure-break sequence. Directional bias alone is not an entry signal.`;
         ['aiEntryVal','aiSlVal','aiTp1Val','aiTp2Val'].forEach(id => document.getElementById(id).textContent = '—');
         document.getElementById('aiTags').innerHTML = '<span class="px-1.5 py-0.5 rounded text-[10px] bg-surface-800 text-amber-200 border border-slate-700">WAIT • NO QUALIFIED SETUP</span>';
       }

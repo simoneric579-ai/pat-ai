@@ -2,6 +2,7 @@ export interface D1PreparedStatement {
   bind(...values: unknown[]): D1PreparedStatement;
   run<T = unknown>(): Promise<D1Result<T>>;
   first<T = unknown>(columnName?: string): Promise<T | null>;
+  all<T = unknown>(): Promise<D1Result<T>>;
 }
 export interface D1Result<T = unknown> {
   success: boolean;

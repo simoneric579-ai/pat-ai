@@ -319,6 +319,15 @@
               </div>
             </div>
 
+            <div class="space-y-1">
+              <label for="liquidityModeSelect" class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Analysis Intelligence</label>
+              <select id="liquidityModeSelect" class="w-full bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-2 text-[11px] text-white">
+                <option value="combined">Full Market + Liquidity Intelligence</option>
+                <option value="liquidity">Liquidity Intelligence Focus</option>
+                <option value="market">Full Market Explanation</option>
+              </select>
+            </div>
+
             <!-- Setup Summary -->
             <div class="space-y-1">
               <div class="flex items-center justify-between">
@@ -788,7 +797,7 @@
       pair: 'XAU/USD', tf: 'H1', feedSource: 'deriv', twelveKey: '', workerUrl: DEFAULT_WORKER_URL, workerSessionToken: '', newsBufferMin: 30,
       dataOrigin: 'INIT', candles: [], htfCandles: [], analysis: null, htfAnalysis: null,
       selectedZoneId: null, zoneFilter: 'ALL', signalFilter: 'all', signals: [],
-      overlays: { sd: true, fvg: true, liq: true, pa: true, plan: true, vp: true, ema: false },
+      overlays: { sd: true, fvg: true, liq: true, pa: true, plan: true, vp: true, ema: false }, liquidityMode: 'combined',
       viewCount: 85, viewOffset: 0, priceScaleZoom: 1, priceScaleShift: 0, isPriceScaleDragging: false, dragStartY: 0, dragStartPriceShift: 0, isChartMaximized: false, isDragging: false, dragStartX: 0, dragStartOffset: 0, chartType: 'candles', drawingTool: 'cursor', drawings: [], pendingTrendPoint: null, chartTransform: null, ws: null, plan: 'pro', supaUrl: '',
       hoverIdx: -1, hoverY: -1, equityChart: null, cvdChart: null, uploadedImageDataUrl: null, dataSource: '', lastAiReply: '', ttsAudio: null, ttsVoice: '', ttsRate: 0.96, voiceRequestId: 0,
       propTrades: [], alerts: [], newsEvents: [],
@@ -1213,7 +1222,9 @@
         };
       }
 
-      return { pair, curPrice: candles[n - 1].close, curAtr, rsi, ema20, ema50, trendUp, ms, pa, recentPa, of, vp, fvgs: fvgs.slice(-8), zones: zones.slice(0, 10), bestDemand, bestSupply, setup };
+      const liquidity = detectLiquidityMap(candles);
+      const marketRead = `${trendUp ? 'EMA20 is above EMA50, indicating bullish short-term pressure' : 'EMA20 is below EMA50, indicating bearish short-term pressure'}. RSI is ${rsi.toFixed(1)} (${rsi >= 70 ? 'overbought' : rsi <= 30 ? 'oversold' : 'mid-range'}). Structure is ${ms.stateLabel}; order-flow proxy is ${of.divergence}${of.absorption ? ' with possible absorption' : ''}.`;
+      return { pair, curPrice: candles[n - 1].close, curAtr, rsi, ema20, ema50, trendUp, ms, pa, recentPa, of, vp, liquidity, marketRead, fvgs: fvgs.slice(-8), zones: zones.slice(0, 10), bestDemand, bestSupply, setup };
     }
 
     // ==================== DERIV MARKET DISCOVERY + LIVE OHLC ====================
@@ -1461,9 +1472,25 @@
       tw.querySelectorAll('.tf-btn').forEach(b => b.addEventListener('click', () => { state.tf = b.dataset.tf; loadMarketData(false); }));
     }
 
+    function buildMarketExplanation(a) {
+      const mode = state.liquidityMode || 'combined';
+      const liq = a.liquidity || { equalHighs: [], equalLows: [], sweeps: [], traps: [] };
+      const lines = [];
+      (liq.equalHighs || []).slice(-3).forEach(x => lines.push(`BUY-SIDE LIQUIDITY POOL: equal highs near ${fmtPrice(x.level)}; stops may rest above the repeated highs.`));
+      (liq.equalLows || []).slice(-3).forEach(x => lines.push(`SELL-SIDE LIQUIDITY POOL: equal lows near ${fmtPrice(x.level)}; stops may rest below the repeated lows.`));
+      (liq.sweeps || []).slice(-4).forEach(x => lines.push(`LIQUIDITY GRAB / SWEEP CANDIDATE: ${x.side} around ${fmtPrice(x.level)}. Price wicked beyond the level and closed back through it; this is a rejection signal, not proof of institutional orders.`));
+      (liq.traps || []).slice(-3).forEach(x => lines.push(`TRAP CHECK: ${x.classification.replaceAll('_',' ')} near ${fmtPrice(x.level)}. ${x.confirmed ? 'Displacement adds evidence, but wait for follow-through and structure confirmation.' : 'Not confirmed yet; wait for a decisive close and follow-through.'}`));
+      if (!lines.length) lines.push('No clear recent liquidity grab or sweep is confirmed by the available OHLC candles. The engine is monitoring equal highs/lows and swing liquidity.');
+      const liquidityText = 'LIQUIDITY INTELLIGENCE\\n' + lines.join('\\n');
+      const marketText = 'MARKET EXPLANATION\\n' + (a.marketRead || 'Market context is still being evaluated.') + `\\nCurrent price: ${fmtPrice(a.curPrice)}. ${a.recentPa ? 'Recent price-action trigger: ' + a.recentPa.label + '.' : 'No fresh price-action trigger is present.'} ${a.setup ? 'A candidate ' + a.setup.bias.toLowerCase() + ' setup exists; ' + a.setup.qualityReason : 'No qualified trade setup is active, so avoid forcing an entry.'}`;
+      return mode === 'liquidity' ? liquidityText + '\\n\\n' + marketText : mode === 'market' ? marketText : marketText + '\\n\\n' + liquidityText;
+    }
+
     function renderDashboard() {
       renderSelectors();
       const a = state.analysis; if (!a) return;
+      const liquidityModeSelect = document.getElementById('liquidityModeSelect');
+      if (liquidityModeSelect) { liquidityModeSelect.value = state.liquidityMode || 'combined'; liquidityModeSelect.onchange = () => { state.liquidityMode = liquidityModeSelect.value; renderDashboard(); }; }
       document.getElementById('chartPairTitle').textContent = state.pair;
       document.getElementById('chartProxyTag').textContent = (state.dataOrigin === 'LIVE_BINANCE' || state.dataOrigin === 'LIVE_TICK_BINANCE') ? MARKETS[state.pair].proxy : state.dataOrigin === 'CSV' ? 'MT5 CSV' : state.dataSource || 'Verified provider';
       document.getElementById('chartTfBadge').textContent = state.tf;

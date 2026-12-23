@@ -66,7 +66,7 @@
     });
     return connectPromise;
   }
-  async function getCandles(symbol, granularity, count, onUpdate) {
+  async function getCandles(symbol, granularity, count, onUpdate, subscribe = true) {
     await connect();
     const reqId = ++nextId;
     return new Promise((resolve, reject) => {
@@ -84,7 +84,7 @@
           count: Math.max(30, Math.min(500, Number(count) || 200)),
           end: 'latest',
           adjust_start_time: 1,
-          subscribe: 1,
+          subscribe: subscribe ? 1 : undefined,
           req_id: reqId
         });
       } catch (e) { clearTimeout(timer); pending.delete(reqId); reject(e); }
@@ -105,7 +105,7 @@
       XPTUSD: ['XPTUSD', 'PLATINUMUSD', 'PLATINUM'],
       XPDUSD: ['XPDUSD', 'PALLADIUMUSD', 'PALLADIUM'],
       WTI: ['WTI', 'USOIL', 'CRUDEOIL', 'USOILUSD'],
-      BRENT: ['BRENT', 'UKOIL', 'BR入ENT'],
+      BRENT: ['BRENT', 'UKOIL', 'BRENT'],
       NATGAS: ['NATGAS', 'NATURALGAS', 'NGAS'],
       COPPER: ['COPPER', 'XCUUSD']
     };

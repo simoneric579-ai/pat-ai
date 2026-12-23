@@ -1055,25 +1055,61 @@
       };
     }
 
-    // Liquidity map derived from confirmed OHLC swings. These are candidates, not proof of institutional orders.
+    // Liquidity intelligence from OHLC structure. Detects pools, wick sweeps,
+    // failed breakouts/traps and delayed reclaims; it cannot see actual stop orders.
     function detectLiquidityMap(candles) {
-      if (!Array.isArray(candles) || candles.length < 12) return { status: 'insufficient_data', equalHighs: [], equalLows: [], sweeps: [], traps: [] };
-      const tail = candles.slice(-120), tr = [];
-      for (let i = 1; i < tail.length; i++) tr.push(Math.max(tail[i].high-tail[i].low, Math.abs(tail[i].high-tail[i-1].close), Math.abs(tail[i].low-tail[i-1].close)));
-      const atr = tr.reduce((a,b)=>a+b,0) / Math.max(1,tr.length);
+      const empty = { status: 'insufficient_data', equalHighs: [], equalLows: [], sweeps: [], grabs: [], traps: [], events: [], note: 'Insufficient candle history.' };
+      if (!Array.isArray(candles) || candles.length < 20) return empty;
+      const tail = candles.slice(-120), ranges = [];
+      for (let i = 1; i < tail.length; i++) ranges.push(Math.max(tail[i].high-tail[i].low, Math.abs(tail[i].high-tail[i-1].close), Math.abs(tail[i].low-tail[i-1].close)));
+      const atr = ranges.reduce((a,b)=>a+b,0) / Math.max(1,ranges.length);
+      if (!Number.isFinite(atr) || atr <= 0) return empty;
       const highs=[], lows=[];
       for(let i=2;i<tail.length-2;i++){
         if(tail[i].high>tail[i-1].high&&tail[i].high>tail[i-2].high&&tail[i].high>=tail[i+1].high&&tail[i].high>=tail[i+2].high)highs.push({i,p:tail[i].high});
         if(tail[i].low<tail[i-1].low&&tail[i].low<tail[i-2].low&&tail[i].low<=tail[i+1].low&&tail[i].low<=tail[i+2].low)lows.push({i,p:tail[i].low});
       }
-      const cluster = list => { const out=[]; for(let i=0;i<list.length;i++) for(let j=i+1;j<list.length;j++) if(j-i>=1&&list[j].i-list[i].i>=3&&Math.abs(list[j].p-list[i].p)<=Math.max(atr*.18,1e-8)){out.push({level:(list[i].p+list[j].p)/2,first:list[i].i,last:list[j].i,touches:2});break;} return out.slice(-6); };
-      const equalHighs=cluster(highs), equalLows=cluster(lows), sweeps=[];
-      for(const p of highs.slice(-10)) for(let i=Math.max(p.i+1,tail.length-10);i<tail.length;i++){const c=tail[i];if(c.high>p.p+atr*.04&&c.close<p.p){sweeps.push({side:'buy-side liquidity sweep candidate',level:p.p,index:i,reclaim:true,close:c.close,wick:c.high});break;}}
-      for(const p of lows.slice(-10)) for(let i=Math.max(p.i+1,tail.length-10);i<tail.length;i++){const c=tail[i];if(c.low<p.p-atr*.04&&c.close>p.p){sweeps.push({side:'sell-side liquidity sweep candidate',level:p.p,index:i,reclaim:true,close:c.close,wick:c.low});break;}}
-      const last=tail[tail.length-1], prev=tail[tail.length-2], body=Math.abs(last.close-last.open);
-      const displacement=atr>0&&body>=atr*1.15;
-      const traps=sweeps.filter(x=>x.index>=tail.length-4).map(x=>({...x,classification:displacement?(last.close>last.open?'bullish_reversal_confirmation_candidate':'bearish_reversal_confirmation_candidate'):'unconfirmed_stop_run_candidate',confirmed:displacement}));
-      return {status:'derived_from_ohlc',atr,equalHighs,equalLows,sweeps:sweeps.slice(-8),traps,note:'Price-action inference only. OHLC cannot reveal actual stop orders, participant identity or institutional intent.'};
+      const cluster = list => {
+        const out=[];
+        for(let i=0;i<list.length;i++) for(let j=i+1;j<list.length;j++) {
+          if(list[j].i-list[i].i>=3&&Math.abs(list[j].p-list[i].p)<=Math.max(atr*.22,1e-8)) {
+            out.push({level:(list[i].p+list[j].p)/2,first:list[i].i,last:list[j].i,touches:j-i+1});
+            i=j-1; break;
+          }
+        }
+        return out.slice(-8);
+      };
+      const equalHighs=cluster(highs), equalLows=cluster(lows), events=[];
+      const scan=(pivots,side)=>{
+        for(const pivot of pivots.slice(-16)){
+          for(let i=pivot.i+1;i<tail.length;i++){
+            const c=tail[i], breach=side==='buy' ? c.high>pivot.p+atr*.035 : c.low<pivot.p-atr*.035;
+            if(!breach) continue;
+            const reclaimed=side==='buy' ? c.close<pivot.p : c.close>pivot.p;
+            const direction=side==='buy'?'BEARISH':'BULLISH';
+            if(reclaimed){
+              const body=Math.abs(c.close-c.open), strong=body>=atr*.75 && (direction==='BULLISH'?c.close>c.open:c.close<c.open);
+              events.push({type:'SWEEP',side:side==='buy'?'buy-side':'sell-side',direction,level:pivot.p,index:i,confirmed:true,displacement:strong,detail:strong?'Wick breached the swing and candle reclaimed the level with opposite displacement.':'Wick breached the swing and the same candle closed back inside.'});
+              break;
+            }
+            // A close outside the level is only a breakout candidate until price reclaims it.
+            for(let k=i+1;k<Math.min(tail.length,i+4);k++){
+              const r=tail[k], backInside=side==='buy'?r.close<pivot.p:r.close>pivot.p;
+              if(backInside){
+                const body=Math.abs(r.close-r.open), strong=body>=atr*.75 && (direction==='BULLISH'?r.close>r.open:r.close<r.open);
+                events.push({type:'TRAP',side:side==='buy'?'buy-side':'sell-side',direction,level:pivot.p,index:k,confirmed:strong,displacement:strong,detail:strong?'Breakout closed beyond the level, then failed and reversed with displacement.':'Breakout returned inside the level; reversal follow-through is still weak.'});
+                break;
+              }
+            }
+            break;
+          }
+        }
+      };
+      scan(highs,'buy'); scan(lows,'sell');
+      const unique=events.sort((a,b)=>a.index-b.index).filter((e,i,arr)=>arr.findIndex(x=>x.type===e.type&&x.side===e.side&&x.index===e.index)===i).slice(-12);
+      const sweeps=unique.filter(x=>x.type==='SWEEP'), traps=unique.filter(x=>x.type==='TRAP');
+      const grabs=unique.filter(x=>x.type==='SWEEP'||x.type==='TRAP');
+      return {status:'derived_from_ohlc',atr,equalHighs,equalLows,sweeps,grabs,traps,events:unique,note:'OHLC-based inference only. A sweep/grab/trap is a price-action classification, not proof that stop orders were triggered or that institutions caused the move.'};
     }
 
     // Combined 4-Pillar Analyzer

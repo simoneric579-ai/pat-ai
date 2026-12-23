@@ -1799,11 +1799,6 @@
         ctx.fillText(countdownText, W - pad.right + 4, ly + 11);
       }
 
-      const liveCandle = data[data.length - 1], ly = yOf(liveCandle.close);
-      ctx.fillStyle = liveCandle.close >= liveCandle.open ? '#10b981' : '#f43f5e';
-      ctx.fillRect(W - pad.right, ly - 9, pad.right - 2, 18);
-      ctx.fillStyle = '#05080f'; ctx.font = 'bold 10px Inter, sans-serif'; ctx.fillText(fmtPrice(liveCandle.close), W - pad.right + 4, ly + 3.5);
-
       // TradingView-style crosshair and OHLC readout for the candle under the pointer.
       const hoverLocal = state.hoverIdx - offset;
       if (state.hoverIdx >= 0 && hoverLocal >= 0 && hoverLocal < data.length) {

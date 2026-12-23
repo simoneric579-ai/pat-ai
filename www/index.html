@@ -1555,7 +1555,7 @@
       const rect = canvas.getBoundingClientRect(); if (!rect.width || !rect.height) return;
       const dpr = window.devicePixelRatio || 1; canvas.width = rect.width * dpr; canvas.height = rect.height * dpr;
       const ctx = canvas.getContext('2d'); ctx.scale(dpr, dpr);
-      const W = rect.width, H = rect.height, pad = { top: 20, right: 68, bottom: 22, left: 10 };
+      const W = rect.width, H = rect.height, pad = { top: 20, right: 68, bottom: 42, left: 10 };
       const plotW = W - pad.left - pad.right, plotH = H - pad.top - pad.bottom;
       const endIdx = Math.max(1, state.candles.length - state.viewOffset);
       const startIdx = Math.max(0, endIdx - state.viewCount);
@@ -1674,6 +1674,31 @@
         if (state.chartType === 'bars') { ctx.moveTo(cx - bodyW * 0.42, yOf(c.open)); ctx.lineTo(cx, yOf(c.open)); ctx.moveTo(cx, yOf(c.close)); ctx.lineTo(cx + bodyW * 0.42, yOf(c.close)); ctx.stroke(); }
         else { ctx.stroke(); ctx.fillRect(cx - bodyW / 2, Math.min(yOf(c.open), yOf(c.close)), bodyW, Math.max(1.5, Math.abs(yOf(c.close) - yOf(c.open)))); }
       });
+
+      // Time axis: show candle timestamps along the bottom in the device's local timezone.
+      // Choose a readable interval so labels do not overlap on narrow mobile screens.
+      const labelTarget = W < 430 ? 4 : 6;
+      const labelEvery = Math.max(1, Math.ceil(data.length / labelTarget));
+      const timeLabel = (ms, previousMs) => {
+        const d = new Date(ms);
+        if (!Number.isFinite(d.getTime())) return '';
+        const hhmm = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+        const prev = previousMs ? new Date(previousMs) : null;
+        const dayChanged = !prev || d.toDateString() !== prev.toDateString();
+        const dailyTf = ['D1', 'W1', 'MN1'].includes(state.tf);
+        return dailyTf || dayChanged ? d.toLocaleDateString([], { day: '2-digit', month: 'short' }) + (dailyTf ? '' : ' ' + hhmm) : hhmm;
+      };
+      ctx.save();
+      ctx.strokeStyle = 'rgba(148,163,184,0.12)'; ctx.fillStyle = '#94a3b8';
+      ctx.font = '9px Inter, sans-serif'; ctx.textAlign = 'center';
+      data.forEach((c, i) => {
+        if (i % labelEvery !== 0 && i !== data.length - 1) return;
+        const x = pad.left + i * stepX + stepX / 2;
+        const label = timeLabel(c.time, i > 0 ? data[i - 1].time : null);
+        ctx.beginPath(); ctx.moveTo(x, pad.top + plotH); ctx.lineTo(x, pad.top + plotH + 4); ctx.stroke();
+        if (label) ctx.fillText(label, Math.max(22, Math.min(W - pad.right - 18, x)), H - 12);
+      });
+      ctx.restore();
 
       // Mark the newest candle and make its reserved right-hand analysis space obvious.
       const latestX = pad.left + (data.length - 0.5) * stepX;

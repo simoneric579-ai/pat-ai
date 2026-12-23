@@ -1,6 +1,6 @@
 import type { D1Database } from "./execution/d1Ledger";
 
-type Env = { FLIP_DB?: D1Database };
+type Env = { FLIP_DB?: D1Database; METAAPI_TOKEN?: string };
 const COOKIE = "__Host-patwin_user";
 const SESSION_SECONDS = 60 * 60 * 24 * 14;
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "https://localhost", "Access-Control-Allow-Credentials": "true" };
@@ -89,6 +89,52 @@ export async function multiUserRoute(request: Request, env: Env): Promise<Respon
     const prefs = await db.prepare("SELECT risk_per_trade_pct,daily_drawdown_limit_pct,total_drawdown_limit_pct,trading_pairs_json,trading_sessions_json,automation_mode,break_even_enabled,trailing_stop_enabled,partial_close_enabled FROM app_user_preferences WHERE user_id=?").bind(user.id).first<any>();
     const accounts = await db.prepare("SELECT id,provider,broker_name,mt5_account_login,server_name,connection_status,execution_enabled,created_at FROM app_user_broker_accounts WHERE user_id=? ORDER BY created_at DESC").bind(user.id).all?.<any>() ?? { results: [] };
     return reply({user,preferences:prefs?{...prefs,trading_pairs:JSON.parse(prefs.trading_pairs_json),trading_sessions:JSON.parse(prefs.trading_sessions_json)}:null,broker_accounts:accounts?.results||[],automation_available:false,automation_note:"Automated execution remains disabled until each broker account has an independently authenticated connection, synchronized history, and tested account-specific risk ledger."});
+  }
+
+  if (path === "/api/user/broker-accounts/connect" && request.method === "POST") {
+    if (!env.METAAPI_TOKEN) return reply({error:"Broker connection service is not configured. No credentials were collected."},503);
+    const b: any = await request.json().catch(() => null);
+    const broker = typeof b?.broker_name === "string" ? b.broker_name.trim().slice(0,80) : "";
+    const server = typeof b?.server_name === "string" ? b.server_name.trim().slice(0,120) : "";
+    if (!broker || !server || !/^[a-zA-Z0-9 ._()\/-]{2,120}$/.test(server)) return reply({error:"Enter your broker name and exact MT5 server name."},400);
+    const existing = await db.prepare("SELECT id FROM app_user_broker_accounts WHERE user_id=? AND server_name=? AND provider='METAAPI' AND connection_status NOT IN ('REVOKED') LIMIT 1").bind(user.id,server).first<{id:string}>();
+    if (existing) return reply({error:"You already have a connection request for this server. Use the existing account instead."},409);
+    const accountName = ("Patwin user " + user.id.slice(0,8) + " • " + broker).slice(0,120);
+    const magic = 100000 + Math.floor(Math.random()*800000000);
+    const tx = crypto.randomUUID().replace(/-/g,"");
+    const base = "https://mt-provisioning-api-v1.agiliumtrade.agiliumtrade.ai";
+    let created: any;
+    try {
+      const response = await fetch(base + "/users/current/accounts", {
+        method:"POST",
+        headers:{"Content-Type":"application/json","Accept":"application/json","auth-token":env.METAAPI_TOKEN,"transaction-id":tx},
+        body:JSON.stringify({name:accountName,server,platform:"mt5",magic,manualTrades:false})
+      });
+      created = await response.json().catch(()=>({}));
+      if (response.status !== 201 || !created?.id) {
+        return reply({error:response.status===202?"MetaApi is still processing broker detection. Please retry after a short wait.":(created?.message||created?.error||"MetaApi could not create a secure draft account."),details:created?.details||null},502);
+      }
+    } catch {
+      return reply({error:"Could not reach MetaApi provisioning. Try again later."},502);
+    }
+    let configurationLink = "";
+    try {
+      const linkResponse = await fetch(base + "/users/current/accounts/" + encodeURIComponent(created.id) + "/configuration-link?ttlInDays=1", {
+        method:"PUT",headers:{"Accept":"application/json","auth-token":env.METAAPI_TOKEN}
+      });
+      const linkData: any = await linkResponse.json().catch(()=>({}));
+      if (!linkResponse.ok || typeof linkData.configurationLink !== "string") throw new Error("Configuration link unavailable.");
+      configurationLink = linkData.configurationLink;
+    } catch {
+      // Keep the draft linked to this user so a future retry can safely recover it.
+      await db.prepare("INSERT INTO app_user_broker_accounts (id,user_id,provider,broker_name,server_name,metaapi_account_id,connection_status,execution_enabled) VALUES (?,?,?,?,?,?,?,0)")
+        .bind(crypto.randomUUID(),user.id,"METAAPI",broker,server,created.id,"PENDING_AUTH").run();
+      return reply({error:"MetaApi draft created, but its secure configuration link could not be generated. Contact support before retrying.",account_created:true},502);
+    }
+    const localId=crypto.randomUUID();
+    await db.prepare("INSERT INTO app_user_broker_accounts (id,user_id,provider,broker_name,server_name,metaapi_account_id,connection_status,execution_enabled) VALUES (?,?,?,?,?,?,?,0)")
+      .bind(localId,user.id,"METAAPI",broker,server,created.id,"PENDING_AUTH").run();
+    return reply({ok:true,account:{id:localId,broker_name:broker,server_name:server,connection_status:"PENDING_AUTH",execution_enabled:false},configuration_link:configurationLink,expires_in_hours:24,note:"MetaApi hosts the credential form. Patwin AI does not receive or store your MT5 password. Trading remains disabled until account synchronization and risk checks are completed."},201);
   }
 
   if (path === "/api/user/preferences" && request.method === "PUT") {

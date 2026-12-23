@@ -1097,7 +1097,7 @@
               const r=tail[k], backInside=side==='buy'?r.close<pivot.p:r.close>pivot.p;
               if(backInside){
                 const body=Math.abs(r.close-r.open), strong=body>=atr*.75 && (direction==='BULLISH'?r.close>r.open:r.close<r.open);
-                events.push({type:'TRAP',side:side==='buy'?'buy-side':'sell-side',direction,level:pivot.p,index:k,confirmed:strong,displacement:strong,detail:strong?'Breakout closed beyond the level, then failed and reversed with displacement.':'Breakout returned inside the level; reversal follow-through is still weak.'});
+                events.push({type:'TRAP',classification:direction==='BULLISH'?'bullish_liquidity_trap':'bearish_liquidity_trap',side:side==='buy'?'buy-side':'sell-side',direction,level:pivot.p,index:k,confirmed:strong,displacement:strong,detail:strong?'Breakout closed beyond the level, then failed and reversed with displacement.':'Breakout returned inside the level; reversal follow-through is still weak.'});
                 break;
               }
             }
@@ -1510,15 +1510,18 @@
 
     function buildMarketExplanation(a) {
       const mode = state.liquidityMode || 'combined';
-      const liq = a.liquidity || { equalHighs: [], equalLows: [], sweeps: [], traps: [] };
+      const liq = a.liquidity || { equalHighs: [], equalLows: [], sweeps: [], traps: [], events: [] };
       const lines = [];
-      (liq.equalHighs || []).slice(-3).forEach(x => lines.push(`BUY-SIDE LIQUIDITY POOL: equal highs near ${fmtPrice(x.level)}; stops may rest above the repeated highs.`));
-      (liq.equalLows || []).slice(-3).forEach(x => lines.push(`SELL-SIDE LIQUIDITY POOL: equal lows near ${fmtPrice(x.level)}; stops may rest below the repeated lows.`));
-      (liq.sweeps || []).slice(-4).forEach(x => lines.push(`LIQUIDITY GRAB / SWEEP CANDIDATE: ${x.side} around ${fmtPrice(x.level)}. Price wicked beyond the level and closed back through it; this is a rejection signal, not proof of institutional orders.`));
-      (liq.traps || []).slice(-3).forEach(x => lines.push(`TRAP CHECK: ${x.classification.replaceAll('_',' ')} near ${fmtPrice(x.level)}. ${x.confirmed ? 'Displacement adds evidence, but wait for follow-through and structure confirmation.' : 'Not confirmed yet; wait for a decisive close and follow-through.'}`));
-      if (!lines.length) lines.push('No clear recent liquidity grab or sweep is confirmed by the available OHLC candles. The engine is monitoring equal highs/lows and swing liquidity.');
+      (liq.equalHighs || []).slice(-3).forEach(x => lines.push(`BUY-SIDE LIQUIDITY POOL: repeated highs near ${fmtPrice(x.level)} may attract stops above the highs.`));
+      (liq.equalLows || []).slice(-3).forEach(x => lines.push(`SELL-SIDE LIQUIDITY POOL: repeated lows near ${fmtPrice(x.level)} may attract stops below the lows.`));
+      (liq.events || []).slice(-5).forEach(x => {
+        const label = x.type === 'SWEEP' ? 'LIQUIDITY SWEEP / GRAB' : 'FAILED BREAKOUT / TRAP';
+        lines.push(`${label}: ${x.side} liquidity at ${fmtPrice(x.level)}. ${x.detail} ${x.confirmed ? 'Reversal evidence is stronger, but wait for follow-through and BOS/CHoCH confirmation.' : 'This remains a candidate; wait for a decisive close and follow-through.'}`);
+      });
+      if (!lines.length) lines.push('No recent sweep or failed-breakout trap is detected in the available candles. The engine is monitoring swing highs/lows and equal-high/equal-low pools.');
+      lines.push(liq.note || 'Liquidity labels are inferred from OHLC price action; actual resting orders and participant intent are not visible in candle data.');
       const liquidityText = 'LIQUIDITY INTELLIGENCE\\n' + lines.join('\\n');
-      const marketText = 'MARKET EXPLANATION\\n' + (a.marketRead || 'Market context is still being evaluated.') + `\\nCurrent price: ${fmtPrice(a.curPrice)}. ${a.recentPa ? 'Recent price-action trigger: ' + a.recentPa.label + '.' : 'No fresh price-action trigger is present.'} ${a.setup ? 'A candidate ' + a.setup.bias.toLowerCase() + ' setup exists; ' + a.setup.qualityReason : 'No qualified trade setup is active, so avoid forcing an entry.'}`;
+      const marketText = 'MARKET EXPLANATION\\n' + (a.marketRead || 'Market context is still being evaluated.') + `\\nCurrent price: ${fmtPrice(a.curPrice)}. Structure: ${a.ms?.stateLabel || 'unavailable'} (${a.ms?.bias || 'NEUTRAL'}). ${a.recentPa ? 'Recent price-action trigger: ' + a.recentPa.label + '.' : 'No fresh price-action trigger is present.'} ${a.setup ? 'A candidate ' + a.setup.bias.toLowerCase() + ' setup exists; ' + a.setup.qualityReason : 'No qualified trade setup is active, so avoid forcing an entry.'}`;
       return mode === 'liquidity' ? liquidityText + '\\n\\n' + marketText : mode === 'market' ? marketText : marketText + '\\n\\n' + liquidityText;
     }
 

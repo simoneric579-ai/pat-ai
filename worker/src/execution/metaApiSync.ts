@@ -200,7 +200,7 @@ export class MetaApiSyncDurableObject {
     this.socket.send("42" + JSON.stringify([event, payload]));
   }
 
-  private processSocketMessage(raw: string) {
+  private async processSocketMessage(raw: string) {
     // Engine.IO may combine multiple packets in one WebSocket frame.
     for (const packet of raw.split("\x1e")) {
       if (!packet) continue;
@@ -290,14 +290,14 @@ export class MetaApiSyncDurableObject {
             const patch: Record<string, unknown> = {};
             if (Array.isArray(data.updatedPositions) || Array.isArray(data.removedPositionIds)) {
               const items = new Map<string, any>((current.positions || []).map((p: any) => [String(p.id ?? p.ticket), p]));
-              for (const id of data.removedPositionIds || []) items.delete(String(id));
-              for (const p of data.updatedPositions || []) items.set(String(p.id ?? p.ticket), p);
+              for (const id of (Array.isArray(data.removedPositionIds) ? data.removedPositionIds : []) as unknown[]) items.delete(String(id));
+              for (const p of (Array.isArray(data.updatedPositions) ? data.updatedPositions : []) as any[]) items.set(String(p.id ?? p.ticket), p);
               patch.positions = Array.from(items.values()).slice(-500);
             }
             if (Array.isArray(data.updatedOrders) || Array.isArray(data.completedOrderIds)) {
               const items = new Map<string, any>((current.orders || []).map((o: any) => [String(o.id ?? o.ticket), o]));
-              for (const id of data.completedOrderIds || []) items.delete(String(id));
-              for (const o of data.updatedOrders || []) items.set(String(o.id ?? o.ticket), o);
+              for (const id of (Array.isArray(data.completedOrderIds) ? data.completedOrderIds : []) as unknown[]) items.delete(String(id));
+              for (const o of (Array.isArray(data.updatedOrders) ? data.updatedOrders : []) as any[]) items.set(String(o.id ?? o.ticket), o);
               patch.orders = Array.from(items.values()).slice(-500);
             }
             if (Array.isArray(data.deals)) patch.deals = [...(current.deals || []), ...data.deals].slice(-1000);
@@ -462,7 +462,7 @@ export class MetaApiSyncDurableObject {
       // and terminal authentication, which are confirmed by later events.
       await this.save({ connected: true, connectionStage: "websocket_open", error: null });
       socket.addEventListener("message", event => {
-        if (typeof event.data === "string") this.processSocketMessage(event.data);
+        if (typeof event.data === "string") void this.processSocketMessage(event.data);
       });
       socket.addEventListener("error", () => {
         void this.save({ connected: false, connectedToBroker: false, synchronized: false, error: "MetaApi streaming WebSocket error." });

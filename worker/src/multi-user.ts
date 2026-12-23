@@ -87,7 +87,7 @@ export async function multiUserRoute(request: Request, env: Env): Promise<Respon
 
   if (path === "/api/user/me" && request.method === "GET") {
     const prefs = await db.prepare("SELECT risk_per_trade_pct,daily_drawdown_limit_pct,total_drawdown_limit_pct,trading_pairs_json,trading_sessions_json,automation_mode,break_even_enabled,trailing_stop_enabled,partial_close_enabled FROM app_user_preferences WHERE user_id=?").bind(user.id).first<any>();
-    const accounts = await db.prepare("SELECT id,provider,broker_name,mt5_account_login,server_name,connection_status,execution_enabled,created_at FROM app_user_broker_accounts WHERE user_id=? ORDER BY created_at DESC").bind(user.id).all!<any>();
+    const accounts = await db.prepare("SELECT id,provider,broker_name,mt5_account_login,server_name,connection_status,execution_enabled,created_at FROM app_user_broker_accounts WHERE user_id=? ORDER BY created_at DESC").bind(user.id).all?.<any>() ?? { results: [] };
     return reply({user,preferences:prefs?{...prefs,trading_pairs:JSON.parse(prefs.trading_pairs_json),trading_sessions:JSON.parse(prefs.trading_sessions_json)}:null,broker_accounts:accounts?.results||[],automation_available:false,automation_note:"Automated execution remains disabled until each broker account has an independently authenticated connection, synchronized history, and tested account-specific risk ledger."});
   }
 

@@ -39,6 +39,7 @@ async function validPrivateSession(request:Request,secret:string){
 function privateJson(data:unknown,status=200,headers:Record<string,string>={}){return new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...CORS,...headers}});}
 async function privateAccess(request:Request,env:Env):Promise<Response|null>{
  const url=new URL(request.url),path=url.pathname;
+ if(path==="/account.html")return null;
  if(path==="/access/login"&&request.method==="GET")return new Response(privateLoginPage(env.PATWIN_SITE_PASSWORD&&env.PATWIN_SESSION_SECRET?"Enter your private access password.":"Private mode is locked. Site owner must configure PATWIN_SITE_PASSWORD and PATWIN_SESSION_SECRET in Cloudflare Worker secrets."),{status:env.PATWIN_SITE_PASSWORD&&env.PATWIN_SESSION_SECRET?200:503,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow"}});
  if(path==="/access/login"&&request.method==="POST"){
   if(!env.PATWIN_SITE_PASSWORD||!env.PATWIN_SESSION_SECRET)return privateJson({error:"Private site is locked until the owner configures both access secrets in Cloudflare."},503);

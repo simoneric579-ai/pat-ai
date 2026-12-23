@@ -2685,6 +2685,8 @@
       // Poll the selected verified feed every 15s; Worker OHLC TTLs prevent repeat provider calls.
       setInterval(() => { if (state.feedSource === 'worker' && state.workerUrl) loadMarketData(false); }, 15000);
       setInterval(renderPropPass, 30000);
+      // Refresh the visible candle countdown every second without waiting for a new market tick.
+      setInterval(() => { if (document.getElementById('tab-dashboard')?.classList.contains('active')) drawPriceChart(); }, 1000);
       if (window.lucide) lucide.createIcons();
     });
   </script>

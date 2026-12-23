@@ -120,7 +120,9 @@ export async function multiUserRoute(request: Request, env: Env): Promise<Respon
           const syncResponse = await stub.fetch("https://metaapi-sync.internal/connect", {
             method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accountId:row.metaapi_account_id})
           });
-          streaming = await syncResponse.json().catch(()=>({error:"Invalid streaming status response"}));
+          const started = await syncResponse.json().catch(()=>({error:"Invalid streaming start response"}));
+          const snapshotResponse = await stub.fetch("https://metaapi-sync.internal/status", {method:"GET"});
+          streaming = await snapshotResponse.json().catch(()=>started);
         } else if (!env.METAAPI_SYNC) {
           streaming = {error:"Per-user streaming service is not bound to this Worker."};
         } else {

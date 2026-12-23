@@ -235,7 +235,7 @@ export class MetaApiSyncDurableObject {
           if (requestId === this.subscribeRequestId) void this.save({ connectionStage: "subscribe_acknowledged", error: null });
           else if (requestId === this.synchronizeRequestId) void this.save({ connectionStage: "synchronize_acknowledged", error: null });
         } else if (event === "synchronization") {
-          if (data.accountId !== (this.streamingAccountId || this.env.METAAPI_ACCOUNT_ID)) continue;
+          if (data.accountId !== (this.streamingAccountId || this.accountId)) continue;
           const type = String(data.type || "");
           if (type === "authenticated") {
             void this.save({ authenticated: true, error: null });
@@ -243,7 +243,7 @@ export class MetaApiSyncDurableObject {
             // reports authenticated; use a new requestId as in its official example.
             this.synchronizeRequestId = crypto.randomUUID();
             this.sendEvent("request", {
-              accountId: this.streamingAccountId || this.env.METAAPI_ACCOUNT_ID,
+              accountId: this.streamingAccountId || this.accountId,
               type: "synchronize",
               requestId: this.synchronizeRequestId,
               startingDealTime: new Date(Date.now() - 7 * 86400_000).toISOString(),

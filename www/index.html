@@ -1510,19 +1510,32 @@
 
     function buildMarketExplanation(a) {
       const mode = state.liquidityMode || 'combined';
-      const liq = a.liquidity || { equalHighs: [], equalLows: [], sweeps: [], traps: [], events: [] };
+      const liq = a.liquidity || { equalHighs: [], equalLows: [], events: [], note: '' };
+      const fmt = v => fmtPrice(v, a.pair);
       const lines = [];
-      (liq.equalHighs || []).slice(-3).forEach(x => lines.push(`BUY-SIDE LIQUIDITY POOL: repeated highs near ${fmtPrice(x.level)} may attract stops above the highs.`));
-      (liq.equalLows || []).slice(-3).forEach(x => lines.push(`SELL-SIDE LIQUIDITY POOL: repeated lows near ${fmtPrice(x.level)} may attract stops below the lows.`));
+      const last = state.candles?.[state.candles.length - 1];
+      if (last) {
+        const body = Math.abs(last.close - last.open), range = Math.max(last.high - last.low, 1e-9);
+        const candleType = last.close > last.open ? 'bullish' : last.close < last.open ? 'bearish' : 'neutral';
+        lines.push('CURRENT CANDLE: ' + candleType + ' close; body is ' + Math.round(body / range * 100) + '% of its full range. This describes candle pressure, not traded volume.');
+      }
+      (liq.equalHighs || []).slice(-3).forEach(x => lines.push('BUY-SIDE LIQUIDITY POOL: repeated swing highs around ' + fmt(x.level) + '. Stops and breakout orders may cluster above this area; watch for acceptance above it or a rejection back below.'));
+      (liq.equalLows || []).slice(-3).forEach(x => lines.push('SELL-SIDE LIQUIDITY POOL: repeated swing lows around ' + fmt(x.level) + '. Stops and breakout orders may cluster below this area; watch for acceptance below it or a reclaim.'));
       (liq.events || []).slice(-5).forEach(x => {
         const label = x.type === 'SWEEP' ? 'LIQUIDITY SWEEP / GRAB' : 'FAILED BREAKOUT / TRAP';
-        lines.push(`${label}: ${x.side} liquidity at ${fmtPrice(x.level)}. ${x.detail} ${x.confirmed ? 'Reversal evidence is stronger, but wait for follow-through and BOS/CHoCH confirmation.' : 'This remains a candidate; wait for a decisive close and follow-through.'}`);
+        lines.push(label + ': ' + x.side + ' liquidity at ' + fmt(x.level) + '. ' + x.detail + (x.confirmed ? ' Reversal displacement is present; still require follow-through and BOS/CHoCH before treating it as a trade trigger.' : ' Candidate only: wait for a decisive close, follow-through and structure shift.'));
       });
-      if (!lines.length) lines.push('No recent sweep or failed-breakout trap is detected in the available candles. The engine is monitoring swing highs/lows and equal-high/equal-low pools.');
-      lines.push(liq.note || 'Liquidity labels are inferred from OHLC price action; actual resting orders and participant intent are not visible in candle data.');
-      const liquidityText = 'LIQUIDITY INTELLIGENCE\\n' + lines.join('\\n');
-      const marketText = 'MARKET EXPLANATION\\n' + (a.marketRead || 'Market context is still being evaluated.') + `\\nCurrent price: ${fmtPrice(a.curPrice)}. Structure: ${a.ms?.stateLabel || 'unavailable'} (${a.ms?.bias || 'NEUTRAL'}). ${a.recentPa ? 'Recent price-action trigger: ' + a.recentPa.label + '.' : 'No fresh price-action trigger is present.'} ${a.setup ? 'A candidate ' + a.setup.bias.toLowerCase() + ' setup exists; ' + a.setup.qualityReason : 'No qualified trade setup is active, so avoid forcing an entry.'}`;
-      return mode === 'liquidity' ? liquidityText + '\\n\\n' + marketText : mode === 'market' ? marketText : marketText + '\\n\\n' + liquidityText;
+      if (!lines.length) lines.push('No clear recent liquidity event is detected in the available candles. The engine is monitoring swing highs/lows, equal-high/equal-low pools and failed breakouts.');
+      lines.push(liq.note || 'Liquidity events are inferred from OHLC price action; actual resting orders and participant intent are not visible in candle data.');
+      const liquidityText = 'LIQUIDITY INTELLIGENCE\n' + lines.join('\n');
+      const marketLines = [a.marketRead || 'Market context is still being evaluated.'];
+      marketLines.push('Current price: ' + fmt(a.curPrice) + '. Structure: ' + (a.ms?.stateLabel || 'unavailable') + ' (' + (a.ms?.bias || 'NEUTRAL') + ').');
+      if (a.recentPa) marketLines.push('Recent price-action trigger: ' + a.recentPa.label + '.');
+      else marketLines.push('No fresh price-action trigger is present.');
+      if (a.setup) marketLines.push('Trade-plan candidate: ' + a.setup.bias + '. ' + a.setup.qualityReason);
+      else marketLines.push('No qualified trade setup is active. Avoid forcing an entry; wait for a valid zone, confirmation and acceptable risk.');
+      const marketText = 'MARKET EXPLANATION\n' + marketLines.join('\n');
+      return mode === 'liquidity' ? liquidityText + '\n\n' + marketText : mode === 'market' ? marketText : marketText + '\n\n' + liquidityText;
     }
 
     function renderDashboard() {

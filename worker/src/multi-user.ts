@@ -22,6 +22,7 @@ async function passwordHash(password: string, salt: string): Promise<string> {
   const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: new TextEncoder().encode(salt), iterations: 310000, hash: "SHA-256" }, material, 256);
   return Array.from(new Uint8Array(bits), x => x.toString(16).padStart(2, "0")).join("");
 }
+function safeEqual(a: string, b: string): boolean { if (a.length !== b.length) return false; let diff = 0; for (let i=0;i<a.length;i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i); return diff === 0; }
 function randomToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return Array.from(bytes, x => x.toString(16).padStart(2, "0")).join("");
@@ -69,7 +70,7 @@ export async function multiUserRoute(request: Request, env: Env): Promise<Respon
     const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
     const password = typeof body?.password === "string" ? body.password : "";
     const row = await db.prepare("SELECT id,email,password_hash,password_salt FROM app_users WHERE email=? AND status='ACTIVE' LIMIT 1").bind(email).first<any>();
-    if (!row || !(await passwordHash(password,row.password_salt)).split("").every((c:string,i:number)=>c===row.password_hash[i])) return reply({ error:"Email or password is incorrect." },401);
+    if (!row || !safeEqual(await passwordHash(password,row.password_salt),row.password_hash)) return reply({ error:"Email or password is incorrect." },401);
     const token = randomToken(), expires = Math.floor(Date.now()/1000) + SESSION_SECONDS;
     await db.prepare("INSERT INTO app_user_sessions (token_hash,user_id,expires_at) VALUES (?,?,?)").bind(await sha256(token),row.id,expires).run();
     return reply({ ok:true,user:{id:row.id,email:row.email},expires_in:SESSION_SECONDS },200,setSession(token));

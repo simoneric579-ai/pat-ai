@@ -260,12 +260,14 @@
               <button id="priceScaleInBtn" class="px-2 py-1 rounded text-[10px] font-semibold bg-surface-900 hover:bg-surface-800 text-slate-300 border border-slate-700" title="Zoom price scale in">Price +</button>
               <button id="priceScaleFitBtn" class="px-2 py-1 rounded text-[10px] font-medium bg-surface-900 hover:bg-surface-800 text-slate-300 border border-slate-700" title="Fit visible prices">Fit Price</button>
               <button id="maximizeChartBtn" class="px-2 py-1 rounded text-[10px] font-medium bg-surface-900 hover:bg-surface-800 text-slate-300 border border-slate-700" title="Maximize chart">Maximize</button>
+              <button id="chartZoomOutBtn" class="px-2 py-1 rounded text-[10px] font-semibold bg-surface-900 hover:bg-surface-800 text-slate-300 border border-slate-700" title="Show more candles">Zoom −</button>
+              <button id="chartZoomInBtn" class="px-2 py-1 rounded text-[10px] font-semibold bg-surface-900 hover:bg-surface-800 text-slate-300 border border-slate-700" title="Show fewer, larger candles">Zoom +</button>
               <button id="goLastBarBtn" class="px-2 py-1 rounded text-[10px] font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40" title="Jump to the newest candle">Latest Bar</button>
               <button id="resetZoomBtn" class="px-2 py-1 rounded text-[10px] font-medium bg-surface-900 hover:bg-surface-800 text-slate-300 border border-slate-700" title="Reset chart zoom & pan">Reset View</button>
             </div>
           </div>
 
-          <div id="chartShell" class="relative w-full h-[330px] sm:h-[395px] rounded-lg bg-surface-950/90 border border-slate-800/80 overflow-hidden">
+          <div id="chartShell" class="relative w-full h-[430px] sm:h-[520px] rounded-lg bg-surface-950/90 border border-slate-800/80 overflow-hidden">
             <div class="chart-plot-area relative w-full h-full"><canvas id="priceChartCanvas"></canvas></div>
             <div id="chartHoverTip" class="pointer-events-none hidden absolute top-2 left-2 bg-surface-900/95 border border-slate-700 rounded-md px-2.5 py-1.5 text-[11px] tabular-nums shadow-xl z-10"></div>
             </div>
@@ -1492,7 +1494,7 @@
       const ctx = canvas.getContext('2d'); ctx.scale(dpr, dpr);
       const W = rect.width, H = rect.height, pad = { top: 20, right: 68, bottom: 22, left: 10 };
       const plotW = W - pad.left - pad.right, plotH = H - pad.top - pad.bottom;
-      const endIdx = Math.max(20, state.candles.length - state.viewOffset);
+      const endIdx = Math.max(1, state.candles.length - state.viewOffset);
       const startIdx = Math.max(0, endIdx - state.viewCount);
       const data = state.candles.slice(startIdx, endIdx), offset = startIdx, a = state.analysis;
 
@@ -1504,8 +1506,11 @@
       const scaledRange = autoRange / Math.max(0.25, Math.min(8, state.priceScaleZoom || 1));
       minP = center - scaledRange / 2; maxP = center + scaledRange / 2;
       const yOf = p => pad.top + ((maxP - p) / (maxP - minP)) * plotH;
-      const stepX = plotW / data.length, bodyW = Math.max(2, stepX * 0.62);
-      state.chartTransform = { startIdx, endIdx, pad, plotW, plotH, minP, maxP, stepX };
+      // Reserve a clean future-analysis gutter so the newest candle is never pressed
+      // against the price scale. Keep the gutter proportional as the user zooms.
+      const futureSpace = Math.max(10, Math.min(28, Math.ceil(state.viewCount * 0.22)));
+      const stepX = plotW / Math.max(1, data.length + futureSpace), bodyW = Math.max(1.5, Math.min(18, stepX * 0.72));
+      state.chartTransform = { startIdx, endIdx, pad, plotW, plotH, minP, maxP, stepX, futureSpace };
 
       // Grid
       ctx.strokeStyle = 'rgba(148,163,184,0.08)'; ctx.font = '10px Inter, sans-serif'; ctx.fillStyle = '#64748b';
@@ -1601,11 +1606,19 @@
         data.forEach((c, i) => { const x = pad.left + i * stepX + stepX / 2, y = yOf(c.close); if (!i) ctx.moveTo(x, y); else ctx.lineTo(x, y); }); ctx.stroke();
       } else data.forEach((c, i) => {
         const cx = pad.left + i * stepX + stepX / 2, col = c.close >= c.open ? '#10b981' : '#f43f5e';
-        ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1;
+        ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1.15;
         ctx.beginPath(); ctx.moveTo(cx, yOf(c.high)); ctx.lineTo(cx, yOf(c.low));
         if (state.chartType === 'bars') { ctx.moveTo(cx - bodyW * 0.42, yOf(c.open)); ctx.lineTo(cx, yOf(c.open)); ctx.moveTo(cx, yOf(c.close)); ctx.lineTo(cx + bodyW * 0.42, yOf(c.close)); ctx.stroke(); }
         else { ctx.stroke(); ctx.fillRect(cx - bodyW / 2, Math.min(yOf(c.open), yOf(c.close)), bodyW, Math.max(1.5, Math.abs(yOf(c.close) - yOf(c.open)))); }
       });
+
+      // Mark the newest candle and make its reserved right-hand analysis space obvious.
+      const latestX = pad.left + (data.length - 0.5) * stepX;
+      ctx.save(); ctx.strokeStyle = 'rgba(56,189,248,0.42)'; ctx.setLineDash([3, 5]);
+      ctx.beginPath(); ctx.moveTo(latestX + stepX * 0.5, pad.top); ctx.lineTo(latestX + stepX * 0.5, pad.top + plotH); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#7dd3fc'; ctx.font = 'bold 9px Inter, sans-serif';
+      ctx.fillText('ANALYSIS SPACE', Math.min(W - pad.right - 82, latestX + stepX * 1.4), pad.top + 13);
+      ctx.fillStyle = '#34d399'; ctx.fillText('LATEST', Math.max(pad.left + 2, latestX - 20), pad.top + plotH - 5); ctx.restore();
 
       // User drawings: horizontal levels and trendlines remain attached to price/time coordinates.
       (state.drawings || []).forEach(d => {
@@ -2443,13 +2456,22 @@
 
       // TradingView-style chart navigation: wheel/pinch zoom, pointer drag and touch pan.
       canvas.style.touchAction = 'none';
+      const zoomTime = (direction, anchorRatio = 0.72) => {
+        if (!state.candles.length) return;
+        const oldCount = state.viewCount, nextCount = Math.max(18, Math.min(320, Math.round(oldCount * (direction > 0 ? 0.78 : 1.28))));
+        const oldEnd = Math.max(1, state.candles.length - state.viewOffset), oldStart = Math.max(0, oldEnd - oldCount);
+        const anchorIndex = oldStart + Math.floor((oldEnd - oldStart) * Math.max(0, Math.min(1, anchorRatio)));
+        const nextEnd = Math.min(state.candles.length, anchorIndex + Math.round((1 - anchorRatio) * nextCount));
+        state.viewCount = nextCount; state.viewOffset = Math.max(0, Math.min(state.candles.length - 1, state.candles.length - nextEnd));
+        drawPriceChart();
+      };
       canvas.addEventListener('wheel', e => {
         e.preventDefault();
-        const factor = e.deltaY > 0 ? 1.12 : 0.89;
-        state.viewCount = Math.max(15, Math.min(500, Math.round(state.viewCount * factor)));
-        state.viewOffset = Math.min(state.viewOffset, Math.max(0, state.candles.length - state.viewCount));
-        drawPriceChart();
+        const rect = canvas.getBoundingClientRect(), ratio = (e.clientX - rect.left - 10) / Math.max(1, rect.width - 78);
+        zoomTime(e.deltaY < 0 ? 1 : -1, ratio);
       }, { passive: false });
+      document.getElementById('chartZoomInBtn').addEventListener('click', () => zoomTime(1, 0.72));
+      document.getElementById('chartZoomOutBtn').addEventListener('click', () => zoomTime(-1, 0.72));
       canvas.addEventListener('pointerdown', e => {
         const rect = canvas.getBoundingClientRect();
         const tr = state.chartTransform;

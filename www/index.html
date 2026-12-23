@@ -63,6 +63,7 @@
         <label class="block">
           <span class="text-slate-300 font-medium">Primary Market Feed</span>
           <select id="cfgFeedSource" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-3 py-2 text-white">
+            <option value="deriv">Deriv Public WebSocket (Live tick-by-tick candles • FX, metals, crypto &amp; indices)</option>
             <option value="binance">Binance Public Klines (Keyless Live — PAXG/EUR/GBP/BTC)</option>
             <option value="twelvedata">Twelve Data API (Exact Forex &amp; XAU/USD — Requires Key)</option>
             <option value="worker">Custom Cloudflare Worker (Live FX + Gemini + Alerts Cron)</option>
@@ -749,6 +750,7 @@
     Patwin AI v5 • Institutional Supply &amp; Demand, Market Structure, Price Action &amp; Order Flow • Informational analysis only, not financial advice.
   </footer>
 
+  <script src="./deriv-feed.js"></script>
   <script src="./flip-mode.js"></script>
   <script>
     // ==================== MARKETS & STATE ====================
@@ -775,14 +777,15 @@
       };
     }));
     MARKETS['XAU/USD'].digits = 2;
-    const TIMEFRAMES = ['M5', 'M15', 'M30', 'H1', 'H4', 'D1'];
-    const HTF_OF = { M5: 'H1', M15: 'H4', M30: 'H4', H1: 'H4', H4: 'D1', D1: 'D1' };
-    const BINANCE_TF = { M5: '5m', M15: '15m', M30: '30m', H1: '1h', H4: '4h', D1: '1d' };
-    const TWELVE_TF = { M5: '5min', M15: '15min', M30: '30min', H1: '1h', H4: '4h', D1: '1day' };
+    const TIMEFRAMES = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1'];
+    const HTF_OF = { M1: 'H1', M5: 'H1', M15: 'H4', M30: 'H4', H1: 'H4', H4: 'D1', D1: 'D1' };
+    const BINANCE_TF = { M1: '1m', M5: '5m', M15: '15m', M30: '30m', H1: '1h', H4: '4h', D1: '1d' };
+    const TWELVE_TF = { M1: '1min', M5: '5min', M15: '15min', M30: '30min', H1: '1h', H4: '4h', D1: '1day' };
+    const DERIV_GRANULARITY = { M1: 60, M5: 300, M15: 900, M30: 1800, H1: 3600, H4: 14400, D1: 86400 };
 
     const DEFAULT_WORKER_URL = 'https://pat-ai.simoneric579.workers.dev';
     const state = {
-      pair: 'XAU/USD', tf: 'H1', feedSource: 'worker', twelveKey: '', workerUrl: DEFAULT_WORKER_URL, workerSessionToken: '', newsBufferMin: 30,
+      pair: 'XAU/USD', tf: 'H1', feedSource: 'deriv', twelveKey: '', workerUrl: DEFAULT_WORKER_URL, workerSessionToken: '', newsBufferMin: 30,
       dataOrigin: 'INIT', candles: [], htfCandles: [], analysis: null, htfAnalysis: null,
       selectedZoneId: null, zoneFilter: 'ALL', signalFilter: 'all', signals: [],
       overlays: { sd: true, fvg: true, liq: true, pa: true, plan: true, vp: true, ema: false },
@@ -794,7 +797,7 @@
 
     try {
       const cfg = JSON.parse(localStorage.getItem('pipnex_v3_cfg') || '{}');
-      Object.assign(state, { feedSource: cfg.feedSource || 'worker', twelveKey: cfg.twelveKey || '', workerUrl: cfg.workerUrl || DEFAULT_WORKER_URL, newsBufferMin: cfg.newsBufferMin || 30 });
+      Object.assign(state, { feedSource: cfg.feedSource === 'twelvedata' ? 'twelvedata' : 'deriv', twelveKey: cfg.twelveKey || '', workerUrl: cfg.workerUrl || DEFAULT_WORKER_URL, newsBufferMin: cfg.newsBufferMin || 30 });
       state.propTrades = JSON.parse(localStorage.getItem('pipnex_v3_trades') || '[]');
       state.alerts = JSON.parse(localStorage.getItem('pipnex_v3_alerts') || '[]');
       state.forwardSignals = JSON.parse(localStorage.getItem('pipnex_v5_fwd') || '[]');
@@ -1209,9 +1212,57 @@
       return { pair, curPrice: candles[n - 1].close, curAtr, rsi, ema20, ema50, trendUp, ms, pa, recentPa, of, vp, fvgs: fvgs.slice(-8), zones: zones.slice(0, 10), bestDemand, bestSupply, setup };
     }
 
+    // ==================== DERIV MARKET DISCOVERY + LIVE OHLC ====================
+    function registerDerivMarkets(activeSymbols) {
+      Object.keys(MARKETS).forEach(pair => {
+        const symbol = window.PatwinDerivFeed.symbolForPair(pair);
+        if (symbol) MARKETS[pair].derivSymbol = symbol; else delete MARKETS[pair].derivSymbol;
+      });
+      (activeSymbols || []).forEach(item => {
+        const symbol = String(item.symbol || ''); if (!symbol) return;
+        if (Object.keys(MARKETS).some(pair => MARKETS[pair].derivSymbol === symbol)) return;
+        const display = String(item.display_name || symbol);
+        const hint = String(item.market || item.submarket || item.symbol_type || '').toLowerCase();
+        const group = /forex|currenc|exchange/.test(hint) || /^frx/i.test(symbol) ? 'Deriv Forex' : /commodit|metal|energy/.test(hint) || /gold|silver|oil|gas|copper/i.test(display) ? 'Deriv Metals & Commodities' : /crypto|cryptocurrency/.test(hint) || /^cry/i.test(symbol) ? 'Deriv Crypto' : 'Deriv Indices';
+        if (!MARKET_GROUPS[group]) MARKET_GROUPS[group] = [];
+        const pair = display, pip = Number(item.pip), digits = Number.isFinite(pip) && pip > 0 ? Math.max(0, Math.min(8, (String(pip).split('.')[1] || '').length)) : 2;
+        if (!MARKETS[pair]) MARKET_GROUPS[group].push(pair);
+        MARKETS[pair] = { ...(MARKETS[pair] || {}), group, derivSymbol: symbol, digits, pipSize: Number.isFinite(pip) ? pip : 0.01, proxy: 'Deriv public tick stream' };
+      });
+    }
+
+    function applyDerivCandle(pair, tf, raw) {
+      const epoch = Number(raw.epoch ?? raw.open_time);
+      const bar = { time: epoch * 1000, open: Number(raw.open), high: Number(raw.high), low: Number(raw.low), close: Number(raw.close), vol: 0 };
+      if (!Number.isFinite(bar.time) || ![bar.open,bar.high,bar.low,bar.close].every(Number.isFinite)) return;
+      const primary = pair === state.pair && tf === state.tf;
+      const higher = pair === state.pair && tf === HTF_OF[state.tf] && tf !== state.tf;
+      const rows = primary ? state.candles : higher ? state.htfCandles : null;
+      if (!rows || !rows.length) return;
+      const last = rows[rows.length - 1]; let openedNew = false;
+      if (bar.time === last.time) Object.assign(last, bar);
+      else if (bar.time > last.time) { bar.idx = rows.length; rows.push(bar); if (rows.length > 500) rows.shift(); openedNew = true; }
+      else return;
+      if (primary) {
+        document.getElementById('chartLivePrice').textContent = fmtPrice(bar.close, pair);
+        const stamp = document.getElementById('lastUpdatedText');
+        if (stamp) stamp.textContent = 'Deriv tick stream • ' + new Date().toLocaleTimeString() + ' • ' + rows.length + ' candles';
+        if (openedNew) { state.analysis = analyzeFullEngine(state.candles, state.pair, state.htfAnalysis); state.selectedZoneId = state.analysis?.setup?.zone?.id || null; renderDashboard(); pushSignal(state.analysis); renderSignals(); }
+        else drawPriceChart();
+      } else if (higher && openedNew) { state.htfAnalysis = analyzeFullEngine(state.htfCandles, state.pair, null); state.analysis = analyzeFullEngine(state.candles, state.pair, state.htfAnalysis); renderDashboard(); pushSignal(state.analysis); renderSignals(); }
+    }
+
     // ==================== LIVE DATA FETCHING ====================
-    async function fetchCandles(pair, tf, limit = 140) {
+    async function fetchCandles(pair, tf, limit = 140, subscribe = true) {
       const m = MARKETS[pair];
+      if (state.feedSource === 'deriv') {
+        const derivSymbol = m?.derivSymbol || window.PatwinDerivFeed.symbolForPair(pair);
+        if (!derivSymbol) throw new Error(pair + ' is not currently available in Deriv active symbols.');
+        const result = await window.PatwinDerivFeed.getCandles(derivSymbol, DERIV_GRANULARITY[tf] || 3600, Math.max(140, limit), raw => applyDerivCandle(pair, tf, raw), subscribe);
+        const rows = result.candles.map((c, i) => ({ time: Number(c.epoch) * 1000, open: Number(c.open), high: Number(c.high), low: Number(c.low), close: Number(c.close), vol: 0, idx: i })).filter(c => Number.isFinite(c.time) && [c.open,c.high,c.low,c.close].every(Number.isFinite) && c.high >= Math.max(c.open,c.close,c.low) && c.low <= Math.min(c.open,c.close));
+        if (rows.length < 30) throw new Error('Deriv returned fewer than 30 valid historical candles for ' + pair + '.');
+        return { origin: 'LIVE_DERIV', feedStatus: 'live', source: 'Deriv WebSocket • ' + derivSymbol, asOf: new Date(rows[rows.length - 1].time).toISOString(), candles: rows };
+      }
       if (state.feedSource === 'worker' && state.workerUrl) {
         const candleHeaders = state.workerSessionToken ? { Authorization: `Bearer ${state.workerSessionToken}` } : {};
         const res = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/candles?symbol=${encodeURIComponent(m.twelve)}&tf=${encodeURIComponent(tf)}&limit=${encodeURIComponent(Math.min(500, Math.max(140, limit)))}`, { credentials: 'include', headers: candleHeaders });
@@ -1246,6 +1297,7 @@
 
     function connectLiveWebSocket(pair, tf) {
       if (state.ws) { try { state.ws.close(); } catch (_) {} state.ws = null; }
+      if (state.feedSource === 'deriv') return;
       const m = MARKETS[pair];
       // Exchange trade stream is genuine tick data, but only for supported Binance spot symbols.
       // Other markets remain on their verified quote/OHLC provider and are never labelled tick-live.
@@ -1319,13 +1371,14 @@
       updateSessionAndNews();
       const htf = HTF_OF[state.tf];
       try {
-        const ltfRes = await fetchCandles(state.pair, state.tf, 140);
+        if (state.feedSource === 'deriv') { const activeSymbols = await window.PatwinDerivFeed.connect(); registerDerivMarkets(activeSymbols); window.PatwinDerivFeed.clearSubscriptions(); }
+        const ltfRes = await fetchCandles(state.pair, state.tf, 200);
         state.candles = ltfRes.candles; state.dataOrigin = ltfRes.origin; state.dataSource = ltfRes.source || ltfRes.origin;
-        setFeedBadge(ltfRes.origin, ltfRes.origin === 'LIVE_BINANCE' ? 'LIVE • Binance' : ltfRes.origin === 'LIVE_WORKER' ? 'LIVE • Worker' : ltfRes.origin === 'CACHED_WORKER' ? 'CACHED • Worker' : 'LIVE • Twelve');
+        setFeedBadge(ltfRes.origin, ltfRes.origin === 'LIVE_DERIV' ? 'LIVE • Deriv ticks' : ltfRes.origin === 'LIVE_BINANCE' ? 'LIVE • Binance' : ltfRes.origin === 'LIVE_WORKER' ? 'LIVE • Worker' : ltfRes.origin === 'CACHED_WORKER' ? 'CACHED • Worker' : 'LIVE • Twelve');
         // Fetch HTF for nested zone confluence
         if (htf !== state.tf) {
           try {
-            const hRes = await fetchCandles(state.pair, htf, 100);
+            const hRes = await fetchCandles(state.pair, htf, 140);
             state.htfCandles = hRes.candles;
             state.htfAnalysis = analyzeFullEngine(state.htfCandles, state.pair, null);
           } catch (_) { state.htfAnalysis = null; }
@@ -1383,7 +1436,7 @@
     function renderSelectors() {
       const pw = document.getElementById('pairButtons');
       const selectedGroup = Object.entries(MARKET_GROUPS).find(([,pairs]) => pairs.includes(state.pair))?.[0] || 'Forex majors';
-      pw.innerHTML = `<input id="marketSearch" type="search" aria-label="Search markets" placeholder="Search 92+ markets" class="w-32 sm:w-40 bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white" /><select id="marketSelect" aria-label="Select market" class="max-w-[190px] bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white">${Object.entries(MARKET_GROUPS).map(([group,pairs]) => `<optgroup label="${group}">${pairs.map(p => `<option value="${p}" ${p === state.pair ? 'selected' : ''}>${p}</option>`).join('')}</optgroup>`).join('')}</select>`;
+      pw.innerHTML = `<input id="marketSearch" type="search" aria-label="Search markets" placeholder="Search 92+ markets" class="w-32 sm:w-40 bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white" /><select id="marketSelect" aria-label="Select market" class="max-w-[190px] bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white">${Object.entries(MARKET_GROUPS).map(([group,pairs]) => `<optgroup label="${group}">${pairs.map(p => `<option value="${p}" ${p === state.pair ? 'selected' : ''} ${state.feedSource === 'deriv' && !MARKETS[p]?.derivSymbol ? 'disabled' : ''}>${p}${state.feedSource === 'deriv' && !MARKETS[p]?.derivSymbol ? ' • unavailable on Deriv' : ''}</option>`).join('')}</optgroup>`).join('')}</select>`;
       const marketSelect = pw.querySelector('#marketSelect'), marketSearch = pw.querySelector('#marketSearch');
       marketSelect.addEventListener('change', () => { state.pair = marketSelect.value; loadMarketData(false); });
       marketSearch.addEventListener('input', () => {
@@ -1945,7 +1998,7 @@
       showToast('Scanning all live pairs (4-pillar engine)...', 'sky');
       for (const pair of Object.keys(MARKETS)) {
         try {
-          const res = await fetchCandles(pair, state.tf, 120);
+          const res = await fetchCandles(pair, state.tf, 120, false);
           const a = analyzeFullEngine(res.candles, pair, null);
           if (a?.setup) pushSignal(a);
         } catch (_) {}
@@ -2317,7 +2370,7 @@
         loadMarketData(true);
       });
       document.getElementById('resetSettingsBtn').addEventListener('click', () => {
-        state.feedSource = 'worker'; state.twelveKey = ''; state.workerUrl = DEFAULT_WORKER_URL; state.newsBufferMin = 30;
+        state.feedSource = 'deriv'; state.twelveKey = ''; state.workerUrl = DEFAULT_WORKER_URL; state.newsBufferMin = 30;
         try { localStorage.removeItem('pipnex_v3_cfg'); } catch (_) {}
         document.getElementById('settingsModal').classList.add('hidden'); loadMarketData(true);
       });

@@ -277,6 +277,32 @@ export class MetaApiSyncDurableObject {
           } else if (type === "dealSynchronizationFinished") {
             void this.save({ dealsSynchronized: true });
             this.refreshSynchronizedFlag();
+          } else if (type === "accountInformation") {
+            if (data.accountInformation && typeof data.accountInformation === "object") void this.updateTerminalSnapshot({ accountInformation: data.accountInformation, lastSequenceNumber: data.sequenceNumber ?? null });
+          } else if (type === "positions") {
+            void this.updateTerminalSnapshot({ positions: Array.isArray(data.positions) ? data.positions.slice(0, 500) : [], lastSequenceNumber: data.sequenceNumber ?? null });
+          } else if (type === "orders") {
+            void this.updateTerminalSnapshot({ orders: Array.isArray(data.orders) ? data.orders.slice(0, 500) : [], lastSequenceNumber: data.sequenceNumber ?? null });
+          } else if (type === "deals") {
+            void this.updateTerminalSnapshot({ deals: Array.isArray(data.deals) ? data.deals.slice(-1000) : [], lastSequenceNumber: data.sequenceNumber ?? null });
+          } else if (type === "update") {
+            const current: any = await this.state.storage.get("terminal-snapshot") || {};
+            const patch: Record<string, unknown> = {};
+            if (Array.isArray(data.updatedPositions) || Array.isArray(data.removedPositionIds)) {
+              const items = new Map<string, any>((current.positions || []).map((p: any) => [String(p.id ?? p.ticket), p]));
+              for (const id of data.removedPositionIds || []) items.delete(String(id));
+              for (const p of data.updatedPositions || []) items.set(String(p.id ?? p.ticket), p);
+              patch.positions = Array.from(items.values()).slice(-500);
+            }
+            if (Array.isArray(data.updatedOrders) || Array.isArray(data.completedOrderIds)) {
+              const items = new Map<string, any>((current.orders || []).map((o: any) => [String(o.id ?? o.ticket), o]));
+              for (const id of data.completedOrderIds || []) items.delete(String(id));
+              for (const o of data.updatedOrders || []) items.set(String(o.id ?? o.ticket), o);
+              patch.orders = Array.from(items.values()).slice(-500);
+            }
+            if (Array.isArray(data.deals)) patch.deals = [...(current.deals || []), ...data.deals].slice(-1000);
+            if (data.sequenceNumber !== undefined) patch.lastSequenceNumber = data.sequenceNumber;
+            if (Object.keys(patch).length) void this.updateTerminalSnapshot(patch);
           }
         } else if (event === "processingError") {
           const messageText = String(data.message || data.error || "MetaApi synchronization error").slice(0, 900);

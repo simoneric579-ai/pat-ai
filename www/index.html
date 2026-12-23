@@ -1232,7 +1232,7 @@
     }
 
     function applyDerivCandle(pair, tf, raw) {
-      const epoch = Number(raw.epoch ?? raw.open_time);
+      const epoch = Number(raw.open_time ?? raw.epoch);
       const bar = { time: epoch * 1000, open: Number(raw.open), high: Number(raw.high), low: Number(raw.low), close: Number(raw.close), vol: 0 };
       if (!Number.isFinite(bar.time) || ![bar.open,bar.high,bar.low,bar.close].every(Number.isFinite)) return;
       const primary = pair === state.pair && tf === state.tf;

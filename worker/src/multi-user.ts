@@ -91,6 +91,36 @@ export async function multiUserRoute(request: Request, env: Env): Promise<Respon
     return reply({user,preferences:prefs?{...prefs,trading_pairs:JSON.parse(prefs.trading_pairs_json),trading_sessions:JSON.parse(prefs.trading_sessions_json)}:null,broker_accounts:accounts?.results||[],automation_available:false,automation_note:"Automated execution remains disabled until each broker account has an independently authenticated connection, synchronized history, and tested account-specific risk ledger."});
   }
 
+  if (path === "/api/user/broker-accounts/status" && request.method === "GET") {
+    const rows = await db.prepare("SELECT id,broker_name,server_name,metaapi_account_id,connection_status,execution_enabled,created_at FROM app_user_broker_accounts WHERE user_id=? AND provider='METAAPI' AND connection_status<>'REVOKED' ORDER BY created_at DESC").bind(user.id).all?.<any>() ?? {results:[]};
+    const accounts = [];
+    for (const row of rows.results || []) {
+      if (!row.metaapi_account_id || !env.METAAPI_TOKEN) {
+        accounts.push({...row,live_connection_status:"UNKNOWN",terminal_state:"UNKNOWN",synchronized:false});
+        continue;
+      }
+      try {
+        const response = await fetch("https://mt-provisioning-api-v1.agiliumtrade.agiliumtrade.ai/users/current/accounts/" + encodeURIComponent(row.metaapi_account_id), {
+          headers:{"Accept":"application/json","auth-token":env.METAAPI_TOKEN}
+        });
+        if (!response.ok) {
+          accounts.push({...row,live_connection_status:"STATUS_UNAVAILABLE",terminal_state:"UNKNOWN",synchronized:false});
+          continue;
+        }
+        const remote:any = await response.json().catch(()=>({}));
+        const live = String(remote.connectionStatus || "DISCONNECTED").toUpperCase();
+        const state = String(remote.state || "UNKNOWN").toUpperCase();
+        const next = live === "CONNECTED" ? "CONNECTED" : (state === "DRAFT" ? "PENDING_AUTH" : (live === "DISCONNECTED" ? "NOT_CONNECTED" : "ERROR"));
+        await db.prepare("UPDATE app_user_broker_accounts SET connection_status=?,mt5_account_login=COALESCE(?,mt5_account_login),updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=?")
+          .bind(next,remote.login ? String(remote.login) : null,row.id,user.id).run();
+        accounts.push({id:row.id,broker_name:row.broker_name,server_name:row.server_name,login:remote.login?String(remote.login):null,connection_status:next,live_connection_status:live,terminal_state:state,region:remote.region||null,synchronized:false,execution_enabled:false});
+      } catch {
+        accounts.push({...row,live_connection_status:"STATUS_UNAVAILABLE",terminal_state:"UNKNOWN",synchronized:false});
+      }
+    }
+    return reply({accounts,account_sync_note:"CONNECTED confirms MetaApi's broker connection only. Terminal history, orders and deals have not yet been independently synchronized; trading remains disabled."});
+  }
+
   if (path === "/api/user/broker-accounts/connect" && request.method === "POST") {
     if (!env.METAAPI_TOKEN) return reply({error:"Broker connection service is not configured. No credentials were collected."},503);
     const b: any = await request.json().catch(() => null);

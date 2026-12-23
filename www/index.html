@@ -1798,14 +1798,18 @@
           ctx.fillStyle = color;
           ctx.lineWidth = 2;
           ctx.setLineDash([]);
+          const lineStart = Math.max(pad.left, x1);
+          const lineEnd = Math.min(W - pad.right, x2);
           ctx.beginPath();
-          ctx.moveTo(Math.max(pad.left, x1), y);
-          ctx.lineTo(Math.min(W - pad.right, x2), y);
+          ctx.moveTo(lineStart, y);
+          ctx.lineTo(lineEnd, y);
           ctx.stroke();
           const label = ev.type;
           ctx.font = 'bold 9px Inter, sans-serif';
           const tw = ctx.measureText(label).width;
-          const tx = Math.max(pad.left + 2, Math.min(W - pad.right - tw - 8, x2 - tw / 2));
+          // Center the BOS/CHoCH label on the visible horizontal break line.
+          const lineMid = (lineStart + lineEnd) / 2;
+          const tx = Math.max(pad.left + 2, Math.min(W - pad.right - tw - 2, lineMid - tw / 2));
           const ty = Math.max(pad.top + 11, Math.min(pad.top + plotH - 4, y - 7));
           ctx.fillStyle = 'rgba(5,8,15,0.92)';
           ctx.fillRect(tx - 3, ty - 9, tw + 6, 13);

@@ -48,6 +48,11 @@ type SyncStatus = {
   lastServerErrorRequestId?: string | null;
   lastServerErrorHost?: string | null;
   lastServerErrorDetails?: string | null;
+  accountInformation?: Record<string, unknown> | null;
+  positions?: unknown[];
+  orders?: unknown[];
+  deals?: unknown[];
+  lastSequenceNumber?: number | null;
 };
 
 const EMPTY_STATUS: SyncStatus = {
@@ -157,6 +162,12 @@ export class MetaApiSyncDurableObject {
   private streamingRegion = "";
   private accountId = "";
   private status: SyncStatus = { ...EMPTY_STATUS };
+
+  private async updateTerminalSnapshot(patch: Record<string, unknown>) {
+    const current = await this.state.storage.get<Record<string, unknown>>("terminal-snapshot") || {};
+    const next = { ...current, ...patch, updatedAt: new Date().toISOString() };
+    await this.state.storage.put("terminal-snapshot", next);
+  }
 
   constructor(private readonly state: SyncState, private readonly env: SyncEnv) {}
 

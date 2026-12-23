@@ -981,7 +981,8 @@
       let cvd = 0;
       const cvdSeries = [];
       const deltas = [];
-      const avgVol = candles.slice(-20).reduce((s, c) => s + (c.vol || 1), 0) / Math.min(20, candles.length);
+      const volumeReliable = candles.some(c => Number(c.vol) > 0);
+      const avgVol = candles.slice(-20).reduce((s, c) => s + (Number(c.vol) > 0 ? Number(c.vol) : 0), 0) / Math.min(20, candles.length);
 
       for (let i = 0; i < candles.length; i++) {
         const c = candles[i];
@@ -995,8 +996,8 @@
       }
 
       const last = candles[candles.length - 1];
-      const lastVol = last.vol && last.vol > 0 ? last.vol : 1;
-      const volSpike = avgVol > 0 ? lastVol / avgVol : 1;
+      const lastVol = Number(last.vol) > 0 ? Number(last.vol) : 0;
+      const volSpike = volumeReliable && avgVol > 0 && lastVol > 0 ? lastVol / avgVol : 1;
 
       const tail = Math.min(12, candles.length);
       const priceSlope = candles[candles.length - 1].close - candles[candles.length - tail].close;
@@ -1006,8 +1007,8 @@
       else if (priceSlope > 0 && cvdSlope < 0) divergence = 'Bearish CVD Div';
 
       const netDeltaTail = deltas.slice(-5).reduce((a, b) => a + b, 0);
-      const absorption = volSpike > 1.4 && Math.abs(last.close - last.open) / Math.max(last.high - last.low, 1e-9) < 0.35;
-      return { cvdSeries, netDeltaTail, cvdSlope, volSpike, divergence, absorption };
+      const absorption = volumeReliable && volSpike > 1.4 && Math.abs(last.close - last.open) / Math.max(last.high - last.low, 1e-9) < 0.35;
+      return { cvdSeries, netDeltaTail, cvdSlope, volSpike, divergence, absorption, volumeReliable, source: volumeReliable ? 'volume_and_ohlc' : 'ohlc_pressure_proxy' };
     }
 
 
@@ -1142,7 +1143,8 @@
         const sMS = Math.min(25, Math.round(8 + ((isBull && ms.bias === 'BULLISH') || (!isBull && ms.bias === 'BEARISH') ? 8 : 2) + ((isBull && proximal < ms.eq50) || (!isBull && proximal > ms.eq50) ? 5 : 1) + (nestedHTF ? 4 : 0)));
         const nearPa = pa.filter(t => t.kind === (isBull ? 'BULL' : 'BEAR') && Math.abs(t.idx - (n - 1)) <= 8);
         const sPA = Math.min(25, Math.round(8 + (nearPa.length ? 11 : 2) + (pa.some(t => t.label.includes('Sweep') && t.kind === (isBull ? 'BULL' : 'BEAR')) ? 6 : 0)));
-        const sOF = Math.min(25, Math.round(8 + ((isBull && of.cvdSlope >= 0) || (!isBull && of.cvdSlope <= 0) ? 8 : 2) + (of.volSpike > 1.2 ? 5 : 2) + (of.absorption ? 4 : 0)));
+        const pressureAligned = (isBull && of.cvdSlope >= 0) || (!isBull && of.cvdSlope <= 0);
+        const sOF = Math.min(25, Math.round(8 + (pressureAligned ? 8 : 2) + (of.volumeReliable && of.volSpike > 1.2 ? 5 : 0) + (of.absorption ? 4 : 0)));
 
         const vpBoost = (vp && vp.poc >= Math.min(proximal, distal) && vp.poc <= Math.max(proximal, distal)) ? 4 : 0;
         const score = Math.min(99, sSD + sMS + sPA + sOF + vpBoost);
@@ -1198,11 +1200,13 @@
         const structureAligned = chosen.type === 'DEMAND' ? ms.bias === 'BULLISH' : ms.bias === 'BEARISH';
         const flowAligned = chosen.type === 'DEMAND' ? of.cvdSlope > 0 : of.cvdSlope < 0;
         const entryConfirmed = chosen.currentInZone && recentAlignedPA && structureAligned && flowAligned && chosen.setupState === 'PENDING';
+        const strongSetup = chosen.score >= 78 && structureAligned && recentAlignedPA && flowAligned && rr >= 2;
         const entryStatus = entryConfirmed ? 'CONFIRMED_REACTION' : chosen.currentInZone ? 'WAIT_FOR_CONFIRMATION' : chosen.setupState;
         setup = {
           zone: chosen, bias: chosen.type === 'DEMAND' ? 'BULLISH' : 'BEARISH',
           entry, sl, tp1, tp2, rr: Number(rr.toFixed(2)), riskDist,
-          entryConfirmed, entryStatus,
+          entryConfirmed, entryStatus, strongSetup,
+          qualityReason: strongSetup ? 'A-grade score, aligned structure, recent price-action confirmation, directional OHLC pressure and at least 1:2 reward-to-risk.' : 'Waiting for score, structure, price-action, pressure or reward-to-risk confluence.',
           lifecycle: chosen.setupState, lifecycleReason: chosen.stateReason,
           tags: [chosen.pattern, chosen.status, chosen.hasFvg ? 'FVG' : 'Clean Leg', chosen.nestedHTF ? 'MTF Nested' : 'LTF', recentPa ? recentPa.label : 'No PA', of.divergence],
           summary: `Grade ${chosen.grade} (${chosen.score}/100) ${chosen.pattern} ${chosen.type.toLowerCase()} zone. ${entryConfirmed ? 'Closed-candle reaction, structure and flow align.' : 'Entry is provisional; wait for zone retest and aligned closed-candle confirmation.'} Structure: ${ms.stateLabel}. Order flow: ${of.divergence}${of.absorption ? ' + absorption' : ''}.`
@@ -1231,6 +1235,11 @@
       });
     }
 
+    function candlesForAnalysis(rows) {
+      // Keep the forming Deriv bar on the chart, but only score completed bars.
+      return state.feedSource === 'deriv' && Array.isArray(rows) && rows.length > 22 ? rows.slice(0, -1) : rows;
+    }
+
     function applyDerivCandle(pair, tf, raw) {
       const epoch = Number(raw.open_time ?? raw.epoch);
       const bar = { time: epoch * 1000, open: Number(raw.open), high: Number(raw.high), low: Number(raw.low), close: Number(raw.close), vol: 0 };
@@ -1247,9 +1256,9 @@
         document.getElementById('chartLivePrice').textContent = fmtPrice(bar.close, pair);
         const stamp = document.getElementById('lastUpdatedText');
         if (stamp) stamp.textContent = 'Deriv tick stream • ' + new Date().toLocaleTimeString() + ' • ' + rows.length + ' candles';
-        if (openedNew) { state.analysis = analyzeFullEngine(state.candles, state.pair, state.htfAnalysis); state.selectedZoneId = state.analysis?.setup?.zone?.id || null; renderDashboard(); pushSignal(state.analysis); renderSignals(); }
+        if (openedNew) { state.analysis = analyzeFullEngine(candlesForAnalysis(state.candles), state.pair, state.htfAnalysis); state.selectedZoneId = state.analysis?.setup?.zone?.id || null; renderDashboard(); pushSignal(state.analysis); renderSignals(); }
         else drawPriceChart();
-      } else if (higher && openedNew) { state.htfAnalysis = analyzeFullEngine(state.htfCandles, state.pair, null); state.analysis = analyzeFullEngine(state.candles, state.pair, state.htfAnalysis); renderDashboard(); pushSignal(state.analysis); renderSignals(); }
+      } else if (higher && openedNew) { state.htfAnalysis = analyzeFullEngine(candlesForAnalysis(state.htfCandles), state.pair, null); state.analysis = analyzeFullEngine(candlesForAnalysis(state.candles), state.pair, state.htfAnalysis); renderDashboard(); pushSignal(state.analysis); renderSignals(); }
     }
 
     // ==================== LIVE DATA FETCHING ====================
@@ -1259,7 +1268,7 @@
         const derivSymbol = m?.derivSymbol || window.PatwinDerivFeed.symbolForPair(pair);
         if (!derivSymbol) throw new Error(pair + ' is not currently available in Deriv active symbols.');
         const result = await window.PatwinDerivFeed.getCandles(derivSymbol, DERIV_GRANULARITY[tf] || 3600, Math.max(140, limit), raw => applyDerivCandle(pair, tf, raw), subscribe);
-        const rows = result.candles.map((c, i) => ({ time: Number(c.epoch) * 1000, open: Number(c.open), high: Number(c.high), low: Number(c.low), close: Number(c.close), vol: 0, idx: i })).filter(c => Number.isFinite(c.time) && [c.open,c.high,c.low,c.close].every(Number.isFinite) && c.high >= Math.max(c.open,c.close,c.low) && c.low <= Math.min(c.open,c.close));
+        const rows = result.candles.map((c, i) => ({ time: Number(c.open_time ?? c.epoch) * 1000, open: Number(c.open), high: Number(c.high), low: Number(c.low), close: Number(c.close), vol: Number(c.volume) || 0, idx: i })).filter(c => Number.isFinite(c.time) && [c.open,c.high,c.low,c.close].every(Number.isFinite) && c.high >= Math.max(c.open,c.close,c.low) && c.low <= Math.min(c.open,c.close));
         if (rows.length < 30) throw new Error('Deriv returned fewer than 30 valid historical candles for ' + pair + '.');
         return { origin: 'LIVE_DERIV', feedStatus: 'live', source: 'Deriv WebSocket • ' + derivSymbol, asOf: new Date(rows[rows.length - 1].time).toISOString(), candles: rows };
       }
@@ -1380,7 +1389,7 @@
           try {
             const hRes = await fetchCandles(state.pair, htf, 140);
             state.htfCandles = hRes.candles;
-            state.htfAnalysis = analyzeFullEngine(state.htfCandles, state.pair, null);
+            state.htfAnalysis = analyzeFullEngine(candlesForAnalysis(state.htfCandles), state.pair, null);
           } catch (_) { state.htfAnalysis = null; }
         } else { state.htfAnalysis = null; }
         document.getElementById('lastUpdatedText').textContent = `Updated ${new Date().toLocaleTimeString()} • ${state.candles.length} verified candles • ${state.dataSource || 'verified feed'}${ltfRes.asOf ? ' • source time ' + new Date(ltfRes.asOf).toLocaleTimeString() : ''}${ltfRes.feedStatus === 'cached' ? ' (provider cache)' : ''}`;
@@ -1404,7 +1413,7 @@
         return false;
       }
 
-      state.analysis = analyzeFullEngine(state.candles, state.pair, state.htfAnalysis);
+      state.analysis = analyzeFullEngine(candlesForAnalysis(state.candles), state.pair, state.htfAnalysis);
       state.selectedZoneId = state.analysis?.setup?.zone?.id || null;
       renderDashboard();
       pushSignal(state.analysis);
@@ -1421,13 +1430,13 @@
       const idx = state.signals.findIndex(x => x.id === id);
       const s = a?.setup;
       // Remove obsolete board entries when the live engine no longer finds a valid zone setup.
-      if (!s) { if (idx >= 0) state.signals.splice(idx, 1); return; }
+      if (!s || !s.strongSetup) { if (idx >= 0) state.signals.splice(idx, 1); return; }
       const item = {
         id, pair: a.pair, tf: state.tf, type: s.bias === 'BULLISH' ? 'BUY' : 'SELL',
         pattern: s.zone.pattern, grade: s.zone.grade, score: s.zone.score, status: s.zone.status,
         setupState: s.zone.setupState, stateReason: s.zone.stateReason,
         mtf: s.zone.nestedHTF, entry: fmtPrice(s.entry, a.pair), sl: fmtPrice(s.sl, a.pair), tp: fmtPrice(s.tp2, a.pair),
-        rr: s.rr, reason: s.lifecycleReason, note: `${a.ms.stateLabel} • ${a.of.divergence}`, updated: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        rr: s.rr, reason: s.lifecycleReason, note: `${a.ms.stateLabel} • ${a.of.divergence} • ${a.of.source === 'ohlc_pressure_proxy' ? 'OHLC pressure proxy (no real volume)' : 'volume-backed flow'}`, updated: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       };
       if (idx >= 0) state.signals[idx] = item; else state.signals.unshift(item);
     }

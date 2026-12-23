@@ -111,9 +111,9 @@
     };
     const accepted = new Set([wanted, ...(aliases[wanted] || [])]);
     for (const item of symbols) {
-      const code = String(item.symbol || '');
+      const code = String(item.underlying_symbol || item.symbol || '');
       const stripped = code.replace(/^(frx|cry)/i, '');
-      const display = normalize(item.display_name || '');
+      const display = normalize(item.underlying_symbol_name || item.display_name || '');
       if (accepted.has(normalize(stripped)) || accepted.has(display)) return code;
     }
     return null;

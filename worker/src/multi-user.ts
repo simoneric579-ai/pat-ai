@@ -1,6 +1,6 @@
 import type { D1Database } from "./execution/d1Ledger";
 
-type Env = { FLIP_DB?: D1Database; METAAPI_TOKEN?: string; METAAPI_SYNC?: { idFromName(name:string): any; get(id:any): any } };
+type Env = { FLIP_DB?: D1Database; METAAPI_TOKEN?: string; METAAPI_SYNC?: { idFromName(name:string): any; get(id:any): any }; RESEND_API_KEY?: string; PASSWORD_RESET_FROM?: string };
 const COOKIE = "__Host-patwin_user";
 const SESSION_SECONDS = 60 * 60 * 24 * 14;
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "https://localhost", "Access-Control-Allow-Credentials": "true" };
@@ -80,6 +80,69 @@ export async function multiUserRoute(request: Request, env: Env): Promise<Respon
     const token = readCookie(request,COOKIE);
     if (token) await db.prepare("DELETE FROM app_user_sessions WHERE token_hash=?").bind(await sha256(token)).run();
     return reply({ok:true},200,clearSession());
+  }
+
+  if (path === "/auth/forgot-password" && request.method === "POST") {
+    const body: any = await request.json().catch(() => null);
+    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254) return reply({ error: "Enter a valid email address." }, 400);
+    if (!env.RESEND_API_KEY || !env.PASSWORD_RESET_FROM) return reply({ error: "Password recovery email is not configured yet. Please try again later." }, 503);
+    const now = Math.floor(Date.now()/1000);
+    const emailHash = await sha256(email);
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    const ipHash = await sha256(ip);
+    const counts = await db.prepare("SELECT SUM(CASE WHEN email_hash=? THEN 1 ELSE 0 END) AS email_count, SUM(CASE WHEN ip_hash=? THEN 1 ELSE 0 END) AS ip_count FROM app_user_password_reset_requests WHERE created_at>?")
+      .bind(emailHash, ipHash, now-3600).first<any>();
+    if (Number(counts?.email_count || 0) < 3 && Number(counts?.ip_count || 0) < 10) {
+      await db.prepare("INSERT INTO app_user_password_reset_requests (email_hash,ip_hash,created_at) VALUES (?,?,?)").bind(emailHash,ipHash,now).run();
+      const userRow = await db.prepare("SELECT id,email FROM app_users WHERE email=? COLLATE NOCASE AND status='ACTIVE' LIMIT 1").bind(email).first<{id:string;email:string}>();
+      if (userRow) {
+        const token = randomToken();
+        const tokenHash = await sha256(token);
+        const expires = now + 900;
+        await db.prepare("INSERT INTO app_user_password_reset_tokens (id,user_id,token_hash,expires_at) VALUES (?,?,?,?)")
+          .bind(crypto.randomUUID(),userRow.id,tokenHash,expires).run();
+        const resetUrl = "https://pat-ai.simoneric579.workers.dev/account.html?reset=" + token;
+        try {
+          const mail = await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: { "Authorization": "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              from: env.PASSWORD_RESET_FROM,
+              to: [userRow.email],
+              subject: "Reset your Patwin AI password",
+              html: "<div style='font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#172033'><h2>Reset your Patwin AI password</h2><p>We received a request to reset your password. This link expires in 15 minutes and can only be used once.</p><p><a href='" + resetUrl + "' style='display:inline-block;padding:12px 18px;background:#d6b66c;color:#15130e;text-decoration:none;border-radius:8px;font-weight:bold'>Reset password</a></p><p>If you did not request this, you can ignore this email. Your password will not change.</p></div>"
+            })
+          });
+          if (!mail.ok) console.error("Password reset email provider rejected a message.");
+        } catch { console.error("Password reset email delivery failed."); }
+      }
+    }
+    return reply({ ok:true, message:"If an active Patwin AI account matches that email, a password reset link will be sent. Check your inbox and spam folder." });
+  }
+
+  if (path === "/auth/reset-password" && request.method === "POST") {
+    const body: any = await request.json().catch(() => null);
+    const token = typeof body?.token === "string" ? body.token : "";
+    const password = typeof body?.password === "string" ? body.password : "";
+    if (!/^[a-f0-9]{64}$/.test(token)) return reply({ error:"This reset link is invalid or expired. Request a new one." },400);
+    if (password.length < 12 || password.length > 128) return reply({ error:"Password must be 12–128 characters." },400);
+    const tokenHash = await sha256(token);
+    const now = Math.floor(Date.now()/1000);
+    const reset = await db.prepare("SELECT user_id FROM app_user_password_reset_tokens WHERE token_hash=? AND expires_at>? AND consumed_at IS NULL LIMIT 1")
+      .bind(tokenHash,now).first<{user_id:string}>();
+    if (!reset) return reply({ error:"This reset link is invalid or expired. Request a new one." },400);
+    const salt = randomToken().slice(0,32);
+    const hash = await passwordHash(password,salt);
+    const nonce = randomToken();
+    const results = await db.batch([
+      db.prepare("UPDATE app_user_password_reset_tokens SET consumed_at=?,consumed_nonce=? WHERE token_hash=? AND consumed_at IS NULL AND expires_at>?").bind(now,nonce,tokenHash,now),
+      db.prepare("UPDATE app_users SET password_hash=?,password_salt=? WHERE id=? AND EXISTS (SELECT 1 FROM app_user_password_reset_tokens WHERE token_hash=? AND consumed_nonce=? AND consumed_at=?)").bind(hash,salt,reset.user_id,tokenHash,nonce,now),
+      db.prepare("DELETE FROM app_user_sessions WHERE user_id=?").bind(reset.user_id),
+      db.prepare("DELETE FROM app_user_password_reset_tokens WHERE user_id=? AND token_hash<>?").bind(reset.user_id,tokenHash)
+    ]);
+    if (!Number(results?.[0]?.meta?.changes || 0)) return reply({ error:"This reset link has already been used or expired. Request a new one." },400);
+    return reply({ ok:true,message:"Password reset successful. Please sign in with your new password." });
   }
 
   const user = await userSession(request,db);

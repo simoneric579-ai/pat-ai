@@ -17,9 +17,9 @@ async function sha256(value: string): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
   return Array.from(digest, x => x.toString(16).padStart(2, "0")).join("");
 }
-async function passwordHash(password: string, salt: string): Promise<string> {
+// Cloudflare Workers production WebCrypto rejects PBKDF2 counts above 100,000.\nasync function passwordHash(password: string, salt: string): Promise<string> {
   const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: new TextEncoder().encode(salt), iterations: 310000, hash: "SHA-256" }, material, 256);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: new TextEncoder().encode(salt), iterations: 100000, hash: "SHA-256" }, material, 256);
   return Array.from(new Uint8Array(bits), x => x.toString(16).padStart(2, "0")).join("");
 }
 function safeEqual(a: string, b: string): boolean { if (a.length !== b.length) return false; let diff = 0; for (let i=0;i<a.length;i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i); return diff === 0; }

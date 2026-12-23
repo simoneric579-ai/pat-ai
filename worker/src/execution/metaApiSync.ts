@@ -155,6 +155,7 @@ export class MetaApiSyncDurableObject {
   private synchronizeRequestId = "";
   private streamingAccountId = "";
   private streamingRegion = "";
+  private accountId = "";
   private status: SyncStatus = { ...EMPTY_STATUS };
 
   constructor(private readonly state: SyncState, private readonly env: SyncEnv) {}
@@ -162,8 +163,8 @@ export class MetaApiSyncDurableObject {
   private async save(patch: Partial<SyncStatus>) {
     this.status = {
       ...this.status, ...patch,
-      configured: !!(this.env.METAAPI_TOKEN && this.env.METAAPI_ACCOUNT_ID),
-      accountId: this.env.METAAPI_ACCOUNT_ID || null,
+      configured: !!(this.env.METAAPI_TOKEN && (this.accountId || this.env.METAAPI_ACCOUNT_ID)),
+      accountId: this.accountId || this.env.METAAPI_ACCOUNT_ID || null,
       lastEventAt: new Date().toISOString(),
     };
     await this.state.storage.put("metaapi-sync-status", this.status);
@@ -172,10 +173,11 @@ export class MetaApiSyncDurableObject {
   private async load() {
     const stored = await this.state.storage.get<SyncStatus>("metaapi-sync-status");
     if (stored) this.status = stored;
+    this.accountId = await this.state.storage.get<string>("metaapi-account-id") || this.env.METAAPI_ACCOUNT_ID || "";
     this.status = {
       ...EMPTY_STATUS, ...this.status,
-      configured: !!(this.env.METAAPI_TOKEN && this.env.METAAPI_ACCOUNT_ID),
-      accountId: this.env.METAAPI_ACCOUNT_ID || null,
+      configured: !!(this.env.METAAPI_TOKEN && this.accountId),
+      accountId: this.accountId || null,
     };
     return this.status;
   }
@@ -215,7 +217,7 @@ export class MetaApiSyncDurableObject {
         // synchronization: authenticated event, then send synchronize.
         this.subscribeRequestId = crypto.randomUUID();
         this.sendEvent("request", {
-          accountId: this.streamingAccountId || this.env.METAAPI_ACCOUNT_ID,
+          accountId: this.streamingAccountId || this.accountId,
           type: "subscribe",
           requestId: this.subscribeRequestId,
         });
@@ -336,7 +338,7 @@ export class MetaApiSyncDurableObject {
 
   private async checkProvisioningAccount() {
     const token = this.env.METAAPI_TOKEN;
-    const accountId = this.env.METAAPI_ACCOUNT_ID;
+    const accountId = this.accountId || this.env.METAAPI_ACCOUNT_ID;
     if (!token || !accountId) return;
     const configuredRegionHost = (() => {
       try { return new URL(this.env.METAAPI_REGION_URL || "https://mt-client-api-v1.london.agiliumtrade.ai").hostname; }
@@ -387,7 +389,7 @@ export class MetaApiSyncDurableObject {
   private async connect() {
     await this.load();
     await this.checkProvisioningAccount();
-    if (!this.env.METAAPI_TOKEN || !this.env.METAAPI_ACCOUNT_ID) {
+    if (!this.env.METAAPI_TOKEN || !this.accountId) {
       await this.save({ connected: false, connectedToBroker: false, authenticated: false, synchronized: false, error: "MetaApi token or account ID is missing." });
       return this.status;
     }
@@ -448,6 +450,13 @@ export class MetaApiSyncDurableObject {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/connect" && request.method === "POST") {
+      const body: any = await request.json().catch(() => ({}));
+      const requestedAccountId = typeof body?.accountId === "string" ? body.accountId.trim() : "";
+      if (!/^[a-f0-9-]{20,64}$/i.test(requestedAccountId)) return Response.json({error:"A valid MetaApi account ID is required."},{status:400});
+      const existing = await this.state.storage.get<string>("metaapi-account-id");
+      if (existing && existing !== requestedAccountId) return Response.json({error:"This synchronization instance is already bound to another account."},{status:409});
+      this.accountId = requestedAccountId;
+      await this.state.storage.put("metaapi-account-id", requestedAccountId);
       const status = await this.connect();
       return Response.json(status, { headers: { "Cache-Control": "no-store" } });
     }

@@ -24,7 +24,8 @@ binding = "EQUITY_STATE"
 id = "c64d9ed6eabf4e629fa54c6db65336b3"
 
 [triggers]
-crons = ["* * * * *"]
+# Run monitoring every five minutes to reduce scheduled KV/API consumption.
+crons = ["*/5 * * * *"]
 
 [assets]
 directory = "../www"

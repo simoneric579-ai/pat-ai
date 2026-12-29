@@ -95,3 +95,42 @@ export function analyzeInstitutionalStructure(input:FlowCandle[]){
  const unique=zones.sort((a,b)=>b.strength_score-a.strength_score||b.base_end_index-a.base_end_index).filter((z,i,all)=>!all.slice(0,i).some(x=>x.type===z.type&&Math.abs(x.proximal-z.proximal)<=atr*.15)) .slice(0,3);
  return {status:"derived_from_closed_ohlc",bias,phase,atr:Number(atr.toPrecision(8)),swings:{highs:h,lows:l,sequence:{higher_highs:risingH,higher_lows:risingL,lower_highs:fallingH,lower_lows:fallingL}},bos,choch,zones:unique,method:"Confirmed 2-left/2-right pivots, candle-close breaks and compact base/departure scans. Candidate zones are not executable trade signals; validate freshness, current-price proximity and higher-timeframe alignment separately.",latest_close:last.close,latest_candle_time:last.datetime||null};
 }
+
+
+/**
+ * Institutional activity footprint detector.
+ * Uses closed OHLC candles and provider-supplied volume (often tick volume in OTC FX).
+ * It estimates footprints; it cannot identify participants or prove actual institutional orders.
+ */
+export function analyzeInstitutionalActivity(input: FlowCandle[]) {
+ const bars=(Array.isArray(input)?input:[]).filter(c=>c&&[c.open,c.high,c.low,c.close].every(finite)&&c.high>=Math.max(c.open,c.close,c.low)&&c.low<=Math.min(c.open,c.close,c.high)).slice(-100);
+ if(bars.length<30)return {status:"insufficient_data",label:"Insufficient closed candles",score:0,confidence:"unavailable",volume_quality:"unknown",footprints:[],note:"At least 30 valid closed candles are required."};
+ const tr=bars.map((c,i)=>trueRange(c,bars[i-1])),atr=tr.slice(-14).reduce((a,b)=>a+b,0)/14;
+ const vol=bars.map(c=>Number(c.volume||0)),validVol=vol.filter(v=>Number.isFinite(v)&&v>0),hasVol=validVol.length>=15;
+ const avgVol=hasVol?vol.slice(-21,-1).filter(v=>v>0).reduce((a,b)=>a+b,0)/Math.max(1,vol.slice(-21,-1).filter(v=>v>0).length):0;
+ const footprints:any[]=[];
+ const start=Math.max(10,bars.length-12);
+ for(let i=start;i<bars.length;i++){
+  const c=bars[i]!,prev=bars[i-1]!,range=Math.max(c.high-c.low,1e-12),body=Math.abs(c.close-c.open),bodyPct=body/range,upper=(c.high-Math.max(c.open,c.close))/range,lower=(Math.min(c.open,c.close)-c.low)/range;
+  const vr=hasVol&&avgVol>0&&c.volume?Number(c.volume)/avgVol:null;
+  const prior=bars.slice(Math.max(0,i-20),i),priorHigh=Math.max(...prior.map(x=>x.high)),priorLow=Math.min(...prior.map(x=>x.low));
+  const sweepHigh=c.high>priorHigh&&c.close<priorHigh,sweepLow=c.low<priorLow&&c.close>priorLow;
+  const next=bars.slice(i+1,Math.min(bars.length,i+4));
+  const bearishFollow=sweepHigh&&next.some(x=>x.close<x.open&&Math.abs(x.close-x.open)>=atr*.65);
+  const bullishFollow=sweepLow&&next.some(x=>x.close>x.open&&Math.abs(x.close-x.open)>=atr*.65);
+  const highEffort=vr!==null&&vr>=1.5;
+  if(highEffort&&bodyPct<=.38&&(upper>=.35||lower>=.35))footprints.push({type:"ABSORPTION_CANDIDATE",direction:upper>lower?"bearish":"bullish",index:i,relative_volume:Number(vr.toFixed(2)),evidence:"Elevated volume with limited candle progress and a rejection wick.",quality:"proxy"});
+  if(bearishFollow||bullishFollow)footprints.push({type:"STOP_RUN_AND_DISPLACEMENT_CANDIDATE",direction:bearishFollow?"bearish":"bullish",index:i,level:Number(bearishFollow?priorHigh:priorLow),evidence:"Price swept a recent extreme, closed back through it, then showed directional displacement.",quality:"OHLC-confirmed pattern"});
+  if(vr!==null&&vr>=2&&range>=atr*1.4&&bodyPct>=.65)footprints.push({type:"VOLUME_CLIMAX_DISPLACEMENT_CANDIDATE",direction:c.close>c.open?"bullish":"bearish",index:i,relative_volume:Number(vr.toFixed(2)),range_atr:Number((range/atr).toFixed(2)),evidence:"Unusually high provider volume coincided with expanded directional range.",quality:"proxy"});
+ }
+ const gaps:any[]=[];
+ for(let i=Math.max(2,bars.length-10);i<bars.length;i++){const a=bars[i-2]!,c=bars[i]!;if(c.low>a.high)gaps.push({type:"BULLISH_IMBALANCE",index:i,low:a.high,high:c.low});if(c.high<a.low)gaps.push({type:"BEARISH_IMBALANCE",index:i,low:c.high,high:a.low});}
+ footprints.push(...gaps.map(g=>({...g,evidence:"Three-candle price imbalance; not proof of unfilled institutional orders."})));
+ const counts=new Set(footprints.map(x=>x.type));
+ const weights={absorption:footprints.some(x=>x.type==="ABSORPTION_CANDIDATE")?25:0,sweep:footprints.some(x=>x.type==="STOP_RUN_AND_DISPLACEMENT_CANDIDATE")?30:0,climax:footprints.some(x=>x.type==="VOLUME_CLIMAX_DISPLACEMENT_CANDIDATE")?20:0,imbalance:gaps.length?10:0,volume:hasVol?15:0};
+ const score=Object.values(weights).reduce((a,b)=>a+b,0);
+ const strong=score>=65&&counts.size>=2;
+ const directionVotes=footprints.filter(x=>x.direction).reduce((a,x)=>{a[x.direction]=(a[x.direction]||0)+1;return a;},{} as Record<string,number>);
+ const direction=Number(directionVotes.bullish||0)>Number(directionVotes.bearish||0)?"bullish":Number(directionVotes.bearish||0)>Number(directionVotes.bullish||0)?"bearish":"mixed";
+ return {status:"evaluated",label:strong?"Cluster of institutional-style footprints":score>=35?"Some institutional-style footprints":"No strong footprint cluster",score,grade:score>=75?"A":score>=55?"B":score>=35?"C":"D",direction,confidence:hasVol?"OHLC plus provider-volume proxy":"OHLC only; volume unavailable",volume_quality:hasVol?"provider volume present; may be tick volume, not centralized traded volume":"no reliable volume series",footprints:footprints.slice(-20),evidence_types:[...counts],weights,limitations:["Cannot see bank or institutional identities, hidden orders, or true resting liquidity.","Spot FX/CFD volume is often broker tick volume and is not consolidated market volume.","Absorption and climax labels are candidates inferred from candles and volume, not verified order-book events.","For genuine order-flow confirmation, connect bid/ask delta, time-and-sales, or depth-of-market data from the execution venue."],note:strong?"Multiple independent footprints cluster; treat as a research alert, not proof of institutional participation.":"No sufficiently corroborated footprint cluster; do not infer institutional orders from a single candle."};
+}

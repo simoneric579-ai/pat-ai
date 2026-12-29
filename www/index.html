@@ -1183,20 +1183,20 @@
           hz.type === type && proximal <= Math.max(hz.proximal, hz.distal) && distal >= Math.min(hz.proximal, hz.distal)
         ));
         // Seven-rule institutional S&D validation from completed OHLC candles.
-        const zoneLow = Math.min(proximal, distal), zoneHigh = Math.max(proximal, distal);
+        const ruleZoneLow = Math.min(proximal, distal), ruleZoneHigh = Math.max(proximal, distal);
         const direction = isBull ? 'BULLISH' : 'BEARISH';
         const priorSwing = ms.swings.filter(sw => sw.idx < bStart && sw.kind === (isBull ? 'HIGH' : 'LOW')).slice(-1)[0];
         const bosBar = priorSwing ? candles.findIndex((c, k) => k > bStart && (isBull ? c.close > priorSwing.price : c.close < priorSwing.price)) : -1;
         const bosConfirmed = bosBar > bStart;
-        const flipSwing = ms.swings.filter(sw => sw.idx < bStart && Math.min(Math.abs(sw.price - zoneLow), Math.abs(sw.price - zoneHigh)) <= atr * 0.4).slice(-1)[0];
+        const flipSwing = ms.swings.filter(sw => sw.idx < bStart && Math.min(Math.abs(sw.price - ruleZoneLow), Math.abs(sw.price - ruleZoneHigh)) <= atr * 0.4).slice(-1)[0];
         const flipBreakBar = flipSwing ? candles.findIndex((c, k) => k > bStart && (isBull ? c.close > flipSwing.price : c.close < flipSwing.price)) : -1;
-        const flipRetest = flipBreakBar >= 0 && candles.slice(flipBreakBar + 1).some(c => c.high >= zoneLow && c.low <= zoneHigh);
+        const flipRetest = flipBreakBar >= 0 && candles.slice(flipBreakBar + 1).some(c => c.high >= ruleZoneLow && c.low <= ruleZoneHigh);
         const expectedSweepKind = isBull ? 'BULL' : 'BEAR';
         const sweepEvent = pa.find(t => t.idx > i + 1 && t.kind === expectedSweepKind && String(t.label).includes('Sweep'));
         const postSweepDisplacement = !!(sweepEvent && candles.slice(sweepEvent.idx + 1, sweepEvent.idx + 4).some(c => isBull ? c.close > c.open && Math.abs(c.close-c.open) >= atr * 0.8 : c.close < c.open && Math.abs(c.close-c.open) >= atr * 0.8));
         const htfBias = htfAnalysis?.ms?.bias || 'UNVERIFIED';
         const htfAligned = htfBias === direction;
-        const wellPriced = isBull ? (zoneLow + zoneHigh) / 2 < ms.eq50 : (zoneLow + zoneHigh) / 2 > ms.eq50;
+        const wellPriced = isBull ? (ruleZoneLow + ruleZoneHigh) / 2 < ms.eq50 : (ruleZoneLow + ruleZoneHigh) / 2 > ms.eq50;
         const lifecycle = broken ? 'INVALIDATED' : maxPenetrationPct >= 50 ? 'MIGRATED' : touches >= 2 ? 'MIGRATED' : touches === 1 ? 'TESTED_ONCE' : 'FRESH';
         const ruleResults = {
           bos: { pass: bosConfirmed, detail: bosConfirmed ? 'A candle closed beyond the prior confirmed swing.' : 'No post-base close-confirmed break of the prior swing.' },

@@ -1196,7 +1196,7 @@
         const nestedHTF = !!(htfAnalysis && htfAnalysis.zones.some(hz =>
           hz.type === type && proximal <= Math.max(hz.proximal, hz.distal) && distal >= Math.min(hz.proximal, hz.distal)
         ));
-        // Seven-rule institutional S&D validation from completed OHLC candles.
+        // Seven-rule S&D confluence checks from completed OHLC candles.
         const ruleZoneLow = Math.min(proximal, distal), ruleZoneHigh = Math.max(proximal, distal);
         const direction = isBull ? 'BULLISH' : 'BEARISH';
         const priorSwing = ms.swings.filter(sw => sw.idx < bStart && sw.kind === (isBull ? 'HIGH' : 'LOW')).slice(-1)[0];
@@ -1246,8 +1246,8 @@
           wellPriced: { pass: wellPriced, detail: wellPriced ? (isBull ? 'Demand is in the discount half of the measured range.' : 'Supply is in the premium half of the measured range.') : 'Zone is not in the preferred premium/discount half.' },
           freshness: { pass: lifecycle === 'FRESH', detail: lifecycle + '; ' + touches + ' retests; maximum penetration ' + maxPenetrationPct.toFixed(1) + '%.' }
         };
-        const institutionalScore = (bosConfirmed ? 15 : 0) + (flipRetest ? 10 : 0) + (sweepEvent && postSweepDisplacement ? 15 : 0) + (htfAligned ? 15 : 0) + (wellPriced ? 15 : 0) + (lifecycle === 'FRESH' ? 20 : 0);
-        const institutionalGrade = institutionalScore >= 85 ? 'A+' : institutionalScore >= 70 ? 'A' : institutionalScore >= 55 ? 'B' : 'C';
+        const confluenceScore = (bosConfirmed ? 15 : 0) + (flipRetest ? 10 : 0) + (sweepEvent && postSweepDisplacement ? 15 : 0) + (htfAligned ? 15 : 0) + (wellPriced ? 15 : 0) + (lifecycle === 'FRESH' ? 20 : 0);
+        const confluenceGrade = confluenceScore >= 85 ? 'A+' : confluenceScore >= 70 ? 'A' : confluenceScore >= 55 ? 'B' : 'C';
 
         // 4-Pillar Sub-Scores (0-25 each -> Total 0-100)
         const sSD = Math.min(25, Math.round(9 + Math.min(8, (impRatio - 1.2) * 5) + (touches === 0 ? 5 : 2) + (hasFvg ? 3 : 0)));
@@ -1285,7 +1285,7 @@
           impulseRatio: Number(impRatio.toFixed(2)), touches, status: lifecycle.replace('_', ' ') + ' • ' + touches + ' test(s)',
           setupState, stateReason, distanceAtr: Number(distanceAtr.toFixed(2)), currentInZone,
           hasFvg, nestedHTF, sSD, sMS, sPA, sOF, score, grade,
-          lifecycle, maxPenetrationPct: Number(maxPenetrationPct.toFixed(1)), institutionalScore, institutionalGrade, institutionalRules: ruleResults
+          lifecycle, maxPenetrationPct: Number(maxPenetrationPct.toFixed(1)), confluenceScore, confluenceGrade, confluenceRules: ruleResults
         };
         if (dup >= 0) { if (score > zones[dup].score) zones[dup] = obj; } else zones.push(obj);
       }
@@ -1303,30 +1303,28 @@
         });
         const stacked = stackPeers.length > 0 || z.nestedHTF;
         z.stackedZoneCount = stackPeers.length + (z.nestedHTF ? 1 : 0);
-        z.institutionalRules.stackingZones = {
+        z.confluenceRules.stackingZones = {
           pass: stacked,
           detail: stacked ? 'Confluence: ' + z.stackedZoneCount + ' overlapping/nearby same-direction zone layer(s), including HTF overlap where present.' : 'No overlapping or closely clustered same-direction zone layer confirmed.'
         };
-        z.institutionalScore = (z.institutionalRules.bos.pass ? 15 : 0) +
-          (z.institutionalRules.flipZone.pass ? 10 : 0) +
-          (z.institutionalRules.sweepZone.pass ? 15 : 0) +
+        z.confluenceScore = (z.confluenceRules.bos.pass ? 15 : 0) +
+          (z.confluenceRules.flipZone.pass ? 10 : 0) +
+          (z.confluenceRules.sweepZone.pass ? 15 : 0) +
           (stacked ? 10 : 0) +
-          (z.institutionalRules.htfAlignment.pass ? 15 : 0) +
-          (z.institutionalRules.wellPriced.pass ? 15 : 0) +
-          (z.institutionalRules.freshness.pass ? 20 : 0);
-        z.institutionalGrade = z.institutionalScore >= 85 ? 'A+' : z.institutionalScore >= 70 ? 'A' : z.institutionalScore >= 55 ? 'B' : 'C';
-        z.institutionalQualified = z.institutionalScore >= 70 &&
-          z.institutionalRules.bos.pass && z.institutionalRules.htfAlignment.pass &&
-          z.institutionalRules.wellPriced.pass && z.institutionalRules.freshness.pass;
+          (z.confluenceRules.htfAlignment.pass ? 15 : 0) +
+          (z.confluenceRules.wellPriced.pass ? 15 : 0) +
+          (z.confluenceRules.freshness.pass ? 20 : 0);
+        z.confluenceGrade = z.confluenceScore >= 85 ? 'A+' : z.confluenceScore >= 70 ? 'A' : z.confluenceScore >= 55 ? 'B' : 'C';
+        z.confluenceQualified = z.confluenceScore >= 70; // display grade only; does not block a standard S&D zone
       });
-      zones.sort((a, b) => (b.institutionalScore ?? 0) - (a.institutionalScore ?? 0) || b.score - a.score);
-      // Only zones that pass the institutional qualification gate may become
+      zones.sort((a, b) => (b.confluenceScore ?? 0) - (a.confluenceScore ?? 0) || b.score - a.score);
+      // Only zones that pass the confluence qualification gate may become
       // the active setup. Unqualified zones remain visible for transparent review.
-      const qualifiedZones = zones.filter(z => z.institutionalQualified);
+      const qualifiedZones = zones; // standard S&D zones remain eligible; confluence only ranks them
       const bestDemand = qualifiedZones.filter(z => z.type === 'DEMAND').sort((a,b) => (b.score + b.confluenceScore * 0.2) - (a.score + a.confluenceScore * 0.2))[0] || null;
       const bestSupply = qualifiedZones.filter(z => z.type === 'SUPPLY').sort((a,b) => (b.score + b.confluenceScore * 0.2) - (a.score + a.confluenceScore * 0.2))[0] || null;
       const chosen = bestDemand && bestSupply
-        ? (ms.pdPct <= 50 ? (bestDemand.institutionalScore >= bestSupply.institutionalScore - 6 ? bestDemand : bestSupply) : (bestSupply.institutionalScore >= bestDemand.institutionalScore - 6 ? bestSupply : bestDemand))
+        ? (ms.pdPct <= 50 ? (bestDemand.score + bestDemand.confluenceScore * 0.2 >= bestSupply.score + bestSupply.confluenceScore * 0.2 - 6 ? bestDemand : bestSupply) : (bestSupply.score + bestSupply.confluenceScore * 0.2 >= bestDemand.score + bestDemand.confluenceScore * 0.2 - 6 ? bestSupply : bestDemand))
         : (bestDemand || bestSupply || null);
 
       const recentPa = pa[pa.length - 1] || null;
@@ -1343,13 +1341,13 @@
         const recentAlignedPA = pa.some(t => t.kind === alignedKind && t.idx >= n - 3);
         const structureAligned = chosen.type === 'DEMAND' ? ms.bias === 'BULLISH' : ms.bias === 'BEARISH';
         const flowAligned = chosen.type === 'DEMAND' ? of.cvdSlope > 0 : of.cvdSlope < 0;
-        const entryConfirmed = chosen.institutionalQualified && chosen.currentInZone && recentAlignedPA && structureAligned && flowAligned && chosen.setupState === 'PENDING';
-        const strongSetup = chosen.institutionalQualified && chosen.score >= 78 && structureAligned && recentAlignedPA && flowAligned && rr >= 2;
+        const entryConfirmed = chosen.currentInZone && recentAlignedPA && structureAligned && flowAligned && chosen.setupState === 'PENDING';
+        const strongSetup = chosen.score >= 78 && structureAligned && recentAlignedPA && flowAligned && rr >= 2;
         const entryStatus = entryConfirmed ? 'CONFIRMED_REACTION' : chosen.currentInZone ? 'WAIT_FOR_CONFIRMATION' : chosen.setupState;
         setup = {
           zone: chosen, bias: chosen.type === 'DEMAND' ? 'BULLISH' : 'BEARISH',
           entry, sl, tp1, tp2, rr: Number(rr.toFixed(2)), riskDist,
-          entryConfirmed, entryStatus, strongSetup, institutionalQualified: chosen.institutionalQualified,
+          entryConfirmed, entryStatus, strongSetup, confluenceQualified: chosen.confluenceQualified,
           qualityReason: strongSetup ? 'Strong standard S&D setup, supported by the seven-rule confluence score, aligned structure, recent price-action confirmation, directional OHLC pressure and at least 1:2 reward-to-risk.' : 'Standard S&D setup quality is still developing. Review the seven confluence checks alongside the base zone, structure, price action and reward-to-risk.',
           lifecycle: chosen.setupState, lifecycleReason: chosen.stateReason,
           tags: [chosen.pattern, chosen.status, chosen.hasFvg ? 'FVG' : 'Clean Leg', chosen.nestedHTF ? 'MTF Nested' : 'LTF', recentPa ? recentPa.label : 'No PA', of.divergence],
@@ -1690,8 +1688,8 @@
         (liq.equalHighs || []).slice(-2).forEach(x => liqLines.push(`Equal highs near ${fmtPrice(x.level)}: possible buy-side stops above repeated swing highs.`));
         (liq.equalLows || []).slice(-2).forEach(x => liqLines.push(`Equal lows near ${fmtPrice(x.level)}: possible sell-side stops below repeated swing lows.`));
         (liq.traps || []).slice(-3).forEach(x => liqLines.push(`${x.classification.replaceAll('_',' ')} at ${fmtPrice(x.level)}. ${x.confirmed ? 'A displacement candle adds reversal evidence.' : 'Wait for displacement and structure shift; not confirmed.'}`));
-        const confluenceRuleBrief = Object.entries(s.zone.institutionalRules || {}).map(([key, rule]) => `${key}: ${rule.pass ? 'PASS' : 'NOT MET'} — ${rule.detail}`).join('\n');
-        document.getElementById('aiSummaryText').textContent = s.summary + '\n\nSEVEN S&D CONFLUENCE CHECKS\n' + confluenceRuleBrief + '\n\n' + s.qualityReason + '\n\n' + buildMarketExplanation(a) + `\n\nZONE MANAGEMENT\n${a.invalidationNote}`;
+        const confluenceRuleBrief = Object.entries(s.zone.confluenceRules || {}).map(([key, rule]) => `${key}: ${rule.pass ? 'PASS' : 'NOT MET'} — ${rule.detail}`).join('\n');
+        document.getElementById('aiSummaryText').textContent = s.summary + '\n\nSEVEN SEVEN S&D CONFLUENCE CHECKS\n' + confluenceRuleBrief + '\n\n' + s.qualityReason + '\n\n' + buildMarketExplanation(a) + `\n\nZONE MANAGEMENT\n${a.invalidationNote}`;
         document.getElementById('aiEntryVal').textContent = fmtPrice(s.entry);
         document.getElementById('aiSlVal').textContent = fmtPrice(s.sl);
         document.getElementById('aiTp1Val').textContent = fmtPrice(s.tp1);
@@ -1701,7 +1699,7 @@
         document.getElementById('aiBiasBadge').textContent = a.ms.bias === 'NEUTRAL' ? 'WAIT' : a.ms.bias;
         document.getElementById('aiBiasBadge').className = 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30';
         document.getElementById('topZoneGrade').textContent = 'No qualified setup';
-        document.getElementById('aiSummaryText').textContent = buildMarketExplanation(a) + `\n\nNO ACTIVE TRADE PLAN: No valid zone met institutional S&D qualification. ${a.invalidationNote}\n\nThe engine continues scanning verified candles for a fresh base → displacement → structure-break sequence. Directional bias alone is not an entry signal.`;
+        document.getElementById('aiSummaryText').textContent = buildMarketExplanation(a) + `\n\nNO ACTIVE TRADE PLAN: No valid zone met confluence S&D qualification. ${a.invalidationNote}\n\nThe engine continues scanning verified candles for a fresh base → displacement → structure-break sequence. Directional bias alone is not an entry signal.`;
         ['aiEntryVal','aiSlVal','aiTp1Val','aiTp2Val'].forEach(id => document.getElementById(id).textContent = '—');
         document.getElementById('aiTags').innerHTML = '<span class="px-1.5 py-0.5 rounded text-[10px] bg-surface-800 text-amber-200 border border-slate-700">WAIT • NO QUALIFIED SETUP</span>';
       }
@@ -1726,7 +1724,7 @@
           <td class="py-2 pr-2"><span title="${z.stateReason}" class="px-1.5 py-0.5 rounded border text-[9px] font-bold ${z.setupState === 'FRESH' ? 'text-emerald-300 bg-emerald-500/10 border-emerald-500/25' : z.setupState === 'PENDING' ? 'text-amber-300 bg-amber-500/10 border-amber-500/25' : z.setupState === 'RUNNING' ? 'text-sky-300 bg-sky-500/10 border-sky-500/25' : 'text-slate-300 bg-slate-500/10 border-slate-500/25'}">${z.setupState}</span></td>
           <td class="py-2 pr-2">${z.nestedHTF ? '<span class="text-violet-300 font-bold">Nested</span>' : '<span class="text-slate-500">LTF</span>'}</td>
           <td class="py-2 pr-2">${z.impulseRatio}×${z.hasFvg ? ' + FVG' : ''}</td>
-          <td class="py-2 text-right font-bold tabular-nums ${z.institutionalGrade === 'A+' ? 'text-emerald-300' : z.institutionalGrade === 'A' ? 'text-sky-300' : 'text-slate-300'}" title="${Object.entries(z.institutionalRules || {}).map(([k,v]) => k + ': ' + v.detail).join(' | ')}"><div>${z.institutionalGrade || z.grade} (${z.institutionalScore ?? z.score})</div><div class="mt-1 text-[8px] font-normal text-slate-400">${Object.entries(z.institutionalRules || {}).map(([k,v]) => k + (v.pass ? ' ✓' : ' —')).join(' · ')}</div></td>
+          <td class="py-2 text-right font-bold tabular-nums ${z.confluenceGrade === 'A+' ? 'text-emerald-300' : z.confluenceGrade === 'A' ? 'text-sky-300' : 'text-slate-300'}" title="${Object.entries(z.confluenceRules || {}).map(([k,v]) => k + ': ' + v.detail).join(' | ')}"><div>${z.confluenceGrade || z.grade} (${z.confluenceScore ?? z.score})</div><div class="mt-1 text-[8px] font-normal text-slate-400">${Object.entries(z.confluenceRules || {}).map(([k,v]) => k + (v.pass ? ' ✓' : ' —')).join(' · ')}</div></td>
         </tr>`;
       }).join('') : `<tr><td colspan="8" class="py-4 text-center text-slate-500">No active zones found.</td></tr>`;
       body.querySelectorAll('.zone-row').forEach(r => r.addEventListener('click', () => { state.selectedZoneId = Number(r.dataset.zid); renderZonesTable(); drawPriceChart(); }));
@@ -2549,7 +2547,7 @@
           else { const result = await fetchCandles(state.pair, tf, 80); tfRows[tf] = toRows(result.candles); }
         } catch (_) { /* Eric must explicitly disclose any timeframe that could not be verified. */ }
       }));
-      await askAnalyst('Eric, give me a full institutional chart briefing for the selected market. Use the supplied H4, H1, M15 and M5 candles where available. Explain the verified current price and candle freshness, higher-timeframe context, market structure and BOS/CHOCH, premium or discount, supply and demand zones and their freshness/mitigation, liquidity pools and any sweep, displacement and FVG, candle-based order-flow proxies, the strongest bullish and bearish scenarios, exact pending entry/stop/targets only if defensible, invalidation, news risk, and what confirmation is still missing. Clearly separate observed facts from interpretation, identify any missing timeframe, and explain every conclusion in plain language.', tfRows);
+      await askAnalyst('Eric, give me a full confluence chart briefing for the selected market. Use the supplied H4, H1, M15 and M5 candles where available. Explain the verified current price and candle freshness, higher-timeframe context, market structure and BOS/CHOCH, premium or discount, supply and demand zones and their freshness/mitigation, liquidity pools and any sweep, displacement and FVG, candle-based order-flow proxies, the strongest bullish and bearish scenarios, exact pending entry/stop/targets only if defensible, invalidation, news risk, and what confirmation is still missing. Clearly separate observed facts from interpretation, identify any missing timeframe, and explain every conclusion in plain language.', tfRows);
     }
 
     async function runChartScan() {

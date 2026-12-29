@@ -1149,6 +1149,9 @@
       const trendUp = ema20[n - 1] >= ema50[n - 1];
 
       // Institutional S&D Base -> Impulse Detection
+      // Liquidity events are derived once from the same completed OHLC history.
+      const liquidity = detectLiquidityMap(candles);
+      const liquidityOffset = n - Math.min(120, n);
       const zones = [];
       let zid = 1;
       for (let i = 3; i < n - 3; i++) {
@@ -1197,28 +1200,53 @@
         const ruleZoneLow = Math.min(proximal, distal), ruleZoneHigh = Math.max(proximal, distal);
         const direction = isBull ? 'BULLISH' : 'BEARISH';
         const priorSwing = ms.swings.filter(sw => sw.idx < bStart && sw.kind === (isBull ? 'HIGH' : 'LOW')).slice(-1)[0];
-        const bosBar = priorSwing ? candles.findIndex((c, k) => k > bStart && (isBull ? c.close > priorSwing.price : c.close < priorSwing.price)) : -1;
-        const bosConfirmed = bosBar > bStart;
-        const flipSwing = ms.swings.filter(sw => sw.idx < bStart && Math.min(Math.abs(sw.price - ruleZoneLow), Math.abs(sw.price - ruleZoneHigh)) <= atr * 0.4).slice(-1)[0];
-        const flipBreakBar = flipSwing ? candles.findIndex((c, k) => k > bStart && (isBull ? c.close > flipSwing.price : c.close < flipSwing.price)) : -1;
-        const flipRetest = flipBreakBar >= 0 && candles.slice(flipBreakBar + 1).some(c => c.high >= ruleZoneLow && c.low <= ruleZoneHigh);
-        const expectedSweepKind = isBull ? 'BULL' : 'BEAR';
-        const sweepEvent = pa.find(t => t.idx > i + 1 && t.kind === expectedSweepKind && String(t.label).includes('Sweep'));
-        const postSweepDisplacement = !!(sweepEvent && candles.slice(sweepEvent.idx + 1, sweepEvent.idx + 4).some(c => isBull ? c.close > c.open && Math.abs(c.close-c.open) >= atr * 0.8 : c.close < c.open && Math.abs(c.close-c.open) >= atr * 0.8));
+        // BOS must close beyond a confirmed pre-base swing after the base/impulse,
+        // not merely touch it with a wick.
+        let bosBar = -1;
+        if (priorSwing) {
+          for (let k = i + 1; k < Math.min(n, i + 6); k++) {
+            if (isBull ? candles[k].close > priorSwing.price + atr * 0.05 : candles[k].close < priorSwing.price - atr * 0.05) { bosBar = k; break; }
+          }
+        }
+        const bosConfirmed = bosBar > i;
+        // A flip requires a close-confirmed break of a nearby prior swing, followed
+        // by a retest of that level/zone and a close back in the breakout direction.
+        const flipSwing = ms.swings.filter(sw => sw.idx < bStart &&
+          Math.min(Math.abs(sw.price - ruleZoneLow), Math.abs(sw.price - ruleZoneHigh)) <= atr * 0.4).slice(-1)[0];
+        let flipBreakBar = -1, flipRetest = false;
+        if (flipSwing) {
+          for (let k = i + 1; k < Math.min(n, i + 7); k++) {
+            if (isBull ? candles[k].close > flipSwing.price + atr * 0.05 : candles[k].close < flipSwing.price - atr * 0.05) { flipBreakBar = k; break; }
+          }
+          if (flipBreakBar >= 0) {
+            for (let k = flipBreakBar + 1; k < n; k++) {
+              const c = candles[k], overlapsZone = c.low <= ruleZoneHigh && c.high >= ruleZoneLow;
+              const retestsLevel = c.low <= flipSwing.price + atr * 0.2 && c.high >= flipSwing.price - atr * 0.2;
+              const rejectsInDirection = isBull ? c.close > flipSwing.price && c.close > c.open : c.close < flipSwing.price && c.close < c.open;
+              if ((overlapsZone || retestsLevel) && rejectsInDirection) { flipRetest = true; break; }
+            }
+          }
+        }
+        const expectedDirection = isBull ? 'BULLISH' : 'BEARISH';
+        const sweepEvent = liquidity.events.find(ev => ev.type === 'SWEEP' && ev.confirmed &&
+          ev.direction === expectedDirection && liquidityOffset + ev.index > i + 1);
+        const absoluteSweepIndex = sweepEvent ? liquidityOffset + sweepEvent.index : -1;
+        const postSweepDisplacement = !!(sweepEvent && candles.slice(absoluteSweepIndex + 1, absoluteSweepIndex + 4)
+          .some(c => isBull ? c.close > c.open && Math.abs(c.close-c.open) >= atr * 0.8 : c.close < c.open && Math.abs(c.close-c.open) >= atr * 0.8));
         const htfBias = htfAnalysis?.ms?.bias || 'UNVERIFIED';
         const htfAligned = htfBias === direction;
         const wellPriced = isBull ? (ruleZoneLow + ruleZoneHigh) / 2 < ms.eq50 : (ruleZoneLow + ruleZoneHigh) / 2 > ms.eq50;
         const lifecycle = broken ? 'INVALIDATED' : maxPenetrationPct >= 50 ? 'MIGRATED' : touches >= 2 ? 'MIGRATED' : touches === 1 ? 'TESTED_ONCE' : 'FRESH';
         const ruleResults = {
-          bos: { pass: bosConfirmed, detail: bosConfirmed ? 'A candle closed beyond the prior confirmed swing.' : 'No post-base close-confirmed break of the prior swing.' },
-          flipZone: { pass: !!flipRetest, detail: flipRetest ? 'A broken swing level was retested inside the zone.' : 'No confirmed break-and-retest flip relationship.' },
-          sweepZone: { pass: !!(sweepEvent && postSweepDisplacement), detail: sweepEvent && postSweepDisplacement ? sweepEvent.label + ' followed by directional displacement.' : 'No matching sweep/reclaim followed by displacement.' },
-          stackingZones: { pass: nestedHTF, detail: nestedHTF ? 'Overlaps a same-direction higher-timeframe zone.' : 'No overlapping higher-timeframe zone confirmed.' },
-          htfAlignment: { pass: htfAligned, detail: htfBias === 'UNVERIFIED' ? 'Higher-timeframe structure unavailable.' : htfAligned ? 'Higher-timeframe structure aligns.' : 'Higher-timeframe structure conflicts.' },
-          wellPriced: { pass: wellPriced, detail: wellPriced ? (isBull ? 'Demand in discount.' : 'Supply in premium.') : 'Zone is not in the preferred premium/discount location.' },
-          freshness: { pass: lifecycle === 'FRESH' || lifecycle === 'TESTED_ONCE', detail: lifecycle + '; ' + touches + ' retests; maximum penetration ' + maxPenetrationPct.toFixed(1) + '%.' }
+          bos: { pass: bosConfirmed, detail: bosConfirmed ? 'A completed candle closed beyond the prior confirmed swing after the base.' : 'No post-base, close-confirmed break of the prior swing.' },
+          flipZone: { pass: flipRetest, detail: flipRetest ? 'A broken swing level was retested and rejected in the breakout direction.' : 'No confirmed break, retest and directional rejection sequence.' },
+          sweepZone: { pass: !!(sweepEvent && postSweepDisplacement), detail: sweepEvent && postSweepDisplacement ? sweepEvent.side + ' liquidity sweep followed by directional displacement.' : 'No confirmed matching liquidity sweep followed by displacement.' },
+          stackingZones: { pass: false, detail: 'Checking for overlapping same-direction zones across the completed zone set.' },
+          htfAlignment: { pass: htfAligned, detail: htfBias === 'UNVERIFIED' ? 'Higher-timeframe structure unavailable; alignment is not assumed.' : htfAligned ? 'Higher-timeframe structure aligns.' : 'Higher-timeframe structure conflicts.' },
+          wellPriced: { pass: wellPriced, detail: wellPriced ? (isBull ? 'Demand is in the discount half of the measured range.' : 'Supply is in the premium half of the measured range.') : 'Zone is not in the preferred premium/discount half.' },
+          freshness: { pass: lifecycle === 'FRESH', detail: lifecycle + '; ' + touches + ' retests; maximum penetration ' + maxPenetrationPct.toFixed(1) + '%.' }
         };
-        const institutionalScore = (bosConfirmed ? 15 : 0) + (flipRetest ? 10 : 0) + (sweepEvent && postSweepDisplacement ? 15 : 0) + (nestedHTF ? 10 : 0) + (htfAligned ? 15 : 0) + (wellPriced ? 15 : 0) + ((lifecycle === 'FRESH' || lifecycle === 'TESTED_ONCE') ? 20 : 0);
+        const institutionalScore = (bosConfirmed ? 15 : 0) + (flipRetest ? 10 : 0) + (sweepEvent && postSweepDisplacement ? 15 : 0) + (htfAligned ? 15 : 0) + (wellPriced ? 15 : 0) + (lifecycle === 'FRESH' ? 20 : 0);
         const institutionalGrade = institutionalScore >= 85 ? 'A+' : institutionalScore >= 70 ? 'A' : institutionalScore >= 55 ? 'B' : 'C';
 
         // 4-Pillar Sub-Scores (0-25 each -> Total 0-100)
@@ -1262,6 +1290,35 @@
         if (dup >= 0) { if (score > zones[dup].score) zones[dup] = obj; } else zones.push(obj);
       }
 
+      // Stacking is a separate confluence test: another same-direction zone
+      // must overlap or sit within a tight ATR tolerance. HTF directional bias
+      // remains its own independent rule above.
+      zones.forEach(z => {
+        const zl = Math.min(z.proximal, z.distal), zh = Math.max(z.proximal, z.distal);
+        const stackPeers = zones.filter(other => {
+          if (other === z || other.type !== z.type) return false;
+          const ol = Math.min(other.proximal, other.distal), oh = Math.max(other.proximal, other.distal);
+          const gap = Math.max(0, Math.max(zl, ol) - Math.min(zh, oh));
+          return gap <= curAtr * 0.2;
+        });
+        const stacked = stackPeers.length > 0 || z.nestedHTF;
+        z.stackedZoneCount = stackPeers.length + (z.nestedHTF ? 1 : 0);
+        z.institutionalRules.stackingZones = {
+          pass: stacked,
+          detail: stacked ? 'Confluence: ' + z.stackedZoneCount + ' overlapping/nearby same-direction zone layer(s), including HTF overlap where present.' : 'No overlapping or closely clustered same-direction zone layer confirmed.'
+        };
+        z.institutionalScore = (z.institutionalRules.bos.pass ? 15 : 0) +
+          (z.institutionalRules.flipZone.pass ? 10 : 0) +
+          (z.institutionalRules.sweepZone.pass ? 15 : 0) +
+          (stacked ? 10 : 0) +
+          (z.institutionalRules.htfAlignment.pass ? 15 : 0) +
+          (z.institutionalRules.wellPriced.pass ? 15 : 0) +
+          (z.institutionalRules.freshness.pass ? 20 : 0);
+        z.institutionalGrade = z.institutionalScore >= 85 ? 'A+' : z.institutionalScore >= 70 ? 'A' : z.institutionalScore >= 55 ? 'B' : 'C';
+        z.institutionalQualified = z.institutionalScore >= 70 &&
+          z.institutionalRules.bos.pass && z.institutionalRules.htfAlignment.pass &&
+          z.institutionalRules.wellPriced.pass && z.institutionalRules.freshness.pass;
+      });
       zones.sort((a, b) => (b.institutionalScore ?? 0) - (a.institutionalScore ?? 0) || b.score - a.score);
       const bestDemand = zones.find(z => z.type === 'DEMAND');
       const bestSupply = zones.find(z => z.type === 'SUPPLY');

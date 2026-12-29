@@ -256,6 +256,8 @@
               <button data-drawtool="hline" class="draw-tool-btn px-2 py-1 rounded text-[10px] font-medium bg-surface-900 text-slate-400 border border-slate-700">H-Line</button>
               <button data-drawtool="trend" class="draw-tool-btn px-2 py-1 rounded text-[10px] font-medium bg-surface-900 text-slate-400 border border-slate-700">Trendline</button>
               <button data-drawtool="fib" class="draw-tool-btn px-2 py-1 rounded text-[10px] font-medium bg-surface-900 text-slate-400 border border-slate-700">Fib</button>
+              <button data-drawtool="vp-range" class="draw-tool-btn px-2 py-1 rounded text-[10px] font-medium bg-surface-900 text-fuchsia-300 border border-slate-700">VP Range</button>
+              <button id="clearVpRangeBtn" class="px-2 py-1 rounded text-[10px] font-medium bg-surface-900 text-slate-400 border border-slate-700">Clear VP</button>
               <button id="clearDrawingsBtn" class="px-2 py-1 rounded text-[10px] font-medium bg-surface-900 text-slate-400 border border-slate-700">Clear Drawings</button>
               <button id="priceScaleOutBtn" class="px-2 py-1 rounded text-[10px] font-semibold bg-surface-900 hover:bg-surface-800 text-slate-300 border border-slate-700" title="Zoom price scale out">Price −</button>
               <button id="priceScaleInBtn" class="px-2 py-1 rounded text-[10px] font-semibold bg-surface-900 hover:bg-surface-800 text-slate-300 border border-slate-700" title="Zoom price scale in">Price +</button>
@@ -798,6 +800,7 @@
       dataOrigin: 'INIT', candles: [], htfCandles: [], analysis: null, htfAnalysis: null,
       selectedZoneId: null, zoneFilter: 'ALL', signalFilter: 'all', signals: [],
       overlays: { sd: true, fvg: true, liq: true, pa: true, plan: true, vp: true, ema: false }, liquidityMode: 'combined',
+      vpRange: null, vpRangePending: null,
       viewCount: 85, viewOffset: 0, priceScaleZoom: 1, priceScaleShift: 0, isPriceScaleDragging: false, dragStartY: 0, dragStartPriceShift: 0, isChartMaximized: false, isDragging: false, dragStartX: 0, dragStartOffset: 0, chartType: 'candles', drawingTool: 'cursor', drawings: [], pendingTrendPoint: null, chartTransform: null, ws: null, plan: 'pro', supaUrl: '',
       hoverIdx: -1, hoverY: -1, equityChart: null, cvdChart: null, uploadedImageDataUrl: null, dataSource: '', lastAiReply: '', ttsAudio: null, ttsVoice: '', ttsRate: 0.96, voiceRequestId: 0,
       propTrades: [], alerts: [], newsEvents: [],
@@ -1021,38 +1024,45 @@
     }
 
 
-    // Fixed-Range Volume Profile (POC, VAH, VAL — 70% Value Area)
-    function computeVolumeProfile(candles, bins = 24) {
-      if (!candles.length) return null;
-      const minP = Math.min(...candles.map(c => c.low));
-      const maxP = Math.max(...candles.map(c => c.high));
+    // Fixed-range profile: distribute each candle's supplied volume across every price bin it spans.
+    // No synthetic volume is substituted when the feed does not provide volume.
+    function computeVolumeProfile(candles, bins = 32) {
+      const rows = (Array.isArray(candles) ? candles : []).filter(c => Number.isFinite(c.low) && Number.isFinite(c.high) && c.high >= c.low && Number(c.vol) > 0);
+      if (rows.length < 2) return null;
+      const minP = Math.min(...rows.map(c => c.low)), maxP = Math.max(...rows.map(c => c.high));
       const range = maxP - minP;
-      if (range <= 0) return null;
-      const step = range / bins;
-      const vols = new Array(bins).fill(0);
+      if (!(range > 0)) return null;
+      const step = range / bins, vols = new Array(bins).fill(0);
       let totalVol = 0;
-      candles.forEach(c => {
-        const typ = (c.high + c.low + c.close) / 3;
-        const b = Math.min(bins - 1, Math.max(0, Math.floor((typ - minP) / step)));
-        const v = c.vol && c.vol > 0 ? c.vol : (c.high - c.low) * 100 + 1;
-        vols[b] += v; totalVol += v;
+      rows.forEach(c => {
+        const low = Math.max(minP, c.low), high = Math.min(maxP, c.high), vol = Number(c.vol);
+        const first = Math.max(0, Math.min(bins - 1, Math.floor((low - minP) / step)));
+        const last = Math.max(0, Math.min(bins - 1, Math.floor((Math.max(low, high - 1e-12) - minP) / step)));
+        const span = Math.max(step, high - low);
+        let allocated = 0;
+        for (let b = first; b <= last; b++) {
+          const overlap = Math.max(0, Math.min(high, minP + (b + 1) * step) - Math.max(low, minP + b * step));
+          const share = b === last ? Math.max(0, vol - allocated) : vol * (overlap / span);
+          vols[b] += share; allocated += share;
+        }
+        totalVol += vol;
       });
+      if (!(totalVol > 0)) return null;
       let pocIdx = 0;
       for (let i = 1; i < bins; i++) if (vols[i] > vols[pocIdx]) pocIdx = i;
       let vaVol = vols[pocIdx], lo = pocIdx, hi = pocIdx;
-      while (vaVol < totalVol * 0.7 && (lo > 0 || hi < bins - 1)) {
-        const down = lo > 0 ? vols[lo - 1] : -1;
-        const up = hi < bins - 1 ? vols[hi + 1] : -1;
+      while (vaVol < totalVol * 0.70 && (lo > 0 || hi < bins - 1)) {
+        const down = lo > 0 ? vols[lo - 1] : -1, up = hi < bins - 1 ? vols[hi + 1] : -1;
         if (up >= down && hi < bins - 1) { hi++; vaVol += vols[hi]; }
-        else if (lo > 0) { lo--; vaVol += vols[lo]; }
-        else break;
+        else if (lo > 0) { lo--; vaVol += vols[lo]; } else break;
       }
-      return {
-        minP, maxP, step, vols, maxBinVol: Math.max(...vols, 1),
-        poc: minP + (pocIdx + 0.5) * step,
-        vah: minP + (hi + 1) * step,
-        val: minP + lo * step
-      };
+      const nodes = [];
+      for (let i = 1; i < bins - 1; i++) {
+        if (vols[i] >= vols[i-1] && vols[i] >= vols[i+1] && vols[i] >= totalVol * 0.06) nodes.push({type:'HVN',price:minP+(i+.5)*step,volume:vols[i]});
+        if (vols[i] <= vols[i-1] && vols[i] <= vols[i+1] && vols[i] <= totalVol * 0.025) nodes.push({type:'LVN',price:minP+(i+.5)*step,volume:vols[i]});
+      }
+      return { minP, maxP, step, vols, maxBinVol: Math.max(...vols, 1), totalVol, candleCount: rows.length,
+        poc:minP+(pocIdx+.5)*step, vah:minP+(hi+1)*step, val:minP+lo*step, hvn:nodes.filter(n=>n.type==='HVN'), lvn:nodes.filter(n=>n.type==='LVN'), source:'feed_volume' };
     }
 
     // Liquidity intelligence from OHLC structure. Detects pools, wick sweeps,
@@ -1124,7 +1134,8 @@
       const ms = analyzeMarketStructure(candles, atrArr);
       const pa = detectPriceAction(candles, ms.eqLevels);
       const of = analyzeOrderFlow(candles);
-      const vp = computeVolumeProfile(candles.slice(-80), 22);
+      const vpRows = state.vpRange ? candles.filter(c => c.time >= state.vpRange.startTime && c.time <= state.vpRange.endTime) : candles.slice(-80);
+      const vp = computeVolumeProfile(vpRows, 32);
 
       // FVGs
       const fvgs = [];
@@ -1689,7 +1700,8 @@
         ctx.fillText(fmtPrice(maxP - ((maxP - minP) / 4) * i), W - pad.right + 5, y + 3);
       }
 
-      // Fixed-Range Volume Profile (POC, VAH, VAL)
+      // Fixed-Range Volume Profile: candle volume is distributed across its traded price range.
+      // If no provider volume exists, the profile is intentionally omitted rather than fabricated.
       if (state.overlays.vp && a && a.vp) {
         const vp = a.vp, vpW = Math.min(90, plotW * 0.16);
         vp.vols.forEach((v, idx) => {
@@ -1700,10 +1712,16 @@
           ctx.fillStyle = isPoc ? 'rgba(217,70,239,0.52)' : 'rgba(192,132,252,0.16)';
           ctx.fillRect(W - pad.right - bw, Math.min(yTop, yBot), bw, bh);
         });
-        ctx.save(); ctx.setLineDash([3, 3]); ctx.strokeStyle = 'rgba(232,121,249,0.85)';
-        const yp = yOf(vp.poc); ctx.beginPath(); ctx.moveTo(pad.left, yp); ctx.lineTo(W - pad.right, yp); ctx.stroke();
+        ctx.save();
+        const drawLevel = (price, color, dash, label) => { const yy=yOf(price); ctx.strokeStyle=color; ctx.setLineDash(dash); ctx.beginPath(); ctx.moveTo(pad.left,yy); ctx.lineTo(W-pad.right,yy); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle=color; ctx.font='bold 9px Inter, sans-serif'; ctx.fillText(label+' '+fmtPrice(price),pad.left+6,yy-3); };
+        drawLevel(vp.vah,'rgba(56,189,248,.9)',[4,3],'VAH');
+        drawLevel(vp.val,'rgba(56,189,248,.9)',[4,3],'VAL');
+        drawLevel(vp.poc,'rgba(232,121,249,.95)',[3,3],'POC');
         ctx.restore();
-        ctx.fillStyle = '#f0abfc'; ctx.font = 'bold 9px Inter, sans-serif'; ctx.fillText(`POC ${fmtPrice(vp.poc)}`, pad.left + 6, yp - 3);
+        if (state.vpRange) {
+          const first=state.candles.findIndex(c=>c.time===state.vpRange.startTime), last=state.candles.findIndex(c=>c.time===state.vpRange.endTime);
+          if(first>=0&&last>=0){const x1=pad.left+(first-offset)*stepX, x2=pad.left+(last-offset+1)*stepX;ctx.fillStyle='rgba(217,70,239,.045)';ctx.fillRect(Math.max(pad.left,x1),pad.top,Math.max(0,Math.min(W-pad.right,x2)-Math.max(pad.left,x1)),plotH);}
+        }
       }
 
       // FVGs
@@ -2636,6 +2654,7 @@
         showToast(state.drawingTool === 'cursor' ? 'Chart cursor active' : `${state.drawingTool === 'hline' ? 'Tap chart to add a horizontal level' : state.drawingTool === 'fib' ? 'Tap two swing points to draw Fibonacci levels' : 'Tap two chart points to draw a trendline'}`);
       }));
       document.getElementById('clearDrawingsBtn').addEventListener('click', () => { state.drawings = []; state.pendingTrendPoint = null; drawPriceChart(); showToast('Chart drawings cleared'); });
+      document.getElementById('clearVpRangeBtn').addEventListener('click', () => { state.vpRange = null; state.vpRangePending = null; state.analysis = analyzeFullEngine(candlesForAnalysis(state.candles), state.pair, state.htfAnalysis); renderDashboard(); showToast('Fixed-range profile reset to recent candles'); });
       document.querySelectorAll('.zone-filter').forEach(b => b.addEventListener('click', () => {
         state.zoneFilter = b.dataset.zfilter;
         document.querySelectorAll('.zone-filter').forEach(x => x.className = x.dataset.zfilter === state.zoneFilter ? 'zone-filter px-2 py-1 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold' : 'zone-filter px-2 py-1 rounded bg-surface-800 text-slate-300 border border-slate-700');
@@ -2762,6 +2781,17 @@
             const local = Math.max(0, Math.min(tr.endIdx - tr.startIdx - 1, Math.floor((x - tr.pad.left) / tr.stepX)));
             const idx = tr.startIdx + local, price = tr.maxP - ((y - tr.pad.top) / tr.plotH) * (tr.maxP - tr.minP);
             if (state.drawingTool === 'hline') { state.drawings.push({ type: 'hline', price }); showToast(`Horizontal level ${fmtPrice(price)} added`); }
+            else if (state.drawingTool === 'vp-range') {
+              if (!state.vpRangePending) { state.vpRangePending = { i: idx, time: state.candles[idx]?.time }; showToast('Tap the second candle to set the fixed profile range', 'amber'); }
+              else {
+                const t1 = Number(state.vpRangePending.time), t2 = Number(state.candles[idx]?.time);
+                if (Number.isFinite(t1) && Number.isFinite(t2)) {
+                  state.vpRange = { startTime: Math.min(t1,t2), endTime: Math.max(t1,t2) };
+                  state.vpRangePending = null; state.analysis = analyzeFullEngine(candlesForAnalysis(state.candles), state.pair, state.htfAnalysis);
+                  renderDashboard(); showToast('Fixed-range Volume Profile updated', 'emerald');
+                }
+              }
+            }
             else if (!state.pendingTrendPoint) { state.pendingTrendPoint = { i: idx, p: price }; showToast(state.drawingTool === 'fib' ? 'Tap the second swing point to finish Fibonacci retracement' : 'Tap a second point to finish trendline', 'amber'); }
             else { state.drawings.push({ type: state.drawingTool === 'fib' ? 'fib' : 'trend', i1: state.pendingTrendPoint.i, p1: state.pendingTrendPoint.p, i2: idx, p2: price }); state.pendingTrendPoint = null; showToast(state.drawingTool === 'fib' ? 'Fibonacci retracement added' : 'Trendline added'); }
             drawPriceChart(); e.preventDefault(); return;

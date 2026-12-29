@@ -1211,7 +1211,7 @@
         const bosConfirmed = bosBar > i;
         // A flip requires a close-confirmed break of a nearby prior swing, followed
         // by a retest of that level/zone and a close back in the breakout direction.
-        const flipSwing = ms.swings.filter(sw => sw.idx < bStart &&
+        const flipSwing = ms.swings.filter(sw => sw.idx < bStart && sw.kind === (isBull ? 'HIGH' : 'LOW') &&
           Math.min(Math.abs(sw.price - ruleZoneLow), Math.abs(sw.price - ruleZoneHigh)) <= atr * 0.4).slice(-1)[0];
         let flipBreakBar = -1, flipRetest = false;
         if (flipSwing) {
@@ -1690,7 +1690,8 @@
         (liq.equalHighs || []).slice(-2).forEach(x => liqLines.push(`Equal highs near ${fmtPrice(x.level)}: possible buy-side stops above repeated swing highs.`));
         (liq.equalLows || []).slice(-2).forEach(x => liqLines.push(`Equal lows near ${fmtPrice(x.level)}: possible sell-side stops below repeated swing lows.`));
         (liq.traps || []).slice(-3).forEach(x => liqLines.push(`${x.classification.replaceAll('_',' ')} at ${fmtPrice(x.level)}. ${x.confirmed ? 'A displacement candle adds reversal evidence.' : 'Wait for displacement and structure shift; not confirmed.'}`));
-        document.getElementById('aiSummaryText').textContent = s.summary + '\n\n' + buildMarketExplanation(a) + `\n\nZONE MANAGEMENT\n${a.invalidationNote}`;
+        const institutionalRuleBrief = Object.entries(s.zone.institutionalRules || {}).map(([key, rule]) => `${key}: ${rule.pass ? 'PASS' : 'NOT MET'} — ${rule.detail}`).join('\n');
+        document.getElementById('aiSummaryText').textContent = s.summary + '\n\nINSTITUTIONAL VALIDATION\n' + institutionalRuleBrief + '\n\n' + s.qualityReason + '\n\n' + buildMarketExplanation(a) + `\n\nZONE MANAGEMENT\n${a.invalidationNote}`;
         document.getElementById('aiEntryVal').textContent = fmtPrice(s.entry);
         document.getElementById('aiSlVal').textContent = fmtPrice(s.sl);
         document.getElementById('aiTp1Val').textContent = fmtPrice(s.tp1);

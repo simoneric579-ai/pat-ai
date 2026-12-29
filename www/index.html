@@ -1243,7 +1243,7 @@
         }
         const obj = {
           id: zid++, type, pattern, proximal, distal, baseRangeAtr: Number(baseRangeAtr.toFixed(2)), zoneHeightAtr: Number((Math.abs(proximal - distal) / Math.max(atr, 1e-9)).toFixed(2)), startIdx: bStart, lastTouchIdx,
-          impulseRatio: Number(impRatio.toFixed(2)), touches, status: touches === 0 ? 'Fresh' : `Tested ${touches}×`,
+          impulseRatio: Number(impRatio.toFixed(2)), touches, status: lifecycle.replace('_', ' ') + ' • ' + touches + ' test(s)',
           setupState, stateReason, distanceAtr: Number(distanceAtr.toFixed(2)), currentInZone,
           hasFvg, nestedHTF, sSD, sMS, sPA, sOF, score, grade,
           lifecycle, maxPenetrationPct: Number(maxPenetrationPct.toFixed(1)), institutionalScore, institutionalGrade, institutionalRules: ruleResults
@@ -1650,7 +1650,7 @@
           <td class="py-2 pr-2"><span title="${z.stateReason}" class="px-1.5 py-0.5 rounded border text-[9px] font-bold ${z.setupState === 'FRESH' ? 'text-emerald-300 bg-emerald-500/10 border-emerald-500/25' : z.setupState === 'PENDING' ? 'text-amber-300 bg-amber-500/10 border-amber-500/25' : z.setupState === 'RUNNING' ? 'text-sky-300 bg-sky-500/10 border-sky-500/25' : 'text-slate-300 bg-slate-500/10 border-slate-500/25'}">${z.setupState}</span></td>
           <td class="py-2 pr-2">${z.nestedHTF ? '<span class="text-violet-300 font-bold">Nested</span>' : '<span class="text-slate-500">LTF</span>'}</td>
           <td class="py-2 pr-2">${z.impulseRatio}×${z.hasFvg ? ' + FVG' : ''}</td>
-          <td class="py-2 text-right font-bold tabular-nums ${z.institutionalGrade === 'A+' ? 'text-emerald-300' : z.institutionalGrade === 'A' ? 'text-sky-300' : 'text-slate-300'}" title="${Object.entries(z.institutionalRules || {}).map(([k,v]) => k + ': ' + v.detail).join(' | ')}">${z.institutionalGrade || z.grade} (${z.institutionalScore ?? z.score})</td>
+          <td class="py-2 text-right font-bold tabular-nums ${z.institutionalGrade === 'A+' ? 'text-emerald-300' : z.institutionalGrade === 'A' ? 'text-sky-300' : 'text-slate-300'}" title="${Object.entries(z.institutionalRules || {}).map(([k,v]) => k + ': ' + v.detail).join(' | ')}"><div>${z.institutionalGrade || z.grade} (${z.institutionalScore ?? z.score})</div><div class="mt-1 text-[8px] font-normal text-slate-400">${Object.entries(z.institutionalRules || {}).map(([k,v]) => k + (v.pass ? ' ✓' : ' —')).join(' · ')}</div></td>
         </tr>`;
       }).join('') : `<tr><td colspan="8" class="py-4 text-center text-slate-500">No active zones found.</td></tr>`;
       body.querySelectorAll('.zone-row').forEach(r => r.addEventListener('click', () => { state.selectedZoneId = Number(r.dataset.zid); renderZonesTable(); drawPriceChart(); }));

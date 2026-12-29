@@ -1317,7 +1317,7 @@
         z.confluenceGrade = z.confluenceScore >= 85 ? 'A+' : z.confluenceScore >= 70 ? 'A' : z.confluenceScore >= 55 ? 'B' : 'C';
         z.confluenceQualified = z.confluenceScore >= 70; // display grade only; does not block a standard S&D zone
       });
-      zones.sort((a, b) => (b.confluenceScore ?? 0) - (a.confluenceScore ?? 0) || b.score - a.score);
+      zones.sort((a, b) => (b.score + (b.confluenceScore ?? 0) * 0.2) - (a.score + (a.confluenceScore ?? 0) * 0.2));
       // Only zones that pass the confluence qualification gate may become
       // the active setup. Unqualified zones remain visible for transparent review.
       const qualifiedZones = zones; // standard S&D zones remain eligible; confluence only ranks them
@@ -1689,7 +1689,7 @@
         (liq.equalLows || []).slice(-2).forEach(x => liqLines.push(`Equal lows near ${fmtPrice(x.level)}: possible sell-side stops below repeated swing lows.`));
         (liq.traps || []).slice(-3).forEach(x => liqLines.push(`${x.classification.replaceAll('_',' ')} at ${fmtPrice(x.level)}. ${x.confirmed ? 'A displacement candle adds reversal evidence.' : 'Wait for displacement and structure shift; not confirmed.'}`));
         const confluenceRuleBrief = Object.entries(s.zone.confluenceRules || {}).map(([key, rule]) => `${key}: ${rule.pass ? 'PASS' : 'NOT MET'} — ${rule.detail}`).join('\n');
-        document.getElementById('aiSummaryText').textContent = s.summary + '\n\nSEVEN SEVEN S&D CONFLUENCE CHECKS\n' + confluenceRuleBrief + '\n\n' + s.qualityReason + '\n\n' + buildMarketExplanation(a) + `\n\nZONE MANAGEMENT\n${a.invalidationNote}`;
+        document.getElementById('aiSummaryText').textContent = s.summary + '\n\nSEVEN S&D CONFLUENCE CHECKS\n' + confluenceRuleBrief + '\n\n' + s.qualityReason + '\n\n' + buildMarketExplanation(a) + `\n\nZONE MANAGEMENT\n${a.invalidationNote}`;
         document.getElementById('aiEntryVal').textContent = fmtPrice(s.entry);
         document.getElementById('aiSlVal').textContent = fmtPrice(s.sl);
         document.getElementById('aiTp1Val').textContent = fmtPrice(s.tp1);

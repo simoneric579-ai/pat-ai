@@ -1061,9 +1061,8 @@
         if (vols[i] >= vols[i-1] && vols[i] >= vols[i+1] && vols[i] >= totalVol * 0.06) nodes.push({type:'HVN',price:minP+(i+.5)*step,volume:vols[i]});
         if (vols[i] <= vols[i-1] && vols[i] <= vols[i+1] && vols[i] <= totalVol * 0.025) nodes.push({type:'LVN',price:minP+(i+.5)*step,volume:vols[i]});
       }
-      const source = rows.some(c => c.volumeType === 'tick_activity') ? 'tick_activity' : 'provider_volume';
       return { minP, maxP, step, vols, maxBinVol: Math.max(...vols, 1), totalVol, candleCount: rows.length,
-        poc:minP+(pocIdx+.5)*step, vah:minP+(hi+1)*step, val:minP+lo*step, hvn:nodes.filter(n=>n.type==='HVN'), lvn:nodes.filter(n=>n.type==='LVN'), source };
+        poc:minP+(pocIdx+.5)*step, vah:minP+(hi+1)*step, val:minP+lo*step, hvn:nodes.filter(n=>n.type==='HVN'), lvn:nodes.filter(n=>n.type==='LVN'), source:'provider_volume' };
     }
 
     // Liquidity intelligence from OHLC structure. Detects pools, wick sweeps,
@@ -1336,8 +1335,7 @@
       if (!rows || !rows.length) return;
       const priorBar = rows[rows.length - 1];
       const bar = { time: epoch * 1000, open: Number(raw.open), high: Number(raw.high), low: Number(raw.low), close: Number(raw.close),
-        vol: priorBar && priorBar.time === epoch * 1000 && priorBar.volumeType === 'tick_activity' ? (Number(priorBar.vol) || 0) + 1 : 1,
-        volumeType: 'tick_activity' };
+        vol: priorBar && priorBar.time === epoch * 1000 ? (Number(priorBar.vol) || 0) : 0 };
       if (!Number.isFinite(bar.time) || ![bar.open,bar.high,bar.low,bar.close].every(Number.isFinite)) return;
       const last = rows[rows.length - 1]; let openedNew = false;
       if (bar.time === last.time) Object.assign(last, bar);
@@ -1362,21 +1360,8 @@
         const result = await window.PatwinDerivFeed.getCandles(derivSymbol, DERIV_GRANULARITY[tf] || 3600, Math.max(140, limit), raw => applyDerivCandle(pair, tf, raw), subscribe);
         const rows = result.candles.map((c, i) => ({ time: Number(c.open_time ?? c.epoch) * 1000, open: Number(c.open), high: Number(c.high), low: Number(c.low), close: Number(c.close), vol: Number(c.volume) || 0, idx: i })).filter(c => Number.isFinite(c.time) && [c.open,c.high,c.low,c.close].every(Number.isFinite) && c.high >= Math.max(c.open,c.close,c.low) && c.low <= Math.min(c.open,c.close));
         if (rows.length < 30) throw new Error('Deriv returned fewer than 30 valid historical candles for ' + pair + '.');
-        // Deriv's public candle history may omit traded volume. Count actual returned ticks
-        // per candle and label the resulting profile as tick activity, never traded volume.
-        if (rows.every(c => !(c.vol > 0)) && typeof window.PatwinDerivFeed.getTickActivity === 'function') {
-          try {
-            const activity = await window.PatwinDerivFeed.getTickActivity(derivSymbol, 5000);
-            const counts = new Map(), times = activity.times || [];
-            times.forEach(rawTime => {
-              const bucket = Math.floor(Number(rawTime) / Number(DERIV_GRANULARITY[tf] || 3600)) * Number(DERIV_GRANULARITY[tf] || 3600) * 1000;
-              if (Number.isFinite(bucket)) counts.set(bucket, (counts.get(bucket) || 0) + 1);
-            });
-            rows.forEach(c => { c.vol = counts.get(c.time) || 0; c.volumeType = 'tick_activity'; });
-          } catch (e) {
-            console.warn('Deriv tick activity profile unavailable:', e);
-          }
-        }
+        // Standard Volume Profile uses only volume supplied by the broker/feed.
+        // Deriv OHLC candles without volume remain unavailable; no tick-count proxy is substituted.
         return { origin: 'LIVE_DERIV', feedStatus: 'live', source: 'Deriv WebSocket • ' + derivSymbol, asOf: new Date(rows[rows.length - 1].time).toISOString(), candles: rows };
       }
       if (state.feedSource === 'worker' && state.workerUrl) {
@@ -1734,16 +1719,13 @@
         });
         ctx.save();
         const drawLevel = (price, color, dash, label) => { const yy=yOf(price); ctx.strokeStyle=color; ctx.setLineDash(dash); ctx.beginPath(); ctx.moveTo(pad.left,yy); ctx.lineTo(W-pad.right,yy); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle=color; ctx.font='bold 9px Inter, sans-serif'; ctx.fillText(label+' '+fmtPrice(price),pad.left+6,yy-3); };
-        const profilePrefix = vp.source === 'tick_activity' ? 'TICK ' : '';
-        drawLevel(vp.vah,'rgba(56,189,248,.9)',[4,3],profilePrefix+'VAH');
-        drawLevel(vp.val,'rgba(56,189,248,.9)',[4,3],profilePrefix+'VAL');
-        drawLevel(vp.poc,'rgba(232,121,249,.98)',[3,3],profilePrefix+'POC');
-        // Automatically mark significant volume nodes from the same live profile.
-        // Tick-derived levels are explicitly labelled as activity, not traded volume.
-        (vp.hvn || []).forEach(node => drawLevel(node.price,'rgba(52,211,153,.72)',[2,5],profilePrefix+'HVN'));
-        (vp.lvn || []).forEach(node => drawLevel(node.price,'rgba(251,191,36,.68)',[2,5],profilePrefix+'LVN'));
+        drawLevel(vp.vah,'rgba(56,189,248,.9)',[4,3],'VAH');
+        drawLevel(vp.val,'rgba(56,189,248,.9)',[4,3],'VAL');
+        drawLevel(vp.poc,'rgba(232,121,249,.98)',[3,3],'POC');
+        (vp.hvn || []).forEach(node => drawLevel(node.price,'rgba(52,211,153,.72)',[2,5],'HVN'));
+        (vp.lvn || []).forEach(node => drawLevel(node.price,'rgba(251,191,36,.68)',[2,5],'LVN'));
         const vpLegend = document.getElementById('vpLegendText');
-        if (vpLegend) vpLegend.lastChild.textContent = vp.source === 'tick_activity' ? 'Tick Activity POC / VAH / VAL / HVN / LVN' : 'Volume POC / VAH / VAL / HVN / LVN';
+        if (vpLegend) vpLegend.lastChild.textContent = 'Standard Volume Profile • POC / VAH / VAL / HVN / LVN';
         ctx.restore();
         if (state.vpRange) {
           const first=state.candles.findIndex(c=>c.time===state.vpRange.startTime), last=state.candles.findIndex(c=>c.time===state.vpRange.endTime);

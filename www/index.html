@@ -1318,8 +1318,7 @@
         z.confluenceQualified = z.confluenceScore >= 70; // display grade only; does not block a standard S&D zone
       });
       zones.sort((a, b) => (b.score + (b.confluenceScore ?? 0) * 0.2) - (a.score + (a.confluenceScore ?? 0) * 0.2));
-      // Only zones that pass the confluence qualification gate may become
-      // the active setup. Unqualified zones remain visible for transparent review.
+      // Standard S&D zone selection; the seven confluence checks only influence ranking.
       const qualifiedZones = zones; // standard S&D zones remain eligible; confluence only ranks them
       const bestDemand = qualifiedZones.filter(z => z.type === 'DEMAND').sort((a,b) => (b.score + b.confluenceScore * 0.2) - (a.score + a.confluenceScore * 0.2))[0] || null;
       const bestSupply = qualifiedZones.filter(z => z.type === 'SUPPLY').sort((a,b) => (b.score + b.confluenceScore * 0.2) - (a.score + a.confluenceScore * 0.2))[0] || null;

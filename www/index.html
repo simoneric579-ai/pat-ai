@@ -1340,21 +1340,20 @@
         const recentAlignedPA = pa.some(t => t.kind === alignedKind && t.idx >= n - 3);
         const structureAligned = chosen.type === 'DEMAND' ? ms.bias === 'BULLISH' : ms.bias === 'BEARISH';
         const flowAligned = chosen.type === 'DEMAND' ? of.cvdSlope > 0 : of.cvdSlope < 0;
-        const entryConfirmed = chosen.currentInZone && recentAlignedPA && structureAligned && flowAligned && chosen.setupState === 'PENDING';
-        const strongSetup = chosen.score >= 78 && structureAligned && recentAlignedPA && flowAligned && rr >= 2;
+        const entryConfirmed = chosen.institutionalQualified && chosen.currentInZone && recentAlignedPA && structureAligned && flowAligned && chosen.setupState === 'PENDING';
+        const strongSetup = chosen.institutionalQualified && chosen.score >= 78 && structureAligned && recentAlignedPA && flowAligned && rr >= 2;
         const entryStatus = entryConfirmed ? 'CONFIRMED_REACTION' : chosen.currentInZone ? 'WAIT_FOR_CONFIRMATION' : chosen.setupState;
         setup = {
           zone: chosen, bias: chosen.type === 'DEMAND' ? 'BULLISH' : 'BEARISH',
           entry, sl, tp1, tp2, rr: Number(rr.toFixed(2)), riskDist,
-          entryConfirmed, entryStatus, strongSetup,
-          qualityReason: strongSetup ? 'A-grade score, aligned structure, recent price-action confirmation, directional OHLC pressure and at least 1:2 reward-to-risk.' : 'Waiting for score, structure, price-action, pressure or reward-to-risk confluence.',
+          entryConfirmed, entryStatus, strongSetup, institutionalQualified: chosen.institutionalQualified,
+          qualityReason: strongSetup ? 'Institutional rules passed the qualification gate, with aligned structure, recent price-action confirmation, directional OHLC pressure and at least 1:2 reward-to-risk.' : 'Not qualified for an institutional entry yet. Check the seven rule results and wait for missing confluence; no automatic entry is authorised.',
           lifecycle: chosen.setupState, lifecycleReason: chosen.stateReason,
           tags: [chosen.pattern, chosen.status, chosen.hasFvg ? 'FVG' : 'Clean Leg', chosen.nestedHTF ? 'MTF Nested' : 'LTF', recentPa ? recentPa.label : 'No PA', of.divergence],
           summary: `Grade ${chosen.grade} (${chosen.score}/100) ${chosen.pattern} ${chosen.type.toLowerCase()} zone. ${entryConfirmed ? 'Closed-candle reaction, structure and flow align.' : 'Entry is provisional; wait for zone retest and aligned closed-candle confirmation.'} Structure: ${ms.stateLabel}. Order flow: ${of.divergence}${of.absorption ? ' + absorption' : ''}.`
         };
       }
 
-      const liquidity = detectLiquidityMap(candles);
       const marketRead = `${trendUp ? 'EMA20 is above EMA50, indicating bullish short-term pressure' : 'EMA20 is below EMA50, indicating bearish short-term pressure'}. RSI is ${rsi.toFixed(1)} (${rsi >= 70 ? 'overbought' : rsi <= 30 ? 'oversold' : 'mid-range'}). Structure is ${ms.stateLabel}; order-flow proxy is ${of.divergence}${of.absorption ? ' with possible absorption' : ''}.`;
       return { pair, curPrice: candles[n - 1].close, curAtr, rsi, ema20, ema50, trendUp, ms, pa, recentPa, of, vp, liquidity, marketRead, fvgs: fvgs.slice(-8), zones: zones.slice(0, 10), bestDemand, bestSupply, setup };
     }

@@ -1174,7 +1174,7 @@
           const ck = candles[k];
           if (isBull ? ck.close < distal : ck.close > distal) { broken = true; break; }
           const hit = isBull ? (ck.low <= proximal && ck.high >= distal) : (ck.high >= proximal && ck.low <= distal);
-          if (hit && !inZ) { touches++; lastTouchIdx = k; } if (hit) { const penetration = isBull ? (zoneHigh - Math.max(zoneLow, ck.low)) / Math.max(zoneHigh - zoneLow, 1e-9) : (Math.min(zoneHigh, ck.high) - zoneLow) / Math.max(zoneHigh - zoneLow, 1e-9); maxPenetrationPct = Math.max(maxPenetrationPct, Math.max(0, Math.min(100, penetration * 100))); } inZ = hit;
+          if (hit && !inZ) { touches++; lastTouchIdx = k; } if (hit) { const zLow = Math.min(proximal, distal), zHigh = Math.max(proximal, distal); const penetration = isBull ? (zHigh - Math.max(zLow, ck.low)) / Math.max(zHigh - zLow, 1e-9) : (Math.min(zHigh, ck.high) - zLow) / Math.max(zHigh - zLow, 1e-9); maxPenetrationPct = Math.max(maxPenetrationPct, Math.max(0, Math.min(100, penetration * 100))); } inZ = hit;
         }
         if (broken) continue;
 
@@ -1251,7 +1251,7 @@
         if (dup >= 0) { if (score > zones[dup].score) zones[dup] = obj; } else zones.push(obj);
       }
 
-      zones.sort((a, b) => b.score - a.score);
+      zones.sort((a, b) => (b.institutionalScore ?? 0) - (a.institutionalScore ?? 0) || b.score - a.score);
       const bestDemand = zones.find(z => z.type === 'DEMAND');
       const bestSupply = zones.find(z => z.type === 'SUPPLY');
       const chosen = bestDemand && bestSupply

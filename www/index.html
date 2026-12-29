@@ -373,7 +373,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 class="text-sm font-bold">Valid Supply &amp; Demand Zones (MTF Nested)</h3>
-              <p class="text-[10px] text-slate-400">Click any row to highlight on chart. Includes pattern, freshness, HTF nesting, FVG, and order-flow impulse.</p>
+              <p class="text-[10px] text-slate-400">Institutional validation: BOS, flip, sweep, stacking, HTF alignment, premium/discount and fresh vs migrated status.</p>
             </div>
             <div class="flex items-center gap-1 text-[10px]">
               <button data-zfilter="ALL" class="zone-filter px-2 py-1 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold">All</button>
@@ -392,7 +392,7 @@
                   <th class="py-2 pr-2">Setup State</th>
                   <th class="py-2 pr-2">MTF</th>
                   <th class="py-2 pr-2">Flow/FVG</th>
-                  <th class="py-2 text-right">Grade</th>
+                  <th class="py-2 text-right">Institutional Score</th>
                 </tr>
               </thead>
               <tbody id="zonesTableBody" class="divide-y divide-slate-800/70"></tbody>
@@ -1169,12 +1169,12 @@
         if (!isBull && distal <= proximal) proximal = bLow;
 
         // Freshness & invalidation
-        let touches = 0, broken = false, inZ = false, lastTouchIdx = -1;
+        let touches = 0, broken = false, inZ = false, lastTouchIdx = -1, maxPenetrationPct = 0;
         for (let k = i + 2; k < n; k++) {
           const ck = candles[k];
           if (isBull ? ck.close < distal : ck.close > distal) { broken = true; break; }
           const hit = isBull ? (ck.low <= proximal && ck.high >= distal) : (ck.high >= proximal && ck.low <= distal);
-          if (hit && !inZ) { touches++; lastTouchIdx = k; } inZ = hit;
+          if (hit && !inZ) { touches++; lastTouchIdx = k; } if (hit) { const penetration = isBull ? (zoneHigh - Math.max(zoneLow, ck.low)) / Math.max(zoneHigh - zoneLow, 1e-9) : (Math.min(zoneHigh, ck.high) - zoneLow) / Math.max(zoneHigh - zoneLow, 1e-9); maxPenetrationPct = Math.max(maxPenetrationPct, Math.max(0, Math.min(100, penetration * 100))); } inZ = hit;
         }
         if (broken) continue;
 
@@ -1182,6 +1182,33 @@
         const nestedHTF = !!(htfAnalysis && htfAnalysis.zones.some(hz =>
           hz.type === type && proximal <= Math.max(hz.proximal, hz.distal) && distal >= Math.min(hz.proximal, hz.distal)
         ));
+        // Seven-rule institutional S&D validation from completed OHLC candles.
+        const zoneLow = Math.min(proximal, distal), zoneHigh = Math.max(proximal, distal);
+        const direction = isBull ? 'BULLISH' : 'BEARISH';
+        const priorSwing = ms.swings.filter(sw => sw.idx < bStart && sw.kind === (isBull ? 'HIGH' : 'LOW')).slice(-1)[0];
+        const bosBar = priorSwing ? candles.findIndex((c, k) => k > bStart && (isBull ? c.close > priorSwing.price : c.close < priorSwing.price)) : -1;
+        const bosConfirmed = bosBar > bStart;
+        const flipSwing = ms.swings.filter(sw => sw.idx < bStart && Math.min(Math.abs(sw.price - zoneLow), Math.abs(sw.price - zoneHigh)) <= atr * 0.4).slice(-1)[0];
+        const flipBreakBar = flipSwing ? candles.findIndex((c, k) => k > bStart && (isBull ? c.close > flipSwing.price : c.close < flipSwing.price)) : -1;
+        const flipRetest = flipBreakBar >= 0 && candles.slice(flipBreakBar + 1).some(c => c.high >= zoneLow && c.low <= zoneHigh);
+        const expectedSweepKind = isBull ? 'BULL' : 'BEAR';
+        const sweepEvent = pa.find(t => t.idx > i + 1 && t.kind === expectedSweepKind && String(t.label).includes('Sweep'));
+        const postSweepDisplacement = !!(sweepEvent && candles.slice(sweepEvent.idx + 1, sweepEvent.idx + 4).some(c => isBull ? c.close > c.open && Math.abs(c.close-c.open) >= atr * 0.8 : c.close < c.open && Math.abs(c.close-c.open) >= atr * 0.8));
+        const htfBias = htfAnalysis?.ms?.bias || 'UNVERIFIED';
+        const htfAligned = htfBias === direction;
+        const wellPriced = isBull ? (zoneLow + zoneHigh) / 2 < ms.eq50 : (zoneLow + zoneHigh) / 2 > ms.eq50;
+        const lifecycle = broken ? 'INVALIDATED' : maxPenetrationPct >= 50 ? 'MIGRATED' : touches >= 2 ? 'MIGRATED' : touches === 1 ? 'TESTED_ONCE' : 'FRESH';
+        const ruleResults = {
+          bos: { pass: bosConfirmed, detail: bosConfirmed ? 'A candle closed beyond the prior confirmed swing.' : 'No post-base close-confirmed break of the prior swing.' },
+          flipZone: { pass: !!flipRetest, detail: flipRetest ? 'A broken swing level was retested inside the zone.' : 'No confirmed break-and-retest flip relationship.' },
+          sweepZone: { pass: !!(sweepEvent && postSweepDisplacement), detail: sweepEvent && postSweepDisplacement ? sweepEvent.label + ' followed by directional displacement.' : 'No matching sweep/reclaim followed by displacement.' },
+          stackingZones: { pass: nestedHTF, detail: nestedHTF ? 'Overlaps a same-direction higher-timeframe zone.' : 'No overlapping higher-timeframe zone confirmed.' },
+          htfAlignment: { pass: htfAligned, detail: htfBias === 'UNVERIFIED' ? 'Higher-timeframe structure unavailable.' : htfAligned ? 'Higher-timeframe structure aligns.' : 'Higher-timeframe structure conflicts.' },
+          wellPriced: { pass: wellPriced, detail: wellPriced ? (isBull ? 'Demand in discount.' : 'Supply in premium.') : 'Zone is not in the preferred premium/discount location.' },
+          freshness: { pass: lifecycle === 'FRESH' || lifecycle === 'TESTED_ONCE', detail: lifecycle + '; ' + touches + ' retests; maximum penetration ' + maxPenetrationPct.toFixed(1) + '%.' }
+        };
+        const institutionalScore = (bosConfirmed ? 15 : 0) + (flipRetest ? 10 : 0) + (sweepEvent && postSweepDisplacement ? 15 : 0) + (nestedHTF ? 10 : 0) + (htfAligned ? 15 : 0) + (wellPriced ? 15 : 0) + ((lifecycle === 'FRESH' || lifecycle === 'TESTED_ONCE') ? 20 : 0);
+        const institutionalGrade = institutionalScore >= 85 ? 'A+' : institutionalScore >= 70 ? 'A' : institutionalScore >= 55 ? 'B' : 'C';
 
         // 4-Pillar Sub-Scores (0-25 each -> Total 0-100)
         const sSD = Math.min(25, Math.round(9 + Math.min(8, (impRatio - 1.2) * 5) + (touches === 0 ? 5 : 2) + (hasFvg ? 3 : 0)));
@@ -1218,7 +1245,8 @@
           id: zid++, type, pattern, proximal, distal, baseRangeAtr: Number(baseRangeAtr.toFixed(2)), zoneHeightAtr: Number((Math.abs(proximal - distal) / Math.max(atr, 1e-9)).toFixed(2)), startIdx: bStart, lastTouchIdx,
           impulseRatio: Number(impRatio.toFixed(2)), touches, status: touches === 0 ? 'Fresh' : `Tested ${touches}×`,
           setupState, stateReason, distanceAtr: Number(distanceAtr.toFixed(2)), currentInZone,
-          hasFvg, nestedHTF, sSD, sMS, sPA, sOF, score, grade
+          hasFvg, nestedHTF, sSD, sMS, sPA, sOF, score, grade,
+          lifecycle, maxPenetrationPct: Number(maxPenetrationPct.toFixed(1)), institutionalScore, institutionalGrade, institutionalRules: ruleResults
         };
         if (dup >= 0) { if (score > zones[dup].score) zones[dup] = obj; } else zones.push(obj);
       }
@@ -1622,7 +1650,7 @@
           <td class="py-2 pr-2"><span title="${z.stateReason}" class="px-1.5 py-0.5 rounded border text-[9px] font-bold ${z.setupState === 'FRESH' ? 'text-emerald-300 bg-emerald-500/10 border-emerald-500/25' : z.setupState === 'PENDING' ? 'text-amber-300 bg-amber-500/10 border-amber-500/25' : z.setupState === 'RUNNING' ? 'text-sky-300 bg-sky-500/10 border-sky-500/25' : 'text-slate-300 bg-slate-500/10 border-slate-500/25'}">${z.setupState}</span></td>
           <td class="py-2 pr-2">${z.nestedHTF ? '<span class="text-violet-300 font-bold">Nested</span>' : '<span class="text-slate-500">LTF</span>'}</td>
           <td class="py-2 pr-2">${z.impulseRatio}×${z.hasFvg ? ' + FVG' : ''}</td>
-          <td class="py-2 text-right font-bold tabular-nums ${z.grade === 'A+' ? 'text-emerald-300' : 'text-sky-300'}">${z.grade} (${z.score})</td>
+          <td class="py-2 text-right font-bold tabular-nums ${z.institutionalGrade === 'A+' ? 'text-emerald-300' : z.institutionalGrade === 'A' ? 'text-sky-300' : 'text-slate-300'}" title="${Object.entries(z.institutionalRules || {}).map(([k,v]) => k + ': ' + v.detail).join(' | ')}">${z.institutionalGrade || z.grade} (${z.institutionalScore ?? z.score})</td>
         </tr>`;
       }).join('') : `<tr><td colspan="8" class="py-4 text-center text-slate-500">No active zones found.</td></tr>`;
       body.querySelectorAll('.zone-row').forEach(r => r.addEventListener('click', () => { state.selectedZoneId = Number(r.dataset.zid); renderZonesTable(); drawPriceChart(); }));

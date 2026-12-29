@@ -1,5 +1,6 @@
 import type { D1Database } from "./execution/d1Ledger";
 import { analyzeMarketIntelligence, analyzeInstitutionalStructure } from "./market-intelligence";
+import { evaluateInstitutionalZoneFramework } from "./institutional-zones";
 import { oandaMarket } from "./oanda-market";
 import { mt5BridgeMarket } from "./mt5-bridge";
 import { flipModeRoute, twelveTickStream } from "./flip-mode";
@@ -268,6 +269,8 @@ async function sd(req:Request,env:Env){
  const raw=await ai(env,[{role:"user",parts}],"You are Eric, Patwin AI institutional Supply & Demand research analyst. Use only verified server-fetched OHLC and live quote. Analyze H4/H1 structure, M15 location and M5 trigger; identify compact RBR/DBR demand and RBD/DBD supply, displacement, freshness, liquidity sweep candidates, FVG candidates, candle pressure proxies and premium/discount context. Explicitly separate observed facts from OHLC-derived interpretations. Do not call OHLC proxies actual order flow. Grade zones and explain exact evidence, invalidation and missing timeframes. Require a complete verified multi-timeframe packet, aligned H4/H1 direction, a valid fresh zone, candle-close confirmation and at least 1:1.5 reward/risk. If evidence is incomplete, price is not at the zone, the zone is mitigated or reward/risk is below 1:1.5, return Wait for Pullback with zero executable levels. Confidence is evidence strength, never win probability. Never invent levels. Return schema JSON.",SD_SCHEMA);
  let d:any;try{d=JSON.parse(raw)}catch{return json({error:"Invalid structured analysis."},502)}
  const deterministicZoneScan=scanLiveSupplyDemand(candles,price,symbol,tf,Object.fromEntries(Object.entries(higher).map(([name,rows]:any)=>[name,marketStructureEvidence(rows)])));
+ const institutionalZoneFramework=evaluateInstitutionalZoneFramework(candles,higher,price);
+ d.institutional_zone_framework=institutionalZoneFramework;
  d.ohlc_zone_scan={status:deterministicZoneScan.setup_status||"SCANNED",diagnostics:deterministicZoneScan.zone_validation_diagnostics||null,reasons:deterministicZoneScan.reasons||[],forming_candle:deterministicZoneScan.forming_candle||null,zone_strength_score:deterministicZoneScan.zone_strength_score??deterministicZoneScan.confidence??null,plan_levels_status:deterministicZoneScan.plan_levels_status||"NOT_RETURNED",plan_status:deterministicZoneScan.plan_status||"NOT_RETURNED",validation_gates:deterministicZoneScan.validation_gates||[],failed_validation_gates:deterministicZoneScan.failed_validation_gates||[]};
  d.confidence=Math.max(0,Math.min(100,Number(d.confidence)||0));
  // Server-side closed-candle structure overrides the model free-form regime label.
@@ -351,7 +354,7 @@ async function sd(req:Request,env:Env){
  d.why_we_take_trade=aiTradeReasons;
  d.research_bias=side;
  // Keep the model's richer explanation visible even when the deterministic gates correctly say WAIT.
- d.ai_market_context={market_structure:d.market_structure,bias:d.bias,entry_timeframe:tf,h1_bias:h1Bias,h4_bias:h4Bias,m15_bias:m15Bias,m5_bias:m5Bias,liquidity_interpretation:"OHLC-derived sweep and displacement candidates only; no direct order-book access.",zone_candidates:validZones.slice(0,3).map((z:any)=>({type:z.type,pattern:z.pattern,freshness:z.freshness,proximal_price:z.proximal_price,distal_price:z.distal_price,strength_score:z.strength_score,reason:z.reason}))};
+ d.ai_market_context={market_structure:d.market_structure,bias:d.bias,entry_timeframe:tf,h1_bias:h1Bias,h4_bias:h4Bias,m15_bias:m15Bias,m5_bias:m5Bias,liquidity_interpretation:"OHLC-derived sweep and displacement candidates only; no direct order-book access.",zone_candidates:validZones.slice(0,3).map((z:any)=>({type:z.type,pattern:z.pattern,freshness:z.freshness,proximal_price:z.proximal_price,distal_price:z.distal_price,strength_score:z.strength_score,reason:z.reason})),institutional_zone_framework:institutionalZoneFramework};
  const deterministicRR=Number(String(deterministicZoneScan.risk_reward||"").split(":")[1]);
  const deterministicPlanStatus=String(deterministicZoneScan.plan_status||"");
  const deterministicLevelsStatus=String(deterministicZoneScan.plan_levels_status||"");

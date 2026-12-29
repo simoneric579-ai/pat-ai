@@ -1,5 +1,5 @@
 import type { D1Database } from "./execution/d1Ledger";
-import { analyzeMarketIntelligence, analyzeInstitutionalStructure } from "./market-intelligence";
+import { analyzeMarketIntelligence, analyzeInstitutionalStructure, analyzeInstitutionalActivity } from "./market-intelligence";
 import { evaluateInstitutionalZoneFramework } from "./institutional-zones";
 import { oandaMarket } from "./oanda-market";
 import { mt5BridgeMarket } from "./mt5-bridge";
@@ -271,6 +271,8 @@ async function sd(req:Request,env:Env){
  const deterministicZoneScan=scanLiveSupplyDemand(candles,price,symbol,tf,Object.fromEntries(Object.entries(higher).map(([name,rows]:any)=>[name,marketStructureEvidence(rows)])));
  const institutionalZoneFramework=evaluateInstitutionalZoneFramework(candles,higher,price);
  d.institutional_zone_framework=institutionalZoneFramework;
+ const institutionalActivity=analyzeInstitutionalActivity(candles);
+ d.institutional_activity=institutionalActivity;
  d.ohlc_zone_scan={status:deterministicZoneScan.setup_status||"SCANNED",diagnostics:deterministicZoneScan.zone_validation_diagnostics||null,reasons:deterministicZoneScan.reasons||[],forming_candle:deterministicZoneScan.forming_candle||null,zone_strength_score:deterministicZoneScan.zone_strength_score??deterministicZoneScan.confidence??null,plan_levels_status:deterministicZoneScan.plan_levels_status||"NOT_RETURNED",plan_status:deterministicZoneScan.plan_status||"NOT_RETURNED",validation_gates:deterministicZoneScan.validation_gates||[],failed_validation_gates:deterministicZoneScan.failed_validation_gates||[]};
  d.confidence=Math.max(0,Math.min(100,Number(d.confidence)||0));
  // Server-side closed-candle structure overrides the model free-form regime label.

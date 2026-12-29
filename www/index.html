@@ -1329,15 +1329,16 @@
 
     function applyDerivCandle(pair, tf, raw) {
       const epoch = Number(raw.open_time ?? raw.epoch);
-      const priorBar = state.candles && state.candles[state.candles.length - 1];
-      const bar = { time: epoch * 1000, open: Number(raw.open), high: Number(raw.high), low: Number(raw.low), close: Number(raw.close),
-        vol: priorBar && priorBar.time === epoch * 1000 && priorBar.volumeType === 'tick_activity' ? (Number(priorBar.vol) || 0) + 1 : 1,
-        volumeType: 'tick_activity' };
-      if (!Number.isFinite(bar.time) || ![bar.open,bar.high,bar.low,bar.close].every(Number.isFinite)) return;
+      if (!Number.isFinite(epoch)) return;
       const primary = pair === state.pair && tf === state.tf;
       const higher = pair === state.pair && tf === HTF_OF[state.tf] && tf !== state.tf;
       const rows = primary ? state.candles : higher ? state.htfCandles : null;
       if (!rows || !rows.length) return;
+      const priorBar = rows[rows.length - 1];
+      const bar = { time: epoch * 1000, open: Number(raw.open), high: Number(raw.high), low: Number(raw.low), close: Number(raw.close),
+        vol: priorBar && priorBar.time === epoch * 1000 && priorBar.volumeType === 'tick_activity' ? (Number(priorBar.vol) || 0) + 1 : 1,
+        volumeType: 'tick_activity' };
+      if (!Number.isFinite(bar.time) || ![bar.open,bar.high,bar.low,bar.close].every(Number.isFinite)) return;
       const last = rows[rows.length - 1]; let openedNew = false;
       if (bar.time === last.time) Object.assign(last, bar);
       else if (bar.time > last.time) { bar.idx = rows.length; rows.push(bar); if (rows.length > 500) rows.shift(); openedNew = true; }

@@ -1320,10 +1320,13 @@
           z.institutionalRules.wellPriced.pass && z.institutionalRules.freshness.pass;
       });
       zones.sort((a, b) => (b.institutionalScore ?? 0) - (a.institutionalScore ?? 0) || b.score - a.score);
-      const bestDemand = zones.find(z => z.type === 'DEMAND');
-      const bestSupply = zones.find(z => z.type === 'SUPPLY');
+      // Only zones that pass the institutional qualification gate may become
+      // the active setup. Unqualified zones remain visible for transparent review.
+      const qualifiedZones = zones.filter(z => z.institutionalQualified);
+      const bestDemand = qualifiedZones.find(z => z.type === 'DEMAND') || null;
+      const bestSupply = qualifiedZones.find(z => z.type === 'SUPPLY') || null;
       const chosen = bestDemand && bestSupply
-        ? (ms.pdPct <= 50 ? (bestDemand.score >= bestSupply.score - 6 ? bestDemand : bestSupply) : (bestSupply.score >= bestDemand.score - 6 ? bestSupply : bestDemand))
+        ? (ms.pdPct <= 50 ? (bestDemand.institutionalScore >= bestSupply.institutionalScore - 6 ? bestDemand : bestSupply) : (bestSupply.institutionalScore >= bestDemand.institutionalScore - 6 ? bestSupply : bestDemand))
         : (bestDemand || bestSupply || null);
 
       const recentPa = pa[pa.length - 1] || null;

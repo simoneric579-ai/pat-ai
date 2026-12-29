@@ -1716,7 +1716,11 @@
         const drawLevel = (price, color, dash, label) => { const yy=yOf(price); ctx.strokeStyle=color; ctx.setLineDash(dash); ctx.beginPath(); ctx.moveTo(pad.left,yy); ctx.lineTo(W-pad.right,yy); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle=color; ctx.font='bold 9px Inter, sans-serif'; ctx.fillText(label+' '+fmtPrice(price),pad.left+6,yy-3); };
         drawLevel(vp.vah,'rgba(56,189,248,.9)',[4,3],'VAH');
         drawLevel(vp.val,'rgba(56,189,248,.9)',[4,3],'VAL');
-        drawLevel(vp.poc,'rgba(232,121,249,.95)',[3,3],'POC');
+        drawLevel(vp.poc,'rgba(232,121,249,.98)',[3,3],'POC');
+        // Automatically mark significant volume nodes from the same live profile.
+        // Keep node labels compact so they do not overwhelm the price chart.
+        (vp.hvn || []).forEach(node => drawLevel(node.price,'rgba(52,211,153,.72)',[2,5],'HVN'));
+        (vp.lvn || []).forEach(node => drawLevel(node.price,'rgba(251,191,36,.68)',[2,5],'LVN'));
         ctx.restore();
         if (state.vpRange) {
           const first=state.candles.findIndex(c=>c.time===state.vpRange.startTime), last=state.candles.findIndex(c=>c.time===state.vpRange.endTime);

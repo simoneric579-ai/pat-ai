@@ -46,6 +46,14 @@
             }
             return;
           }
+          if (data.msg_type === 'history') {
+            const req = pending.get(data.req_id);
+            if (req) {
+              pending.delete(data.req_id);
+              req.resolve({ history: data.history || { times: [], prices: [] } });
+            }
+            return;
+          }
           if (data.msg_type === 'ohlc') {
             const subId = data.subscription && String(data.subscription.id);
             const callback = subId && subscriptions.get(subId);
@@ -90,6 +98,20 @@
       } catch (e) { clearTimeout(timer); pending.delete(reqId); reject(e); }
     });
   }
+  async function getTickActivity(symbol, count = 5000) {
+    await connect();
+    const reqId = ++nextId;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { pending.delete(reqId); reject(new Error('Deriv tick activity history timed out for ' + symbol)); }, 15000);
+      pending.set(reqId, {
+        resolve: result => { clearTimeout(timer); resolve(result.history || { times: [], prices: [] }); },
+        reject: error => { clearTimeout(timer); reject(error); }
+      });
+      try {
+        send({ ticks_history: symbol, style: 'ticks', count: Math.max(100, Math.min(5000, Number(count) || 5000)), end: 'latest', req_id: reqId });
+      } catch (e) { clearTimeout(timer); pending.delete(reqId); reject(e); }
+    });
+  }
   function clearSubscriptions() {
     for (const id of subscriptions.keys()) {
       try { send({ forget: id, req_id: ++nextId }); } catch (_) {}
@@ -123,6 +145,7 @@
     getSymbols: () => symbols.slice(),
     symbolForPair,
     getCandles,
+    getTickActivity,
     clearSubscriptions,
     disconnect: () => { clearSubscriptions(); if (socket) socket.close(); socket = null; connectPromise = null; symbols = []; }
   };

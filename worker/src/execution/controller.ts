@@ -287,8 +287,8 @@ export async function executeControlledTrade(
       maxRiskPctPerTrade: Number(riskState.max_risk_pct_per_trade),
       maxDailyDdPct: Number(riskState.max_daily_dd_pct),
       maxTotalDdPct: Number(riskState.max_total_dd_pct),
-      maxOpenPositions: 3,
-      maxSpreadPoints: 80,
+      maxOpenPositions: 1,
+      maxSpreadPoints: 40,
       maxQuoteAgeMs: 5_000,
       minMarginBufferRatio: 0.30,
     };

@@ -375,7 +375,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 class="text-sm font-bold">Valid Supply &amp; Demand Zones (MTF Nested)</h3>
-              <p class="text-[10px] text-slate-400">Standard supply & demand zones, strengthened by seven confluence checks: BOS, flip zones, liquidity sweeps, stacking, HTF alignment, premium/discount pricing and freshness.</p>
+              <p class="text-[10px] text-slate-400">Standard Supply & Demand zones built from compact bases and decisive departures, with structure, flips, sweeps, stacked zones, higher-timeframe context, pricing and freshness integrated into zone quality.</p>
             </div>
             <div class="flex items-center gap-1 text-[10px]">
               <button data-zfilter="ALL" class="zone-filter px-2 py-1 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold">All</button>
@@ -1226,24 +1226,20 @@
         const nestedHTF = !!(htfAnalysis && htfAnalysis.zones.some(hz =>
           hz.type === type && proximal <= Math.max(hz.proximal, hz.distal) && distal >= Math.min(hz.proximal, hz.distal)
         ));
-        // Seven-rule S&D confluence checks from completed OHLC candles.
+        // Standard S&D zone-building context: these concepts shape zone quality,
+        // location and lifecycle directly. They are never a separate checklist or trade gate.
         const ruleZoneLow = Math.min(proximal, distal), ruleZoneHigh = Math.max(proximal, distal);
         const direction = isBull ? 'BULLISH' : 'BEARISH';
         const priorSwing = ms.swings.filter(sw => sw.idx < bStart && sw.kind === (isBull ? 'HIGH' : 'LOW')).slice(-1)[0];
-        // BOS must close beyond a confirmed pre-base swing after the base/impulse,
-        // not merely touch it with a wick.
-        let bosBar = -1;
+        let bosConfirmed = false;
         if (priorSwing) {
           for (let k = i + 1; k < Math.min(n, i + 6); k++) {
-            if (isBull ? candles[k].close > priorSwing.price + atr * 0.05 : candles[k].close < priorSwing.price - atr * 0.05) { bosBar = k; break; }
+            if (isBull ? candles[k].close > priorSwing.price + atr * 0.05 : candles[k].close < priorSwing.price - atr * 0.05) { bosConfirmed = true; break; }
           }
         }
-        const bosConfirmed = bosBar > i;
-        // A flip requires a close-confirmed break of a nearby prior swing, followed
-        // by a retest of that level/zone and a close back in the breakout direction.
         const flipSwing = ms.swings.filter(sw => sw.idx < bStart && sw.kind === (isBull ? 'HIGH' : 'LOW') &&
           Math.min(Math.abs(sw.price - ruleZoneLow), Math.abs(sw.price - ruleZoneHigh)) <= atr * 0.4).slice(-1)[0];
-        let flipBreakBar = -1, flipRetest = false;
+        let flipRetest = false, flipBreakBar = -1;
         if (flipSwing) {
           for (let k = i + 1; k < Math.min(n, i + 7); k++) {
             if (isBull ? candles[k].close > flipSwing.price + atr * 0.05 : candles[k].close < flipSwing.price - atr * 0.05) { flipBreakBar = k; break; }
@@ -1252,38 +1248,24 @@
             for (let k = flipBreakBar + 1; k < n; k++) {
               const c = candles[k], overlapsZone = c.low <= ruleZoneHigh && c.high >= ruleZoneLow;
               const retestsLevel = c.low <= flipSwing.price + atr * 0.2 && c.high >= flipSwing.price - atr * 0.2;
-              const rejectsInDirection = isBull ? c.close > flipSwing.price && c.close > c.open : c.close < flipSwing.price && c.close < c.open;
-              if ((overlapsZone || retestsLevel) && rejectsInDirection) { flipRetest = true; break; }
+              if ((overlapsZone || retestsLevel) && (isBull ? c.close > flipSwing.price && c.close > c.open : c.close < flipSwing.price && c.close < c.open)) { flipRetest = true; break; }
             }
           }
         }
-        const expectedDirection = isBull ? 'BULLISH' : 'BEARISH';
         const sweepEvent = liquidity.events.find(ev => ev.type === 'SWEEP' && ev.confirmed &&
-          ev.direction === expectedDirection && liquidityOffset + ev.index > i + 1);
+          ev.direction === direction && liquidityOffset + ev.index > i + 1);
         const absoluteSweepIndex = sweepEvent ? liquidityOffset + sweepEvent.index : -1;
-        const postSweepDisplacement = !!(sweepEvent && candles.slice(absoluteSweepIndex + 1, absoluteSweepIndex + 4)
+        const sweepDisplacement = !!(sweepEvent && candles.slice(absoluteSweepIndex + 1, absoluteSweepIndex + 4)
           .some(c => isBull ? c.close > c.open && Math.abs(c.close-c.open) >= atr * 0.8 : c.close < c.open && Math.abs(c.close-c.open) >= atr * 0.8));
-        const htfBias = htfAnalysis?.ms?.bias || 'UNVERIFIED';
-        const htfAligned = htfBias === direction;
+        const htfAligned = (htfAnalysis?.ms?.bias || 'UNVERIFIED') === direction;
         const wellPriced = isBull ? (ruleZoneLow + ruleZoneHigh) / 2 < ms.eq50 : (ruleZoneLow + ruleZoneHigh) / 2 > ms.eq50;
         const lifecycle = broken ? 'INVALIDATED' : maxPenetrationPct >= 50 ? 'MIGRATED' : touches >= 2 ? 'MIGRATED' : touches === 1 ? 'TESTED_ONCE' : 'FRESH';
-        const ruleResults = {
-          bos: { pass: bosConfirmed, detail: bosConfirmed ? 'A completed candle closed beyond the prior confirmed swing after the base.' : 'No post-base, close-confirmed break of the prior swing.' },
-          flipZone: { pass: flipRetest, detail: flipRetest ? 'A broken swing level was retested and rejected in the breakout direction.' : 'No confirmed break, retest and directional rejection sequence.' },
-          sweepZone: { pass: !!(sweepEvent && postSweepDisplacement), detail: sweepEvent && postSweepDisplacement ? sweepEvent.side + ' liquidity sweep followed by directional displacement.' : 'No confirmed matching liquidity sweep followed by displacement.' },
-          stackingZones: { pass: false, detail: 'Checking for overlapping same-direction zones across the completed zone set.' },
-          htfAlignment: { pass: htfAligned, detail: htfBias === 'UNVERIFIED' ? 'Higher-timeframe structure unavailable; alignment is not assumed.' : htfAligned ? 'Higher-timeframe structure aligns.' : 'Higher-timeframe structure conflicts.' },
-          wellPriced: { pass: wellPriced, detail: wellPriced ? (isBull ? 'Demand is in the discount half of the measured range.' : 'Supply is in the premium half of the measured range.') : 'Zone is not in the preferred premium/discount half.' },
-          freshness: { pass: lifecycle === 'FRESH', detail: lifecycle + '; ' + touches + ' retests; maximum penetration ' + maxPenetrationPct.toFixed(1) + '%.' }
-        };
-        const confluenceScore = (bosConfirmed ? 15 : 0) + (flipRetest ? 10 : 0) + (sweepEvent && postSweepDisplacement ? 15 : 0) + (htfAligned ? 15 : 0) + (wellPriced ? 15 : 0) + (lifecycle === 'FRESH' ? 20 : 0);
-        const confluenceGrade = confluenceScore >= 85 ? 'A+' : confluenceScore >= 70 ? 'A' : confluenceScore >= 55 ? 'B' : 'C';
 
         // 4-Pillar Sub-Scores (0-25 each -> Total 0-100)
-        const sSD = Math.min(25, Math.round(9 + Math.min(8, (impRatio - 1.2) * 5) + (touches === 0 ? 5 : 2) + (hasFvg ? 3 : 0)));
-        const sMS = Math.min(25, Math.round(8 + ((isBull && ms.bias === 'BULLISH') || (!isBull && ms.bias === 'BEARISH') ? 8 : 2) + ((isBull && proximal < ms.eq50) || (!isBull && proximal > ms.eq50) ? 5 : 1) + (nestedHTF ? 4 : 0)));
+        const sSD = Math.min(25, Math.round(7 + Math.min(7, (impRatio - 1.2) * 4) + (touches === 0 ? 4 : touches === 1 ? 2 : 0) + (hasFvg ? 2 : 0) + (bosConfirmed ? 2 : 0) + (flipRetest ? 1 : 0) + (sweepDisplacement ? 2 : 0)));
+        const sMS = Math.min(25, Math.round(7 + ((isBull && ms.bias === 'BULLISH') || (!isBull && ms.bias === 'BEARISH') ? 7 : 2) + (wellPriced ? 4 : 1) + (nestedHTF ? 4 : 0) + (htfAligned ? 2 : 0) + (bosConfirmed ? 1 : 0)));
         const nearPa = pa.filter(t => t.kind === (isBull ? 'BULL' : 'BEAR') && Math.abs(t.idx - (n - 1)) <= 8);
-        const sPA = Math.min(25, Math.round(8 + (nearPa.length ? 11 : 2) + (pa.some(t => t.label.includes('Sweep') && t.kind === (isBull ? 'BULL' : 'BEAR')) ? 6 : 0)));
+        const sPA = Math.min(25, Math.round(8 + (nearPa.length ? 11 : 2) + (sweepDisplacement ? 4 : 0) + (pa.some(t => t.label.includes('Sweep') && t.kind === (isBull ? 'BULL' : 'BEAR')) ? 2 : 0)));
         const pressureAligned = (isBull && of.cvdSlope >= 0) || (!isBull && of.cvdSlope <= 0);
         const sOF = Math.min(25, Math.round(8 + (pressureAligned ? 8 : 2) + (of.volumeReliable && of.volSpike > 1.2 ? 5 : 0) + (of.absorption ? 4 : 0)));
 
@@ -1315,45 +1297,33 @@
           impulseRatio: Number(impRatio.toFixed(2)), touches, status: lifecycle.replace('_', ' ') + ' • ' + touches + ' test(s)',
           setupState, stateReason, distanceAtr: Number(distanceAtr.toFixed(2)), currentInZone,
           hasFvg, nestedHTF, sSD, sMS, sPA, sOF, score, grade,
-          lifecycle, maxPenetrationPct: Number(maxPenetrationPct.toFixed(1)), confluenceScore, confluenceGrade, confluenceRules: ruleResults
+          lifecycle, maxPenetrationPct: Number(maxPenetrationPct.toFixed(1)), bosConfirmed, flipRetest, sweepDisplacement, htfAligned, wellPriced
         };
         if (dup >= 0) { if (score > zones[dup].score) zones[dup] = obj; } else zones.push(obj);
       }
 
-      // Stacking is a separate confluence test: another same-direction zone
-      // must overlap or sit within a tight ATR tolerance. HTF directional bias
-      // remains its own independent rule above.
+      // Stacked zones are merged into the standard zone-quality model, not shown as a rule.
       zones.forEach(z => {
         const zl = Math.min(z.proximal, z.distal), zh = Math.max(z.proximal, z.distal);
-        const stackPeers = zones.filter(other => {
+        const peers = zones.filter(other => {
           if (other === z || other.type !== z.type) return false;
           const ol = Math.min(other.proximal, other.distal), oh = Math.max(other.proximal, other.distal);
-          const gap = Math.max(0, Math.max(zl, ol) - Math.min(zh, oh));
-          return gap <= curAtr * 0.2;
+          return Math.max(0, Math.max(zl, ol) - Math.min(zh, oh)) <= curAtr * 0.2;
         });
-        const stacked = stackPeers.length > 0 || z.nestedHTF;
-        z.stackedZoneCount = stackPeers.length + (z.nestedHTF ? 1 : 0);
-        z.confluenceRules.stackingZones = {
-          pass: stacked,
-          detail: stacked ? 'Confluence: ' + z.stackedZoneCount + ' overlapping/nearby same-direction zone layer(s), including HTF overlap where present.' : 'No overlapping or closely clustered same-direction zone layer confirmed.'
-        };
-        z.confluenceScore = (z.confluenceRules.bos.pass ? 15 : 0) +
-          (z.confluenceRules.flipZone.pass ? 10 : 0) +
-          (z.confluenceRules.sweepZone.pass ? 15 : 0) +
-          (stacked ? 10 : 0) +
-          (z.confluenceRules.htfAlignment.pass ? 15 : 0) +
-          (z.confluenceRules.wellPriced.pass ? 15 : 0) +
-          (z.confluenceRules.freshness.pass ? 20 : 0);
-        z.confluenceGrade = z.confluenceScore >= 85 ? 'A+' : z.confluenceScore >= 70 ? 'A' : z.confluenceScore >= 55 ? 'B' : 'C';
-        z.confluenceQualified = z.confluenceScore >= 70; // display grade only; does not block a standard S&D zone
+        z.stackedZoneCount = peers.length + (z.nestedHTF ? 1 : 0);
+        if (z.stackedZoneCount) {
+          z.sSD = Math.min(25, z.sSD + Math.min(3, z.stackedZoneCount));
+          z.score = Math.min(99, z.sSD + z.sMS + z.sPA + z.sOF + (vp && vp.poc >= zl && vp.poc <= zh ? 4 : 0));
+          z.grade = z.score >= 78 ? 'A+' : z.score >= 66 ? 'A' : z.score >= 54 ? 'B' : 'C';
+        }
       });
-      zones.sort((a, b) => (b.score + (b.confluenceScore ?? 0) * 0.2) - (a.score + (a.confluenceScore ?? 0) * 0.2));
-      // Standard S&D zone selection; the seven confluence checks only influence ranking.
-      const qualifiedZones = zones; // standard S&D zones remain eligible; confluence only ranks them
-      const bestDemand = qualifiedZones.filter(z => z.type === 'DEMAND').sort((a,b) => (b.score + b.confluenceScore * 0.2) - (a.score + a.confluenceScore * 0.2))[0] || null;
-      const bestSupply = qualifiedZones.filter(z => z.type === 'SUPPLY').sort((a,b) => (b.score + b.confluenceScore * 0.2) - (a.score + a.confluenceScore * 0.2))[0] || null;
+      zones.sort((a, b) => b.score - a.score);
+      // Every structurally valid, unbroken standard S&D zone remains eligible.
+      const qualifiedZones = zones;
+      const bestDemand = qualifiedZones.filter(z => z.type === 'DEMAND').sort((a,b) => b.score-a.score)[0] || null;
+      const bestSupply = qualifiedZones.filter(z => z.type === 'SUPPLY').sort((a,b) => b.score-a.score)[0] || null;
       const chosen = bestDemand && bestSupply
-        ? (ms.pdPct <= 50 ? (bestDemand.score + bestDemand.confluenceScore * 0.2 >= bestSupply.score + bestSupply.confluenceScore * 0.2 - 6 ? bestDemand : bestSupply) : (bestSupply.score + bestSupply.confluenceScore * 0.2 >= bestDemand.score + bestDemand.confluenceScore * 0.2 - 6 ? bestSupply : bestDemand))
+        ? (ms.pdPct <= 50 ? (bestDemand.score >= bestSupply.score - 6 ? bestDemand : bestSupply) : (bestSupply.score >= bestDemand.score - 6 ? bestSupply : bestDemand))
         : (bestDemand || bestSupply || null);
 
       const recentPa = pa[pa.length - 1] || null;
@@ -1376,8 +1346,8 @@
         setup = {
           zone: chosen, bias: chosen.type === 'DEMAND' ? 'BULLISH' : 'BEARISH',
           entry, sl, tp1, tp2, rr: Number(rr.toFixed(2)), riskDist,
-          entryConfirmed, entryStatus, strongSetup, confluenceQualified: chosen.confluenceQualified,
-          qualityReason: strongSetup ? 'Strong standard S&D setup, supported by the seven-rule confluence score, aligned structure, recent price-action confirmation, directional OHLC pressure and at least 1:2 reward-to-risk.' : 'Standard S&D setup quality is still developing. Review the seven confluence checks alongside the base zone, structure, price action and reward-to-risk.',
+          entryConfirmed, entryStatus, strongSetup,
+          qualityReason: strongSetup ? 'Strong standard Supply & Demand setup: compact base, decisive departure, valid unbroken zone, favourable location, price-action context and at least 1:2 reward-to-risk.' : 'The zone is retained as standard Supply & Demand, but the complete setup quality is not yet strong. Review zone lifecycle, structure, price action and reward-to-risk.',
           lifecycle: chosen.setupState, lifecycleReason: chosen.stateReason,
           tags: [chosen.pattern, chosen.status, chosen.hasFvg ? 'FVG' : 'Clean Leg', chosen.nestedHTF ? 'MTF Nested' : 'LTF', recentPa ? recentPa.label : 'No PA', of.divergence],
           summary: `Grade ${chosen.grade} (${chosen.score}/100) ${chosen.pattern} ${chosen.type.toLowerCase()} zone. ${entryConfirmed ? 'Closed-candle reaction, structure and flow align.' : 'Entry is provisional; wait for zone retest and aligned closed-candle confirmation.'} Structure: ${ms.stateLabel}. Order flow: ${of.divergence}${of.absorption ? ' + absorption' : ''}.`
@@ -1717,8 +1687,7 @@
         (liq.equalHighs || []).slice(-2).forEach(x => liqLines.push(`Equal highs near ${fmtPrice(x.level)}: possible buy-side stops above repeated swing highs.`));
         (liq.equalLows || []).slice(-2).forEach(x => liqLines.push(`Equal lows near ${fmtPrice(x.level)}: possible sell-side stops below repeated swing lows.`));
         (liq.traps || []).slice(-3).forEach(x => liqLines.push(`${x.classification.replaceAll('_',' ')} at ${fmtPrice(x.level)}. ${x.confirmed ? 'A displacement candle adds reversal evidence.' : 'Wait for displacement and structure shift; not confirmed.'}`));
-        const confluenceRuleBrief = Object.entries(s.zone.confluenceRules || {}).map(([key, rule]) => `${key}: ${rule.pass ? 'PASS' : 'NOT MET'} — ${rule.detail}`).join('\n');
-        document.getElementById('aiSummaryText').textContent = s.summary + '\n\nSEVEN S&D CONFLUENCE CHECKS\n' + confluenceRuleBrief + '\n\n' + s.qualityReason + '\n\n' + buildMarketExplanation(a) + `\n\nZONE MANAGEMENT\n${a.invalidationNote}`;
+        document.getElementById('aiSummaryText').textContent = s.summary + '\n\n' + s.qualityReason + '\n\n' + buildMarketExplanation(a) + `\n\nZONE MANAGEMENT\n${a.invalidationNote}`;
         document.getElementById('aiEntryVal').textContent = fmtPrice(s.entry);
         document.getElementById('aiSlVal').textContent = fmtPrice(s.sl);
         document.getElementById('aiTp1Val').textContent = fmtPrice(s.tp1);
@@ -1753,7 +1722,7 @@
           <td class="py-2 pr-2"><span title="${z.stateReason}" class="px-1.5 py-0.5 rounded border text-[9px] font-bold ${z.setupState === 'FRESH' ? 'text-emerald-300 bg-emerald-500/10 border-emerald-500/25' : z.setupState === 'PENDING' ? 'text-amber-300 bg-amber-500/10 border-amber-500/25' : z.setupState === 'RUNNING' ? 'text-sky-300 bg-sky-500/10 border-sky-500/25' : 'text-slate-300 bg-slate-500/10 border-slate-500/25'}">${z.setupState}</span></td>
           <td class="py-2 pr-2">${z.nestedHTF ? '<span class="text-violet-300 font-bold">Nested</span>' : '<span class="text-slate-500">LTF</span>'}</td>
           <td class="py-2 pr-2">${z.impulseRatio}×${z.hasFvg ? ' + FVG' : ''}</td>
-          <td class="py-2 text-right font-bold tabular-nums ${z.confluenceGrade === 'A+' ? 'text-emerald-300' : z.confluenceGrade === 'A' ? 'text-sky-300' : 'text-slate-300'}" title="${Object.entries(z.confluenceRules || {}).map(([k,v]) => k + ': ' + v.detail).join(' | ')}"><div>${z.confluenceGrade || z.grade} (${z.confluenceScore ?? z.score})</div><div class="mt-1 text-[8px] font-normal text-slate-400">${Object.entries(z.confluenceRules || {}).map(([k,v]) => k + (v.pass ? ' ✓' : ' —')).join(' · ')}</div></td>
+          <td class="py-2 text-right font-bold tabular-nums ${z.grade === 'A+' ? 'text-emerald-300' : z.grade === 'A' ? 'text-sky-300' : 'text-slate-300'}"><div>${z.grade} (${z.score}/100)</div><div class="mt-1 text-[8px] font-normal text-slate-400">${z.lifecycle.replace('_',' ')} · ${z.stackedZoneCount ? 'Stacked' : 'Base zone'}</div></td>
         </tr>`;
       }).join('') : `<tr><td colspan="8" class="py-4 text-center text-slate-500">No active zones found.</td></tr>`;
       body.querySelectorAll('.zone-row').forEach(r => r.addEventListener('click', () => { state.selectedZoneId = Number(r.dataset.zid); renderZonesTable(); drawPriceChart(); }));

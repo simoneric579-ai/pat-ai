@@ -2570,40 +2570,66 @@
       await askAnalyst('Eric, give me a full confluence chart briefing for the selected market. Use the supplied H4, H1, M15 and M5 candles where available. Explain the verified current price and candle freshness, higher-timeframe context, market structure and BOS/CHOCH, premium or discount, supply and demand zones and their freshness/mitigation, liquidity pools and any sweep, displacement and FVG, candle-based order-flow proxies, the strongest bullish and bearish scenarios, exact pending entry/stop/targets only if defensible, invalidation, news risk, and what confirmation is still missing. Clearly separate observed facts from interpretation, identify any missing timeframe, and explain every conclusion in plain language.', tfRows);
     }
 
+    function resetVisionReport(message = 'No chart uploaded. Upload a screenshot to run Vision Anylaser, or choose Use Active 4-Pillar Chart for a separate live-market scan.') {
+      document.getElementById('scanStatusBadge').textContent = 'WAITING';
+      document.getElementById('scanPattern').textContent = 'Awaiting Chart';
+      document.getElementById('scanNarrative').textContent = message;
+      ['scanBias','scanConf','scanSupport','scanResistance'].forEach(id => { document.getElementById(id).textContent = '--'; });
+      const canvas = document.getElementById('visionOverlayCanvas');
+      const legend = document.getElementById('visionOverlayLegend');
+      if (canvas) { canvas.classList.add('hidden'); const ctx = canvas.getContext('2d'); if (ctx) ctx.clearRect(0,0,canvas.width,canvas.height); }
+      if (legend) { legend.textContent = ''; legend.classList.add('hidden'); }
+    }
+
     async function runChartScan() {
-      const b = document.getElementById('scanStatusBadge'); b.textContent = 'SCANNING';
-      if (state.workerUrl && state.uploadedImageDataUrl) {
-        try {
-          const parts = state.uploadedImageDataUrl.split(',');
-          const mime = (parts[0].match(/data:(.*?);base64/) || [,'image/png'])[1];
-          const bytes = Uint8Array.from(atob(parts[1] || ''), ch => ch.charCodeAt(0));
-          const form = new FormData();
-          form.append('file', new Blob([bytes], { type: mime }), 'chart-upload.' + (mime.split('/')[1] || 'png'));
-          form.append('pair', state.pair);
-          form.append('timeframe', state.tf);
-          const r = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/analyze-chart`, { method: 'POST', credentials: 'include', body: form });
-          if (r.ok) {
-            const d = await r.json();
-            document.getElementById('scanPattern').textContent = d.setup_type || d.trade_quality || 'Gemini Vision';
-            document.getElementById('scanNarrative').textContent = (d.summary || d.decision_explanation || '') + (Array.isArray(d.sd_rule_checks) && d.sd_rule_checks.length ? '\n\nSEVEN S&D CONFLUENCE CHECKS:\n' + d.sd_rule_checks.map((item, i) => (i + 1) + '. ' + item).join('\n') : '\n\nSeven S&D confluence checks were not returned by the Vision model.');
-            document.getElementById('scanBias').textContent = d.bias || '--';
-            document.getElementById('scanConf').textContent = d.confidence == null ? '--' : String(d.confidence) + '/100';
-            document.getElementById('scanSupport').textContent = d.entry_zone || d.key_zones?.[0] || '--';
-            document.getElementById('scanResistance').textContent = d.invalidation || d.key_zones?.[1] || '--';
-            b.textContent = 'GEMINI'; showToast('Gemini Vision scan complete'); return;
-          }
-        } catch (_) {}
+      if (!state.uploadedImageDataUrl || !state.uploadedImageDataUrl.startsWith('data:image/')) {
+        resetVisionReport();
+        showToast('Upload a chart screenshot before running Vision scan', 'amber');
+        return;
       }
+      const b = document.getElementById('scanStatusBadge');
+      resetVisionReport('Analysing the uploaded screenshot only. No live-market signal will be substituted.');
+      b.textContent = 'SCANNING';
+      try {
+        const parts = state.uploadedImageDataUrl.split(',');
+        const mime = (parts[0].match(/data:(.*?);base64/) || [,'image/png'])[1];
+        const bytes = Uint8Array.from(atob(parts[1] || ''), ch => ch.charCodeAt(0));
+        const form = new FormData();
+        form.append('file', new Blob([bytes], { type: mime }), 'chart-upload.' + (mime.split('/')[1] || 'png'));
+        form.append('pair', state.pair);
+        form.append('timeframe', state.tf);
+        const r = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/analyze-chart`, { method: 'POST', credentials: 'include', body: form });
+        if (!r.ok) throw new Error(`Vision service returned HTTP ${r.status}`);
+        const d = await r.json();
+        document.getElementById('scanPattern').textContent = d.setup_type || d.trade_quality || 'Gemini Vision';
+        document.getElementById('scanNarrative').textContent = (d.summary || d.decision_explanation || '') + (Array.isArray(d.sd_rule_checks) && d.sd_rule_checks.length ? '\n\nSEVEN S&D CONFLUENCE CHECKS:\n' + d.sd_rule_checks.map((item, i) => (i + 1) + '. ' + item).join('\n') : '\n\nSeven S&D confluence checks were not returned by the Vision model.');
+        document.getElementById('scanBias').textContent = d.bias || '--';
+        document.getElementById('scanConf').textContent = d.confidence == null ? '--' : String(d.confidence) + '/100';
+        document.getElementById('scanSupport').textContent = d.entry_zone || d.key_zones?.[0] || '--';
+        document.getElementById('scanResistance').textContent = d.invalidation || d.key_zones?.[1] || '--';
+        b.textContent = 'UPLOADED IMAGE';
+        if (window.PatwinVisionOverlay) window.PatwinVisionOverlay.draw(d);
+        showToast('Uploaded chart Vision scan complete');
+      } catch (err) {
+        resetVisionReport('The uploaded screenshot could not be analysed. No substitute signal was generated. Check Worker access and try again.');
+        b.textContent = 'SCAN FAILED';
+        showToast(err.message || 'Vision scan failed', 'rose');
+      }
+    }
+
+    function runActiveChartScan() {
       const a = state.analysis;
-      if (a?.setup) {
-        document.getElementById('scanPattern').textContent = `${a.setup.zone.pattern} ${a.setup.zone.type}`;
-        document.getElementById('scanNarrative').textContent = a.setup.summary;
-        document.getElementById('scanBias').textContent = a.setup.bias;
-        document.getElementById('scanConf').textContent = `${a.setup.zone.grade} (${a.setup.zone.score}/100)`;
-        document.getElementById('scanSupport').textContent = a.bestDemand ? fmtPrice(a.bestDemand.proximal) : '--';
-        document.getElementById('scanResistance').textContent = a.bestSupply ? fmtPrice(a.bestSupply.proximal) : '--';
-        b.textContent = '4-PILLAR';
+      if (!a || !a.setup) {
+        resetVisionReport('No valid active-chart setup is available right now. This is not an uploaded-image analysis.');
+        return;
       }
+      document.getElementById('scanStatusBadge').textContent = 'ACTIVE CHART';
+      document.getElementById('scanPattern').textContent = `${a.setup.zone.pattern} ${a.setup.zone.type}`;
+      document.getElementById('scanNarrative').textContent = 'LIVE MARKET ANALYSIS (not an uploaded screenshot): ' + a.setup.summary;
+      document.getElementById('scanBias').textContent = a.setup.bias;
+      document.getElementById('scanConf').textContent = `${a.setup.zone.grade} (${a.setup.zone.score}/100)`;
+      document.getElementById('scanSupport').textContent = a.bestDemand ? fmtPrice(a.bestDemand.proximal) : '--';
+      document.getElementById('scanResistance').textContent = a.bestSupply ? fmtPrice(a.bestSupply.proximal) : '--';
     }
 
     function switchTab(id) {
@@ -2825,7 +2851,7 @@
         r.onload = ev => { state.uploadedImageDataUrl = ev.target.result; document.getElementById('uploadedPreview').src = ev.target.result; document.getElementById('uploadedPreview').classList.remove('hidden'); document.getElementById('uploadPrompt').classList.add('hidden'); runChartScan(); };
         r.readAsDataURL(f);
       });
-      document.getElementById('scanLiveBtn').addEventListener('click', runChartScan);
+      document.getElementById('scanLiveBtn').addEventListener('click', runActiveChartScan);
       document.getElementById('analyzeUploadBtn').addEventListener('click', runChartScan);
 
       document.getElementById('propRefreshBtn').addEventListener('click', renderPropPass);
@@ -2964,6 +2990,7 @@
 
     window.addEventListener('DOMContentLoaded', () => {
       initEvents(); updateCalculator(); renderAlerts(); renderPropPass(); updateSessionAndNews();
+      resetVisionReport();
       appendChat('ai', 'Eric AI online. Expanded multi-asset coverage is ready. I will distinguish verified OHLC facts from interpretation and explain S&D, structure, liquidity, price action and order-flow proxies.');
       loadMarketData(false);
       // Poll the selected verified feed every 15s; Worker OHLC TTLs prevent repeat provider calls.
@@ -2975,6 +3002,6 @@
     });
   </script>
 <script src="/vision-overlay.js" defer></script>
-<a href="/account.html" aria-label="My trader account" style="position:fixed;right:12px;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:99999;padding:9px 12px;border:1px solid rgba(214,182,108,.65);border-radius:10px;background:rgba(12,16,24,.94);color:#e7c77f;font:700 11px system-ui;letter-spacing:.06em;text-decoration:none;box-shadow:0 4px 18px #0008">MY ACCOUNT</a>
+<button type="button" aria-label="Open Patwin AI settings" onclick="document.getElementById('openSettingsBtn').click()" style="position:fixed;right:12px;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:99999;padding:9px 12px;border:1px solid rgba(16,185,129,.55);border-radius:10px;background:rgba(12,16,24,.96);color:#6ee7b7;font:700 11px system-ui;letter-spacing:.06em;box-shadow:0 4px 18px #0008;display:flex;align-items:center;gap:7px"><span aria-hidden="true">⚙</span> SETTINGS</button>
 </body>
 </html>

@@ -2580,7 +2580,7 @@
         if (!r.ok) throw new Error(`Vision service returned HTTP ${r.status}`);
         const d = await r.json();
         document.getElementById('scanPattern').textContent = d.setup_type || d.trade_quality || 'Gemini Vision';
-        document.getElementById('scanNarrative').textContent = (d.summary || d.decision_explanation || '') + (Array.isArray(d.sd_rule_checks) && d.sd_rule_checks.length ? '\n\nSEVEN S&D CONFLUENCE CHECKS:\n' + d.sd_rule_checks.map((item, i) => (i + 1) + '. ' + item).join('\n') : '\n\nSeven S&D confluence checks were not returned by the Vision model.');
+        document.getElementById('scanNarrative').textContent = d.summary || d.decision_explanation || 'Chart analysis completed.';
         document.getElementById('scanBias').textContent = d.bias || '--';
         document.getElementById('scanConf').textContent = d.confidence == null ? '--' : String(d.confidence) + '/100';
         document.getElementById('scanSupport').textContent = d.entry_zone || d.key_zones?.[0] || '--';

@@ -529,6 +529,27 @@
         </div>
         <div id="newsGuardList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs"></div>
       </div>
+
+      <div class="glass-card rounded-xl p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div><h3 class="text-sm font-bold flex items-center gap-2"><i data-lucide="newspaper" class="w-4 h-4 text-amber-300"></i>News IQ • Forex Factory Research</h3><p class="text-[11px] text-slate-400">Use the official Forex Factory calendar as your event reference, then ask Eric AI to assess market impact and conditional scenarios.</p></div>
+          <a href="https://www.forexfactory.com/calendar" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-amber-300 underline">Open Forex Factory</a>
+        </div>
+        <iframe title="Forex Factory economic calendar" src="https://www.forexfactory.com/calendar?embed=true" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" class="w-full rounded-lg border border-slate-700 bg-white" style="height:420px"></iframe>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <label class="text-xs text-slate-400">Market
+            <select id="newsIqSymbol" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white">
+              <option>XAUUSD</option><option>EURUSD</option><option>GBPUSD</option><option>USDJPY</option><option>GBPJPY</option><option>EURJPY</option><option>USDCHF</option><option>USDCAD</option><option>AUDUSD</option><option>NZDUSD</option>
+            </select>
+          </label>
+          <div class="sm:col-span-2"><label for="newsIqNotes" class="text-xs text-slate-400">Forex Factory event / headline / actual vs forecast (optional)</label>
+            <textarea id="newsIqNotes" rows="2" placeholder="Paste the event details you want Eric AI to assess…" class="mt-1 w-full bg-surface-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"></textarea>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2"><button id="newsIqAnalyzeBtn" class="px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-surface-950 text-xs font-bold">Run News IQ Analysis</button><span class="text-[10px] text-slate-500">AI scenarios are conditional, not guaranteed price predictions.</span></div>
+        <div id="newsIqOutput" aria-live="polite" class="rounded-lg bg-surface-900 border border-slate-800 p-3 text-xs text-slate-300 whitespace-pre-wrap">News IQ is ready. Select a market and run an analysis.</div>
+        <p class="text-[10px] text-slate-500">Forex Factory content is displayed through its calendar interface. Patwin does not scrape or republish its calendar database. Event notes pasted here are treated as user-supplied and must be cross-checked; Eric also uses the verified calendar provider configured for Patwin.</p>
+      </div>
     </section>
 
     <!-- ==================== TAB 4: BACKTEST (PARTIAL TP + PATTERN STATS) ==================== -->
@@ -629,7 +650,7 @@
           <label for="chartFileInput" class="flex flex-col items-center justify-center border-2 border-dashed border-slate-700 hover:border-emerald-500/70 bg-surface-900/70 rounded-xl p-6 sm:p-10 cursor-pointer text-center">
             <input id="chartFileInput" type="file" accept="image/*" class="hidden" />
             <div id="uploadPrompt" class="flex flex-col items-center gap-2"><div class="w-12 h-12 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center"><i data-lucide="image-plus" class="w-6 h-6 text-emerald-400"></i></div><p class="text-sm font-semibold">Click to upload chart screenshot</p></div>
-            <img id="uploadedPreview" alt="Uploaded chart preview" class="hidden max-h-72 w-auto rounded-lg border border-slate-700 object-contain" />
+            <div id="visionImageStage" class="relative inline-block max-w-full mx-auto"><img id="uploadedPreview" alt="Uploaded chart preview" class="hidden max-h-72 max-w-full w-auto rounded-lg border border-slate-700 object-contain" /><canvas id="visionOverlayCanvas" aria-label="Anylaser setup annotations" class="absolute inset-0 pointer-events-none hidden"></canvas></div><div id="visionOverlayLegend" class="hidden text-[10px] text-slate-400 flex flex-wrap gap-2"></div>
           </label>
           <div class="flex flex-wrap justify-between gap-2">
             <button id="scanLiveBtn" class="px-3 py-2 rounded-lg text-xs font-medium bg-surface-800 hover:bg-surface-700 border border-slate-700">Use Active 4-Pillar Chart</button>
@@ -2953,6 +2974,7 @@
       if (window.lucide) lucide.createIcons();
     });
   </script>
+<script src="/vision-overlay.js" defer></script>
 <a href="/account.html" aria-label="My trader account" style="position:fixed;right:12px;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:99999;padding:9px 12px;border:1px solid rgba(214,182,108,.65);border-radius:10px;background:rgba(12,16,24,.94);color:#e7c77f;font:700 11px system-ui;letter-spacing:.06em;text-decoration:none;box-shadow:0 4px 18px #0008">MY ACCOUNT</a>
 </body>
 </html>

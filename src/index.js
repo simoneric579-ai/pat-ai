@@ -156,6 +156,20 @@ async function executeMt5Order(request, env) {
     return json({ error: "Daily drawdown guardrail blocked the trade." }, 403);
   }
 
+  // Defense in depth: the public Worker never forwards an order unless the
+  // operator has explicitly enabled live execution in the server-side secret.
+  // Keep this unset/false while broker history, durable execution and recovery
+  // are being verified. A phone-side toggle must never override this gate.
+  if (String(env.MT5_LIVE_TRADING_ENABLED || "false").toLowerCase() !== "true") {
+    return json({
+      status: "locked",
+      execution_enabled: false,
+      bridge_configured: Boolean(env.MT5_BRIDGE_URL && env.MT5_BRIDGE_SECRET),
+      order: { symbol, side, lots },
+      message: "Patwin AI live execution is locked. Complete broker synchronization, history reconciliation, persistent risk-ledger verification and explicit owner authorization first. No order was sent."
+    }, 423);
+  }
+
   if (!env.MT5_BRIDGE_URL || !env.MT5_BRIDGE_SECRET) {
     return json({
       status: "validated_not_executed",
@@ -202,7 +216,9 @@ export default {
         status: "online",
         chartScreenshotAnalysis: Boolean(env.GEMINI_API_KEY),
         geminiModel: env.GEMINI_MODEL || "gemini-2.5-flash",
-        mt5Execution: env.MT5_BRIDGE_URL && env.MT5_BRIDGE_SECRET ? "bridge_configured" : "not_configured"
+        mt5Execution: env.MT5_LIVE_TRADING_ENABLED === "true" ? "server_flag_enabled_backend_lock_still_applies" : "locked",
+        liveExecutionEnabled: false,
+        liveExecutionLock: "Backend execution remains locked pending verified persistent executor and broker reconciliation."
       });
     }
 

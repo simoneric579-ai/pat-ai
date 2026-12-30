@@ -119,6 +119,7 @@
       if(statusEl){statusEl.textContent="BROKER VERIFIED • EXECUTION LOCKED";statusEl.className="text-amber-300 font-bold";}
       if(detail)detail.textContent=(data.account.broker||"Headway")+" • "+(data.account.server||"MT5")+" • "+data.account.currency+" • Cash balance "+fmt(data.account.balance)+" • Credit bonus "+fmt(data.account.credit)+" • Equity "+fmt(data.account.equity)+" • Used margin "+fmt(data.account.margin)+" • Free margin "+fmt(data.account.freeMargin)+" • "+symbol+" bid "+data.quote.bid+" / ask "+data.quote.ask+" • "+(data.quote.fresh?"fresh broker tick":"STALE TICK");
       if($("flipBalance"))$("flipBalance").value=data.account.balance;
+      updateAdaptiveDailyTarget(Number(data.account.balance),String(data.account.currency||""));
     } catch(error) {
       if(statusEl){statusEl.textContent="NOT VERIFIED";statusEl.className="text-rose-300 font-bold";}
       if(detail)detail.textContent=error.message||"Configure METAAPI_TOKEN and METAAPI_ACCOUNT_ID in Cloudflare Worker secrets.";
@@ -203,6 +204,29 @@
     try { const v=JSON.parse(localStorage.getItem(GROWTH_KEY)||"null"); if(v&&Array.isArray(v.trades)&&Number.isFinite(v.balance))return v; } catch(_) {}
     return {balance:GROWTH_START,trades:[]};
   }
+  const TARGET_PREF_KEY = "patwin_flip_daily_target_pct_v1";
+  let verifiedTargetBalance = null, verifiedTargetCurrency = "";
+  function updateAdaptiveDailyTarget(balance, currency) {
+    if (!Number.isFinite(balance) || balance <= 0) return;
+    verifiedTargetBalance = balance; verifiedTargetCurrency = currency || "";
+    renderAdaptiveDailyTarget();
+  }
+  function renderAdaptiveDailyTarget() {
+    const rateEl=$("flipDailyTargetPct"),valueEl=$("flipDailyTargetValue"),basisEl=$("flipDailyTargetBasis"),noteEl=$("flipDailyTargetNote");
+    if(!valueEl||!basisEl)return;
+    const pct=Math.min(2,Math.max(0.1,Number(rateEl?.value)||2));
+    if(rateEl&&String(rateEl.value)!==String(pct))rateEl.value=String(pct);
+    try{localStorage.setItem(TARGET_PREF_KEY,String(pct));}catch(_){}
+    if(!Number.isFinite(verifiedTargetBalance)||verifiedTargetBalance<=0){valueEl.textContent="Waiting for verified broker balance";basisEl.textContent="No estimate from an unverified/manual balance.";return;}
+    const raw=verifiedTargetBalance*pct/100, target=Math.min(2000,raw), currency=verifiedTargetCurrency||"account currency";
+    valueEl.textContent=fmt(target)+" "+currency;
+    basisEl.textContent=fmt(pct)+"% of "+fmt(verifiedTargetBalance)+" "+currency+" cash balance";
+    if(noteEl)noteEl.textContent="Adaptive benchmark: "+fmt(target)+" "+currency+" per broker day. It scales with the verified cash balance and is capped at 2,000 "+currency+". A target is not guaranteed.";
+  }
+  function loadAdaptiveTargetPreference(){
+    try{const saved=Number(localStorage.getItem(TARGET_PREF_KEY));if(Number.isFinite(saved)&&saved>=0.1&&saved<=2&&$("flipDailyTargetPct"))$("flipDailyTargetPct").value=String(saved);}catch(_){}
+    renderAdaptiveDailyTarget();
+  }
   function renderGrowth() {
     const s=growthState(), pct=Math.max(0,Math.min(100,(s.balance/GROWTH_TARGET)*100));
     if($("flipGrowthProgress"))$("flipGrowthProgress").style.width=pct+"%";
@@ -232,6 +256,7 @@
     if (event.target.closest("#flipBrokerSizeBtn")) brokerSizePreview();
     if (event.target.closest("#flipGrowthRecordBtn")) recordGrowthResult();
     if (event.target.closest("#flipGrowthResetBtn")) resetGrowth();
+    if (event.target.closest("#flipDailyTargetPct")) renderAdaptiveDailyTarget();
   });
   document.addEventListener("change", event => {
     if (event.target.id === "flipSymbols") {
@@ -247,5 +272,6 @@
     }).catch(() => {});
     refreshBrokerStatus();
     renderGrowth();
+    loadAdaptiveTargetPreference();
   });
 })();

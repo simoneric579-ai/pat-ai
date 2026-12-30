@@ -100,7 +100,7 @@
     const output = $('newsIqOutput');
     if (!button || !output) return;
     button.disabled = true; button.textContent = 'Analyzing…';
-    output.textContent = 'Eric AI is checking the configured economic calendar and evaluating the event notes you supplied…';
+    output.textContent = 'Eric AI is evaluating the economic events, macro drivers and news notes independently of chart analysis…';
     try {
       const response = await nativeFetch('/api/news-iq', {
         method: 'POST', credentials: 'include',
@@ -118,7 +118,7 @@
       rows.push('CALENDAR STATUS: ' + (data.calendar_status || 'unverified'));
       rows.push('RISK: ' + (data.overall_risk_tier || 'Unverified') + (data.overall_volatility_score == null ? '' : ' (' + data.overall_volatility_score + '/100)'));
       rows.push('GUIDANCE: ' + (data.trading_guidance || 'Wait for verified data'));
-      rows.push('PREDICTED NEWS BIAS: ' + (data.predicted_signal || 'WAIT') + ' (macro bias only; confirm with live price action and S&D)');
+      rows.push('PREDICTED NEWS BIAS: ' + (data.predicted_signal || 'WAIT') + ' (independent macro/news forecast; not a technical trade signal)');
       if (data.calendar_error) rows.push('DATA NOTE: ' + data.calendar_error);
       if (Array.isArray(data.events) && data.events.length) {
         rows.push('', 'RELEVANT EVENTS:');
@@ -133,7 +133,7 @@
       output.textContent = rows.join('\n');
     } catch (error) {
       output.textContent = 'News IQ unavailable: ' + (error && error.message ? error.message : 'Unknown error') +
-        '\nCheck private access and the configured calendar / Gemini services. You can still open the Forex Factory calendar above.';
+        '\nCheck private access, the configured economic calendar and Gemini model access. No directional forecast is fabricated when the AI service is unavailable.';
     } finally {
       button.disabled = false; button.textContent = 'Run News IQ Analysis';
     }

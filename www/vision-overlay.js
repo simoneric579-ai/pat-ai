@@ -118,6 +118,7 @@
       rows.push('CALENDAR STATUS: ' + (data.calendar_status || 'unverified'));
       rows.push('RISK: ' + (data.overall_risk_tier || 'Unverified') + (data.overall_volatility_score == null ? '' : ' (' + data.overall_volatility_score + '/100)'));
       rows.push('GUIDANCE: ' + (data.trading_guidance || 'Wait for verified data'));
+      rows.push('PREDICTED NEWS BIAS: ' + (data.predicted_signal || 'WAIT') + ' (macro bias only; confirm with live price action and S&D)');
       if (data.calendar_error) rows.push('DATA NOTE: ' + data.calendar_error);
       if (Array.isArray(data.events) && data.events.length) {
         rows.push('', 'RELEVANT EVENTS:');

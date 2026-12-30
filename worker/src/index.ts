@@ -657,7 +657,7 @@ async function news(req:Request,env:Env){
  const {events,source,error:calendarError}=await fetchLiveEconomicEvents(env,currencies);
  const overallScore:number|null=events.length?Math.max(...events.map(e=>e.volatility_score)):null;
  const overallTier=overallScore===null?"Unverified":overallScore>=80?"Extreme":overallScore>=58?"High":overallScore>=32?"Moderate":"Low";
- const tradingGuidance=overallScore===null?"Calendar Unverified — Wait":overallScore>=80?"Stand Aside Around Release":overallScore>=55?"Tighten Risk / Await Sweep":"Trade Zones Normally";
+ const tradingGuidance=overallScore===null?"News evidence unavailable — WAIT":overallScore>=80?"Extreme event volatility — assess scenarios carefully":overallScore>=55?"High event volatility — expect elevated repricing risk":overallScore>=32?"Moderate event volatility — monitor macro developments":"Low scheduled-event volatility — broader macro drivers still apply";
  const prompt=[
   "ROLE: You are Eric AI News Intelligence, an independent macroeconomic and geopolitical news analyst. This module is NOT Anylaser and must NOT use Supply & Demand, chart patterns, technical indicators, order blocks, BOS/CHOCH, liquidity sweeps, volume profile or entry-zone rules to decide the news forecast.",
   "Selected instrument: "+symbol+". Determine its relevant exposure and transmission channels. For FX, assess both currencies and their relative outlook; for gold/silver, assess real yields, USD, central-bank demand, inflation expectations and risk sentiment; for oil/gas, assess supply, inventories, OPEC decisions, demand and geopolitics; for crypto, assess liquidity, regulation, risk appetite and relevant macro drivers.",

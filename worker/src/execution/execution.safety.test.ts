@@ -92,6 +92,32 @@ describe("pre-order risk gates", () => {
     if (!result.ok) expect(result.halt).toBe(true);
   });
 
+  it("blocks a second open position under the single-position account policy", () => {
+    const s = snapshot();
+    s.openPositions = [{ id: "existing-1", symbol: "EURUSD", volume: 0.01, type: "POSITION_TYPE_BUY" }];
+    const result = evaluatePreOrderGates({
+      side: "BUY", stopLoss: 99.9, takeProfit: 100.3,
+      requestedVolumeLots: 0.01, estimatedRequiredMarginUsc: 0.1,
+      snap: s, news: { healthy: true, blackoutActive: false }, policy: policy(),
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason).toContain("Maximum open positions");
+  });
+
+  it("blocks spreads above the 40-point execution ceiling", () => {
+    const s = snapshot();
+    s.price = { bid: 100, ask: 100.50, time: new Date() };
+    const p = policy();
+    p.maxSpreadPoints = 40;
+    const result = evaluatePreOrderGates({
+      side: "BUY", stopLoss: 99, takeProfit: 102,
+      requestedVolumeLots: 0.01, estimatedRequiredMarginUsc: 0.1,
+      snap: s, news: { healthy: true, blackoutActive: false }, policy: p,
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason).toContain("Spread too wide");
+  });
+
   it("fails closed when the calendar feed is unavailable", () => {
     const result = evaluatePreOrderGates({
       side: "BUY", stopLoss: 99.9, takeProfit: 100.3,

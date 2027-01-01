@@ -325,6 +325,7 @@ async function sd(req:Request,env:Env){
  const directionValid=side==="BUY"?stop>0&&stop<entry&&tp>entry:side==="SELL"?stop>entry&&tp<entry:false;
  const rr=directionValid&&Math.abs(entry-stop)>0?Math.abs(tp-entry)/Math.abs(entry-stop):0;
  const entryInsideZone=!!alignedZone&&entry>=zlo-atrNow*.15&&entry<=zhi+atrNow*.15;
+ const stopBeyondDistal=!!alignedZone&&(side==="BUY"?stop<Math.min(Number(alignedZone.proximal_price),Number(alignedZone.distal_price)):side==="SELL"?stop>Math.max(Number(alignedZone.proximal_price),Number(alignedZone.distal_price)):false);
  const htfTrend=(rows:any[])=>marketStructureEvidence(rows).bias;
  const h1Bias=htfTrend(higher.H1),h4Bias=htfTrend(higher.H4),m15Bias=htfTrend(higher.M15),m5Bias=htfTrend(higher.M5);
  const institutionalTimeframesReady=["H4","H1","M15","M5"].every(name=>timeframeFetchStatus[name]?.status==="verified");
@@ -340,7 +341,7 @@ async function sd(req:Request,env:Env){
  const m5TriggerConfirmed=m5Sweep&&m5Displacement;
  const localStructureAligned=side==="BUY"?entryStructure.bias==="bullish"||entryStructure.bos?.direction==="bullish":side==="SELL"?entryStructure.bias==="bearish"||entryStructure.bos?.direction==="bearish":false;
  const liquidityConfirmed=mode==="standard"||(m5TriggerConfirmed&&recentSweep&&postSweepDisplacement);
- const aiExecutionEvidenceScore=(alignedZone?25:0)+(entryInsideZone?20:0)+(directionValid?15:0)+(rr>=2.5?20:0)+(deterministicZoneScan.setup_status==="CONFIRMED"?20:0);d.ai_execution_evidence_score=aiExecutionEvidenceScore;d.evidence_score=aiExecutionEvidenceScore;d.confidence=Math.min(Math.max(0,Math.min(100,Number(d.confidence)||0)),aiExecutionEvidenceScore);const setupQualified=side!=="WAIT"&&d.confidence>=65&&!!alignedZone&&entryInsideZone&&directionValid&&rr>=2.5&&entry>=lo&&entry<=hi&&deterministicZoneScan.setup_status==="CONFIRMED";
+ const aiExecutionEvidenceScore=(alignedZone?20:0)+(entryInsideZone?20:0)+(directionValid?10:0)+(stopBeyondDistal?10:0)+(rr>=2.5?20:0)+(deterministicZoneScan.setup_status==="CONFIRMED"?20:0);d.ai_execution_evidence_score=aiExecutionEvidenceScore;d.evidence_score=aiExecutionEvidenceScore;d.confidence=Math.min(Math.max(0,Math.min(100,Number(d.confidence)||0)),aiExecutionEvidenceScore);const setupQualified=side!=="WAIT"&&d.confidence>=65&&!!alignedZone&&entryInsideZone&&directionValid&&stopBeyondDistal&&rr>=2.5&&entry>=lo&&entry<=hi&&deterministicZoneScan.setup_status==="CONFIRMED";
  const qualified=setupQualified&&nearZone;
  d.analysis_mode=mode;
  const aiTradeReasons=Array.isArray(d.why_we_take_trade)?d.why_we_take_trade.filter((x:any)=>typeof x==="string"):[];
@@ -884,11 +885,11 @@ function scanLiveSupplyDemand(rows:LiveCandle[],price:number,symbol:string,tf:st
    const up=Math.max(...departure.map(x=>x.close))-baseHigh,down=baseLow-Math.min(...departure.map(x=>x.close));
    const upBodies=departure.filter(x=>x.close>x.open).length,downBodies=departure.filter(x=>x.close<x.open).length;
    let z:any=null;
-   if(up>=baseAtr*1.15&&upBodies>=2)z={type:"demand",pattern:base.every(x=>x.close>=x.open)?"RBR":"DBR",proximal:bodyHigh,distal:baseLow};
-   if(down>=baseAtr*1.15&&downBodies>=2&&(!z||down>up))z={type:"supply",pattern:base.every(x=>x.close<=x.open)?"DBD":"RBD",proximal:bodyLow,distal:baseHigh};
+   if(up>=baseAtr*1.15&&upBodies>=2)z={type:"demand",pattern:bars[start-1]!.close>bars[start-1]!.open?"RBR":"DBR",proximal:bodyHigh,distal:baseLow};
+   if(down>=baseAtr*1.15&&downBodies>=2&&(!z||down>up))z={type:"supply",pattern:bars[start-1]!.close>bars[start-1]!.open?"RBD":"DBD",proximal:bodyLow,distal:baseHigh};
    if(!z){rejectionCounts.weak_or_missing_departure++;continue;}
    const lo=Math.min(z.proximal,z.distal),hi=Math.max(z.proximal,z.distal);
-   const priorTouches=bars.slice(departEnd+1,bars.length-1).filter(x=>x.high>=lo&&x.low<=hi).length;
+   const postDeparture=bars.slice(departEnd+1,bars.length-1);let priorTouches=0,wasInsideZone=false;for(const candle of postDeparture){const insideZone=candle.high>=lo&&candle.low<=hi;if(insideZone&&!wasInsideZone)priorTouches++;wasInsideZone=insideZone;}
    if(priorTouches>1){rejectionCounts.mitigated++;continue;}
    const lastClosedTouch=last.high>=lo&&last.low<=hi;
    const formingTouches=!!forming&&forming.high>=lo&&forming.low<=hi;

@@ -1115,7 +1115,43 @@
         if (vols[i] <= vols[i-1] && vols[i] <= vols[i+1] && vols[i] <= totalVol * 0.025) nodes.push({type:'LVN',price:minP+(i+.5)*step,volume:vols[i]});
       }
       return { minP, maxP, step, vols, maxBinVol: Math.max(...vols, 1), totalVol, candleCount: rows.length,
-        poc:minP+(pocIdx+.5)*step, vah:minP+(hi+1)*step, val:minP+lo*step, hvn:nodes.filter(n=>n.type==='HVN'), lvn:nodes.filter(n=>n.type==='LVN'), source:'provider_volume' };
+        poc:minP+(pocIdx+.5)*step, vah:minP+(hi+1)*step, val:minP+lo*step, hvn:nodes.filter(n=>n.type==='HVN'), lvn:nodes.filter(n=>n.type==='LVN'), source: rows.some(c => c.volumeSource === 'deriv_tick_activity') ? 'deriv_tick_activity_proxy' : 'provider_volume' };
+    }
+
+    // AMD context: compressed range -> liquidity manipulation -> displacement/distribution.
+    // These labels are OHLC hypotheses and never gate standard Supply & Demand zones.
+    function detectAMDState(candles) {
+      const bars = Array.isArray(candles) ? candles.slice(-100) : [];
+      const empty = { status:'insufficient_data', phase:'UNCONFIRMED', confidence:0, rangeHigh:null, rangeLow:null, manipulation:null, distribution:null, evidence:[], note:'At least 30 closed candles are required.' };
+      if (bars.length < 30) return empty;
+      const tr = [];
+      for (let i=Math.max(1,bars.length-14);i<bars.length;i++) {
+        const x=bars[i],p=bars[i-1];
+        tr.push(Math.max(x.high-x.low,Math.abs(x.high-p.close),Math.abs(x.low-p.close)));
+      }
+      const atr=tr.reduce((a,b)=>a+b,0)/Math.max(1,tr.length);
+      if (!(atr>0)) return {...empty,note:'ATR unavailable.'};
+      const rangeBars=bars.slice(-30,-8),rangeHigh=Math.max(...rangeBars.map(x=>x.high)),rangeLow=Math.min(...rangeBars.map(x=>x.low));
+      const compressed=(rangeHigh-rangeLow)/atr<=8,evidence=[];
+      if(compressed)evidence.push('Compressed prior range: accumulation candidate.');
+      let manipulation=null;
+      for(let i=Math.max(22,bars.length-8);i<bars.length;i++){
+        const x=bars[i];
+        if(x.high>rangeHigh+atr*.06&&x.close<rangeHigh)manipulation={side:'buy-side',direction:'bearish',index:i,level:rangeHigh,reclaimed:true};
+        if(x.low<rangeLow-atr*.06&&x.close>rangeLow&&(!manipulation||i>manipulation.index))manipulation={side:'sell-side',direction:'bullish',index:i,level:rangeLow,reclaimed:true};
+      }
+      let distribution=null;
+      if(manipulation){
+        evidence.push(manipulation.side+' range sweep reclaimed: manipulation candidate.');
+        for(let i=manipulation.index+1;i<Math.min(bars.length,manipulation.index+5);i++){
+          const x=bars[i],body=Math.abs(x.close-x.open),correct=manipulation.direction==='bearish'?x.close<x.open:x.close>x.open;
+          if(correct&&body>=atr*.55){distribution={direction:manipulation.direction,index:i,bodyAtr:Number((body/atr).toFixed(2))};break;}
+        }
+      }
+      const phase=distribution?'DISTRIBUTION':manipulation?'MANIPULATION':compressed?'ACCUMULATION':'UNCONFIRMED';
+      if(distribution)evidence.push('Opposite displacement followed the manipulation sweep: distribution candidate.');
+      if(!compressed&&!manipulation)evidence.push('No compressed range or recent range sweep detected.');
+      return {status:'evaluated',phase,confidence:distribution?82:manipulation?68:compressed?55:25,rangeHigh,rangeLow,rangeAtr:Number(((rangeHigh-rangeLow)/atr).toFixed(2)),manipulation,distribution,evidence,note:'OHLC-derived AMD context, not proof of institutional intent or a trade confirmation rule.'};
     }
 
     // Liquidity intelligence from OHLC structure. Detects pools, wick sweeps,
@@ -1204,6 +1240,7 @@
       // Standard Supply & Demand Base -> Impulse Detection
       // Liquidity events are derived once from the same completed OHLC history.
       const liquidity = detectLiquidityMap(candles);
+      const amd = detectAMDState(candles);
       const liquidityOffset = n - Math.min(120, n);
       const zones = [];
       let zid = 1;
@@ -1378,7 +1415,7 @@
       }
 
       const marketRead = `${trendUp ? 'EMA20 is above EMA50, indicating bullish short-term pressure' : 'EMA20 is below EMA50, indicating bearish short-term pressure'}. RSI is ${rsi.toFixed(1)} (${rsi >= 70 ? 'overbought' : rsi <= 30 ? 'oversold' : 'mid-range'}). Structure is ${ms.stateLabel}; order-flow proxy is ${of.divergence}${of.absorption ? ' with possible absorption' : ''}.`;
-      return { pair, curPrice: candles[n - 1].close, curAtr, rsi, ema20, ema50, trendUp, ms, pa, recentPa, of, vp, liquidity, marketRead, fvgs: fvgs.slice(-8), zones: zones.slice(0, 10), bestDemand, bestSupply, setup };
+      return { pair, curPrice: candles[n - 1].close, curAtr, rsi, ema20, ema50, trendUp, ms, pa, recentPa, of, vp, liquidity, amd, marketRead, fvgs: fvgs.slice(-8), zones: zones.slice(0, 10), bestDemand, bestSupply, setup };
     }
 
     // ==================== DERIV MARKET DISCOVERY + LIVE OHLC ====================
@@ -1414,7 +1451,10 @@
       if (!rows || !rows.length) return;
       const priorBar = rows[rows.length - 1];
       const bar = { time: epoch * 1000, open: Number(raw.open), high: Number(raw.high), low: Number(raw.low), close: Number(raw.close),
-        vol: priorBar && priorBar.time === epoch * 1000 ? (Number(priorBar.vol) || 0) : 0 };
+        // Deriv OHLC subscription updates arrive as ticks. Count updates as tick activity,
+        // not traded volume; the POC label preserves this distinction.
+        vol: priorBar && priorBar.time === epoch * 1000 ? (Number(priorBar.vol) || 0) + 1 : 1,
+        volumeSource: 'deriv_tick_activity' };
       if (!Number.isFinite(bar.time) || ![bar.open,bar.high,bar.low,bar.close].every(Number.isFinite)) return;
       const last = rows[rows.length - 1]; let openedNew = false;
       if (bar.time === last.time) Object.assign(last, bar);
@@ -1436,11 +1476,28 @@
       if (state.feedSource === 'deriv') {
         const derivSymbol = m?.derivSymbol || window.PatwinDerivFeed.symbolForPair(pair);
         if (!derivSymbol) throw new Error(pair + ' is not currently available in Deriv active symbols.');
-        const result = await window.PatwinDerivFeed.getCandles(derivSymbol, DERIV_GRANULARITY[tf] || 3600, Math.max(140, limit), raw => applyDerivCandle(pair, tf, raw), subscribe);
+        const granularity = DERIV_GRANULARITY[tf] || 3600;
+        const result = await window.PatwinDerivFeed.getCandles(derivSymbol, granularity, Math.max(140, limit), raw => applyDerivCandle(pair, tf, raw), subscribe);
         const rows = result.candles.map((c, i) => ({ time: Number(c.open_time ?? c.epoch) * 1000, open: Number(c.open), high: Number(c.high), low: Number(c.low), close: Number(c.close), vol: Number(c.volume) || 0, idx: i })).filter(c => Number.isFinite(c.time) && [c.open,c.high,c.low,c.close].every(Number.isFinite) && c.high >= Math.max(c.open,c.close,c.low) && c.low <= Math.min(c.open,c.close));
         if (rows.length < 30) throw new Error('Deriv returned fewer than 30 valid historical candles for ' + pair + '.');
-        // Standard Volume Profile uses only volume supplied by the broker/feed.
-        // Deriv OHLC candles without volume remain unavailable; no tick-count proxy is substituted.
+        // Backfill candle tick counts from Deriv time-and-sales. This is observed tick
+        // activity, not centralized traded volume or bid/ask delta.
+        try {
+          const activity = await window.PatwinDerivFeed.getTickActivity(derivSymbol, 5000);
+          const counts = new Map();
+          (Array.isArray(activity.times) ? activity.times : []).forEach(stamp => {
+            const seconds = Number(stamp);
+            if (!Number.isFinite(seconds)) return;
+            const bucket = Math.floor(seconds / granularity) * granularity * 1000;
+            counts.set(bucket, (counts.get(bucket) || 0) + 1);
+          });
+          rows.forEach(row => {
+            const count = counts.get(row.time) || 0;
+            if (count > 0) { row.vol = count; row.volumeSource = 'deriv_tick_activity'; }
+          });
+        } catch (activityError) {
+          console.warn('Deriv tick activity history unavailable; POC remains unavailable until measured tick counts arrive.', activityError);
+        }
         return { origin: 'LIVE_DERIV', feedStatus: 'live', source: 'Deriv WebSocket • ' + derivSymbol, asOf: new Date(rows[rows.length - 1].time).toISOString(), candles: rows };
       }
       if (state.feedSource === 'worker' && state.workerUrl) {
@@ -1650,6 +1707,12 @@
       });
       if (!lines.length) lines.push('No clear recent liquidity event is detected in the available candles. The engine is monitoring swing highs/lows, equal-high/equal-low pools and failed breakouts.');
       lines.push(liq.note || 'Liquidity events are inferred from OHLC price action; actual resting orders and participant intent are not visible in candle data.');
+      const amd = a.amd || {phase:'UNCONFIRMED',evidence:[],note:'AMD unavailable.'};
+      lines.push('AMD PHASE: ' + amd.phase + (amd.confidence ? ' • context confidence ' + amd.confidence + '/100' : '') + '.');
+      (amd.evidence || []).forEach(x => lines.push('AMD: ' + x));
+      if (amd.rangeHigh != null && amd.rangeLow != null) lines.push('AMD dealing range: ' + fmt(amd.rangeLow) + ' – ' + fmt(amd.rangeHigh) + '.');
+      if (a.vp) lines.push('VOLUME PROFILE: POC ' + fmt(a.vp.poc) + ' • VAH ' + fmt(a.vp.vah) + ' • VAL ' + fmt(a.vp.val) + ' (' + (a.vp.source === 'deriv_tick_activity_proxy' ? 'Deriv tick-activity proxy' : 'provider volume') + ').');
+      else lines.push('VOLUME PROFILE: POC unavailable because this candle history has no reliable volume/tick-activity counts. No volume is fabricated.');
       const liquidityText = 'LIQUIDITY INTELLIGENCE\n' + lines.join('\n');
       const marketLines = [a.marketRead || 'Market context is still being evaluated.'];
       marketLines.push('Current price: ' + fmt(a.curPrice) + '. Structure: ' + (a.ms?.stateLabel || 'unavailable') + ' (' + (a.ms?.bias || 'NEUTRAL') + ').');

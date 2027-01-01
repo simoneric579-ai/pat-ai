@@ -246,7 +246,8 @@
             <div class="flex flex-wrap items-center gap-1">
               <button data-overlay="sd" class="overlay-btn px-2 py-1 rounded text-[10px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">S&amp;D</button>
               <button data-overlay="fvg" class="overlay-btn px-2 py-1 rounded text-[10px] font-medium bg-violet-500/15 text-violet-300 border border-violet-500/30">FVG</button>
-              <button data-overlay="liq" class="overlay-btn px-2 py-1 rounded text-[10px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30">EQH/EQL</button>
+              <button data-overlay="liq" class="overlay-btn px-2 py-1 rounded text-[10px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30">Liquidity / Traps</button>
+              <button data-overlay="amd" class="overlay-btn px-2 py-1 rounded text-[10px] font-medium bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-500/30">AMD</button>
               <button data-overlay="pa" class="overlay-btn px-2 py-1 rounded text-[10px] font-medium bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">PA Signals</button>
               <button data-overlay="plan" class="overlay-btn px-2 py-1 rounded text-[10px] font-medium bg-sky-500/15 text-sky-300 border border-sky-500/30">Setup</button>
               <button data-overlay="vp" class="overlay-btn px-2 py-1 rounded text-[10px] font-medium bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-500/30">Vol Profile</button>
@@ -852,7 +853,7 @@
       pair: 'XAU/USD', tf: 'H1', feedSource: 'deriv', twelveKey: '', workerUrl: DEFAULT_WORKER_URL, workerSessionToken: '', newsBufferMin: 30,
       dataOrigin: 'INIT', candles: [], htfCandles: [], analysis: null, htfAnalysis: null,
       selectedZoneId: null, zoneFilter: 'ALL', signalFilter: 'all', signals: [],
-      overlays: { sd: true, fvg: true, liq: true, pa: true, plan: true, vp: true, ema: false }, liquidityMode: 'combined',
+      overlays: { sd: true, fvg: true, liq: true, amd: true, pa: true, plan: true, vp: true, ema: false }, liquidityMode: 'combined',
       vpRange: null, vpRangePending: null,
       viewCount: 85, viewOffset: 0, priceScaleZoom: 1, priceScaleShift: 0, isPriceScaleDragging: false, dragStartY: 0, dragStartPriceShift: 0, isChartMaximized: false, isDragging: false, dragStartX: 0, dragStartOffset: 0, chartType: 'candles', drawingTool: 'cursor', drawings: [], pendingTrendPoint: null, chartTransform: null, ws: null, plan: 'pro', supaUrl: '',
       hoverIdx: -1, hoverY: -1, equityChart: null, cvdChart: null, uploadedImageDataUrl: null, dataSource: '', lastAiReply: '', ttsAudio: null, ttsVoice: '', ttsRate: 0.96, voiceRequestId: 0,
@@ -1415,7 +1416,7 @@
       }
 
       const marketRead = `${trendUp ? 'EMA20 is above EMA50, indicating bullish short-term pressure' : 'EMA20 is below EMA50, indicating bearish short-term pressure'}. RSI is ${rsi.toFixed(1)} (${rsi >= 70 ? 'overbought' : rsi <= 30 ? 'oversold' : 'mid-range'}). Structure is ${ms.stateLabel}; order-flow proxy is ${of.divergence}${of.absorption ? ' with possible absorption' : ''}.`;
-      return { pair, curPrice: candles[n - 1].close, curAtr, rsi, ema20, ema50, trendUp, ms, pa, recentPa, of, vp, liquidity, amd, marketRead, fvgs: fvgs.slice(-8), zones: zones.slice(0, 10), bestDemand, bestSupply, setup };
+      return { pair, curPrice: candles[n - 1].close, curAtr, rsi, ema20, ema50, trendUp, ms, pa, recentPa, of, vp, liquidity, liquidityOffset: n - Math.min(120, n), amd, amdOffset: n - Math.min(100, n), analysisCandleCount: n, marketRead, fvgs: fvgs.slice(-8), zones: zones.slice(0, 10), bestDemand, bestSupply, setup };
     }
 
     // ==================== DERIV MARKET DISCOVERY + LIVE OHLC ====================
@@ -1828,6 +1829,9 @@
 
       ctx.fillStyle = '#05080f'; ctx.fillRect(0, 0, W, H);
       let minP = Math.min(...data.map(c => c.low)), maxP = Math.max(...data.map(c => c.high));
+      if (state.overlays.amd && a?.amd?.rangeHigh != null && a?.amd?.rangeLow != null) {
+        minP = Math.min(minP, a.amd.rangeLow); maxP = Math.max(maxP, a.amd.rangeHigh);
+      }
       if (state.overlays.plan && a?.setup) { minP = Math.min(minP, a.setup.sl); maxP = Math.max(maxP, a.setup.sl, a.setup.tp1); }
       const pp = (maxP - minP) * 0.08 || 1; minP -= pp; maxP += pp;
       const autoRange = Math.max(maxP - minP, 1e-8), center = (minP + maxP) / 2 + (state.priceScaleShift || 0) * autoRange;
@@ -2067,7 +2071,7 @@
 
       // Liquidity stays visible as compact dots; only the latest key events get text labels.
       if (state.overlays.liq && a?.liquidity) {
-        const tailStart = Math.max(0, state.candles.length - 120);
+        const tailStart = Number.isFinite(a.liquidityOffset) ? a.liquidityOffset : Math.max(0, state.candles.length - 120);
         const drawLiquidityDot = (idx, price, label, color, above = true, showLabel = false) => {
           const li = tailStart + idx - offset;
           if (li < 0 || li >= data.length || !Number.isFinite(price)) return;
@@ -2092,11 +2096,47 @@
         const sweeps = a.liquidity.sweeps || [];
         sweeps.forEach((x, i) => {
           const label = x.side.startsWith('buy') ? 'BSL SWEEP' : 'SSL SWEEP';
-          drawLiquidityDot(x.index, x.wick, label, x.side.startsWith('buy') ? '#fb7185' : '#34d399', x.side.startsWith('buy'), i === sweeps.length - 1);
+          drawLiquidityDot(x.index, x.level, label, x.side.startsWith('buy') ? '#fb7185' : '#34d399', x.side.startsWith('buy'), true);
         });
         (a.liquidity.traps || []).forEach(x => {
-          drawLiquidityDot(x.index, x.wick, '', '#c084fc', x.side.startsWith('buy'));
+          const label = x.classification === 'bearish_liquidity_trap' ? 'BEAR TRAP' : 'BULL TRAP';
+          drawLiquidityDot(x.index, x.level, label, '#c084fc', x.side.startsWith('buy'), true);
         });
+      }
+
+      // AMD chart overlays: dealing range, sweep/manipulation and displacement markers.
+      if (state.overlays.amd && a?.amd) {
+        const amd = a.amd, amdBase = Number.isFinite(a.amdOffset) ? a.amdOffset : Math.max(0, a.analysisCandleCount - 100);
+        const drawAmdLevel = (price, label, color) => {
+          if (!Number.isFinite(price)) return;
+          const y = yOf(price); if (y < pad.top - 2 || y > pad.top + plotH + 2) return;
+          ctx.save(); ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.25; ctx.setLineDash([6, 4]);
+          ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(W - pad.right, y); ctx.stroke(); ctx.setLineDash([]);
+          ctx.font = 'bold 9px Inter, sans-serif'; ctx.fillText(label + ' ' + fmtPrice(price), pad.left + 5, Math.max(pad.top + 10, y - 4)); ctx.restore();
+        };
+        if (amd.rangeHigh != null && amd.rangeLow != null) {
+          drawAmdLevel(amd.rangeHigh, 'AMD RANGE HIGH', '#c084fc');
+          drawAmdLevel(amd.rangeLow, 'AMD RANGE LOW', '#c084fc');
+        }
+        const drawAmdMarker = (event, label, color, above) => {
+          if (!event || !Number.isFinite(event.index)) return;
+          const globalIndex = amdBase + event.index, local = globalIndex - offset;
+          if (local < 0 || local >= data.length) return;
+          const candle = data[local], price = Number.isFinite(event.level) ? event.level : (above ? candle.high : candle.low);
+          const x = pad.left + local * stepX + stepX / 2, y = yOf(price);
+          if (y < pad.top - 2 || y > pad.top + plotH + 2) return;
+          ctx.save(); ctx.fillStyle = color; ctx.strokeStyle = '#05080f'; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(x, y, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.font = 'bold 8px Inter, sans-serif'; const w = ctx.measureText(label).width;
+          const tx = Math.max(pad.left + 2, Math.min(W - pad.right - w - 8, x - w / 2));
+          const ty = Math.max(pad.top + 11, Math.min(pad.top + plotH - 3, y + (above ? -10 : 16)));
+          ctx.fillStyle = 'rgba(5,8,15,0.9)'; ctx.fillRect(tx - 3, ty - 9, w + 6, 13);
+          ctx.fillStyle = color; ctx.fillText(label, tx, ty); ctx.restore();
+        };
+        drawAmdMarker(amd.manipulation, 'AMD MANIPULATION', '#f59e0b', amd.manipulation?.direction === 'bearish');
+        drawAmdMarker(amd.distribution, 'AMD DISTRIBUTION', '#22d3ee', amd.distribution?.direction === 'bearish');
+        ctx.save(); ctx.fillStyle = '#e9d5ff'; ctx.font = 'bold 9px Inter, sans-serif';
+        ctx.fillText('AMD ' + String(amd.phase || 'UNCONFIRMED'), pad.left + 5, pad.top + 13); ctx.restore();
       }
 
       // Price Action Markers

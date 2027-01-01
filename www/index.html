@@ -2513,6 +2513,7 @@
       if (role === 'ai') state.lastAiReply = text;
     }
 
+    // Eric chat v2: keep context, call Gemini for every question, and never disguise a fallback as an AI answer.
     async function askAnalyst(q, extraTimeframes = null) {
       q = String(q || '').trim();
       if (!q || state.analystBusy) return;

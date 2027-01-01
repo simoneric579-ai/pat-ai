@@ -1616,15 +1616,23 @@ if(u.pathname==="/api/signal-latest"&&request.method==="GET"){
 }
 const access=await privateAccess(request,env);if(access)return access;
 if(u.pathname.startsWith("/api/mt5/lifecycle/")||u.pathname.startsWith("/api/mt5/controller/")){
- const supplied=request.headers.get("X-Execution-Secret")||"";
- if(!env.MT5_EXECUTION_SECRET||!timingSafeEqualStr(supplied,env.MT5_EXECUTION_SECRET))return json({error:"Owner execution authorization required."},401);
- const stub=getControllerStub(env);
- if(!stub)return json({error:"MT5_CONTROLLER Durable Object binding is unavailable."},503);
- const prefix=u.pathname.startsWith("/api/mt5/controller/")?"/api/mt5/controller":"/api/mt5/lifecycle";
+ const isController=u.pathname.startsWith("/api/mt5/controller/");
+ const prefix=isController?"/api/mt5/controller":"/api/mt5/lifecycle";
  const action=u.pathname.slice(prefix.length);
  const allowed=["/status","/arm","/disarm","/reserve","/update-order"];
  if(!allowed.includes(action))return json({error:"Unknown controller action."},404);
- if((action==="/status"&&request.method!=="GET")||(action!=="/status"&&request.method!=="POST"))return json({error:"Method not allowed."},405);
+ // The private site session is the owner identity for the mobile status/arm/disarm screen.
+ // Keep the separate execution secret on lifecycle reservation and mutation endpoints;
+ // never require or embed that secret in the Android APK.
+ const ownerUiAction=isController&&(action==="/status"||action==="/arm"||action==="/disarm");
+ if(!ownerUiAction){
+  const supplied=request.headers.get("X-Execution-Secret")||"";
+  if(!env.MT5_EXECUTION_SECRET||!timingSafeEqualStr(supplied,env.MT5_EXECUTION_SECRET))return json({error:"Owner execution authorization required."},401);
+ }
+ const methodOk=(action==="/status"&&request.method==="GET")||(action!=="/status"&&request.method==="POST");
+ if(!methodOk)return json({error:"Method not allowed."},405);
+ const stub=getControllerStub(env);
+ if(!stub)return json({error:"MT5_CONTROLLER Durable Object binding is unavailable."},503);
  const body=request.method==="POST"?(await request.text())||"{}":undefined;
  const forwarded=new Request("https://mt5-controller"+action,{method:request.method,headers:{"Content-Type":"application/json"},body});
  return await stub.fetch(forwarded);

@@ -3,6 +3,7 @@ import { analyzeMarketIntelligence, analyzeInstitutionalStructure, analyzeInstit
 import { evaluateInstitutionalZoneFramework } from "./institutional-zones";
 import { detectAnyLaserZones } from "./anylaser-engine";
 import { analyzeH4M15 } from "./mtf-analysis";
+import { applyEricGeminiDecision } from "./eric-gemini";
 import { oandaMarket } from "./oanda-market";
 import { mt5BridgeMarket } from "./mt5-bridge";
 import { flipModeRoute, twelveTickStream } from "./flip-mode";
@@ -1199,8 +1200,12 @@ async function mt5HtfM15Analysis(req:Request,env:Env){
  const h4Structure=analyzeInstitutionalStructure(h4Rows as any);
  const h4Bias=String((h4Structure as any)?.bias||"unknown").toLowerCase();
  const normalizedBias=h4Bias==="bullish"||h4Bias==="bearish"?h4Bias:"range_or_transition";
- const result=analyzeH4M15({symbol,currentPrice:Number(quote.price),h4Bias:normalizedBias as any,m15Candles:m15Rows,minZoneScore:minScoreRaw});
- return json({...result,generated_at_utc:new Date().toISOString(),market_data:{source:quote.source,h4_count:h4.length,m15_count:m15.length,h4_last_candle:h4.at(-1)?.datetime,m15_last_candle:m15.at(-1)?.datetime,quote_timestamp:quote.timestamp},policy:"Read-only analysis. Standard Anylaser Supply & Demand is primary; H4 is a directional filter. Supporting institutional concepts are not mandatory trade confirmations. No broker order can be submitted from this route."});
+ const deterministic=analyzeH4M15({symbol,currentPrice:Number(quote.price),h4Bias:normalizedBias as any,m15Candles:m15Rows,minZoneScore:minScoreRaw});
+ const currencyMap:Record<string,string[]>={XAUUSD:["USD"],EURUSD:["EUR","USD"],GBPUSD:["GBP","USD"],USDJPY:["USD","JPY"],BTCUSD:["USD"]};
+ const newsFeed=await fetchLiveEconomicEvents(env,currencyMap[symbol]||["USD"]);
+ const newsContext=newsFeed.events.length?newsFeed.events.map(e=>({title:e.title,currency:e.currency,impact:e.impact,minutes_from_now:e.minutes_from_now,risk_tier:e.risk_tier,actual:e.actual,estimate:e.estimate})).map(e=>e.impact==="High"&&Math.abs(e.minutes_from_now)<=60?"HIGH IMPACT event within 60 minutes: "+JSON.stringify(e):JSON.stringify(e)).join("\n"):"News IQ unavailable; source="+newsFeed.source+"; "+(newsFeed.error||"No verified events returned.");
+ const result=await applyEricGeminiDecision(env,deterministic,newsContext);
+ return json({...result,generated_at_utc:new Date().toISOString(),market_data:{source:quote.source,h4_count:h4.length,m15_count:m15.length,h4_last_candle:h4.at(-1)?.datetime,m15_last_candle:m15.at(-1)?.datetime,quote_timestamp:quote.timestamp,news_source:newsFeed.source,news_event_count:newsFeed.events.length},decision_engine:"Gemini Eric AI replacing deterministic BUY/SELL decision; standard Anylaser S&D detector remains the zone evidence source.",policy:"Read-only analysis. Standard Anylaser Supply & Demand zones are detected first; Gemini Eric AI makes the BUY/SELL/WAIT decision. H4 direction, zone score >=75, zone proximity, valid stop beyond distal edge and minimum 1:2.5 reward/risk are independently enforced. Supporting institutional concepts are not mandatory trade confirmations. No broker order can be submitted from this route."});
 }
 
 async function executeMetaApiTrade(req:Request,env:Env){return await executeControlledTrade(req,env);}

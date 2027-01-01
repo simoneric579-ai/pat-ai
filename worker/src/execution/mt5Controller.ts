@@ -9,6 +9,7 @@ export interface ReserveOrderRequest {
   stopLoss: number;
   takeProfit: number;
   clientId: string;
+  activationNonce: string;
 }
 export interface ReserveOrderResponse {
   allowed: boolean;
@@ -74,6 +75,7 @@ export class MT5ControllerDO implements DurableObject {
     if (!req || typeof req !== "object" ||
       typeof req.idempotencyKey !== "string" || !/^[A-Za-z0-9._:-]{8,128}$/.test(req.idempotencyKey) ||
       typeof req.clientId !== "string" || !req.clientId.trim() || req.clientId.length > 128 ||
+      typeof req.activationNonce !== "string" || req.activationNonce.length < 16 ||
       typeof req.symbol !== "string" || !/^[A-Za-z0-9._-]{3,20}$/.test(req.symbol) ||
       !["BUY", "SELL"].includes(req.side) ||
       ![req.requestedVolume, req.entry, req.stopLoss, req.takeProfit].every((n) => Number.isFinite(n) && n > 0) ||
@@ -89,6 +91,7 @@ export class MT5ControllerDO implements DurableObject {
         if (arm) await txn.delete(ARM_KEY);
         return { response: { allowed: false, reason: "Owner activation required or lease expired." } as ReserveOrderResponse, status: 428 };
       }
+      if (req.activationNonce !== arm.nonce) return { response: { allowed: false, reason: "Activation lease nonce is invalid or stale." } as ReserveOrderResponse, status: 403 };
       const symbol = req.symbol.toUpperCase();
       if (arm.allowedSymbols?.length && !arm.allowedSymbols.includes(symbol)) {
         return { response: { allowed: false, reason: `Symbol ${symbol} is not in the owner allowlist.` } as ReserveOrderResponse, status: 403 };

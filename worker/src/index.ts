@@ -1169,7 +1169,7 @@ async function mt5HtfM15Analysis(req:Request,env:Env){
  if(!/^[A-Z0-9._-]{3,24}$/.test(symbol))return json({error:"Invalid symbol."},400);
  const minScoreRaw=body.min_zone_score===undefined?75:Number(body.min_zone_score);
  if(!Number.isFinite(minScoreRaw)||minScoreRaw<50||minScoreRaw>95)return json({error:"min_zone_score must be between 50 and 95."},400);
- let h4:LiveCandleSet,m15:LiveCandleSet,quote:any;
+ let h4:LiveCandleSet=[] as LiveCandleSet,m15:LiveCandleSet=[] as LiveCandleSet,quote:any=null;
  try{
   [h4,m15,quote]=await Promise.all([
    fetchLiveCandles(env,symbol,"4h",250,true),

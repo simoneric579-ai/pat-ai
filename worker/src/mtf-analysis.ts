@@ -1,4 +1,5 @@
 import { detectAnyLaserZones, type AnyLaserCandle, type AnyLaserZone } from "./anylaser-engine";
+import { analyzeAMDState, computeAnyLaserVolumeProfile, detectLiquidityTraps } from "./anylaser-intelligence";
 
 export type HtfBias = "bullish" | "bearish" | "range_or_transition" | "unknown";
 
@@ -17,6 +18,9 @@ export interface HtfM15Analysis {
   htfBias: HtfBias;
   htfGate: { allowed: boolean; reason: string };
   m15Snapshot: { status: "evaluated"; zonesDetected: number; qualifyingZones: AnyLaserZone[] };
+  amd: ReturnType<typeof analyzeAMDState>;
+  liquidity_traps: ReturnType<typeof detectLiquidityTraps>;
+  volume_profile: ReturnType<typeof computeAnyLaserVolumeProfile>;
   analysis: {
     signal: "BUY" | "SELL" | "WAIT";
     confidence: number;
@@ -48,6 +52,10 @@ export function analyzeH4M15(input: HtfM15AnalysisInput): HtfM15Analysis {
   const minScore = Number.isFinite(input.minZoneScore) ? Number(input.minZoneScore) : 75;
   const price = Number(input.currentPrice);
   const detected = detectZones(input.m15Candles);
+  // These modules enrich the standard S&D read; none is a mandatory zone or trade gate.
+  const amd = analyzeAMDState(input.m15Candles);
+  const liquidity_traps = detectLiquidityTraps(input.m15Candles);
+  const volume_profile = computeAnyLaserVolumeProfile(input.m15Candles);
   const qualifying = detected.filter(z => !z.invalidated && z.score >= minScore);
   const aligned = qualifying.filter(z =>
     (input.h4Bias === "bullish" && z.type === "DEMAND") ||
@@ -118,6 +126,9 @@ export function analyzeH4M15(input: HtfM15AnalysisInput): HtfM15Analysis {
     htfBias: input.h4Bias,
     htfGate: { allowed: htfAllowed, reason: htfReason },
     m15Snapshot: { status: "evaluated", zonesDetected: detected.length, qualifyingZones: qualifying },
+    amd,
+    liquidity_traps,
+    volume_profile,
     analysis: {
       signal, confidence, selected_zone_id: selected?.id ?? null,
       entry, stop_loss: stop, take_profit: target, risk_reward: rr,

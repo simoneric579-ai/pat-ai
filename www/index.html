@@ -713,7 +713,30 @@
       </div>
     </section>
 
-    <!-- ERIC FLIP MODE -->
+      <div class="glass-card rounded-xl p-4 space-y-4" id="ownerControlCard">
+        <div class="flex items-center justify-between gap-2">
+          <div><h3 class="text-base font-bold">MT5 Execution Gate</h3><p class="text-xs text-slate-400">Owner-controlled safety lease • no broker secret stored on this phone</p></div>
+          <span id="ownerGateBadge" class="px-2 py-1 rounded-full text-[10px] font-bold bg-slate-700 text-slate-300">CHECKING</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div class="rounded-lg bg-surface-900 p-3"><div class="text-slate-400">Controller</div><div id="ownerGateState" class="font-bold mt-1">Checking…</div></div>
+          <div class="rounded-lg bg-surface-900 p-3"><div class="text-slate-400">Lease remaining</div><div id="ownerGateCountdown" class="font-bold mt-1 tabular-nums">—</div></div>
+          <div class="rounded-lg bg-surface-900 p-3"><div class="text-slate-400">Order slots used</div><div id="ownerGateSlots" class="font-bold mt-1">—</div></div>
+          <div class="rounded-lg bg-surface-900 p-3"><div class="text-slate-400">Order cap</div><div id="ownerGateCap" class="font-bold mt-1">—</div></div>
+        </div>
+        <div class="rounded-lg border border-slate-800 bg-surface-900 p-3 text-xs">
+          <div class="text-slate-400 mb-1">Allowed symbols</div><div id="ownerGateSymbols" class="font-semibold text-slate-200">Server-defined</div>
+          <p class="text-[10px] text-slate-500 mt-2">Arming authorizes a time-limited execution lease only. It does not confirm broker connectivity, validate a trade, or guarantee an order will be placed.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button id="ownerGateArmBtn" type="button" class="flex-1 min-w-[130px] px-3 py-2.5 rounded-lg bg-emerald-500 text-surface-950 text-xs font-bold">Arm for 30 minutes</button>
+          <button id="ownerGateDisarmBtn" type="button" class="flex-1 min-w-[100px] px-3 py-2.5 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-bold">Disarm now</button>
+          <button id="ownerGateRefreshBtn" type="button" class="px-3 py-2.5 rounded-lg bg-surface-800 border border-slate-700 text-xs font-semibold">Refresh</button>
+        </div>
+        <div id="ownerGateMessage" role="status" aria-live="polite" class="text-[11px] text-slate-400">Unlock private Worker access in Settings to manage the owner gate.</div>
+      </div>
+
+        <!-- ERIC FLIP MODE -->
     <section id="tab-flipmode" class="tab-panel space-y-4">
       <div class="glass-card rounded-xl p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -2980,6 +3003,7 @@
     });
   </script>
 <script src="/vision-overlay.js" defer></script>
+<script src="/owner-control.js" defer></script>
 <button type="button" aria-label="Open Patwin AI settings" onclick="document.getElementById('openSettingsBtn').click()" style="position:fixed;right:12px;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:99999;padding:9px 12px;border:1px solid rgba(16,185,129,.55);border-radius:10px;background:rgba(12,16,24,.96);color:#6ee7b7;font:700 11px system-ui;letter-spacing:.06em;box-shadow:0 4px 18px #0008;display:flex;align-items:center;gap:7px"><span aria-hidden="true">⚙</span> SETTINGS</button>
 </body>
 </html>

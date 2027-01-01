@@ -2546,9 +2546,11 @@
           history: (state.chatHistory || []).slice(0, -1).slice(-10)
         };
         const base = String(state.workerUrl || DEFAULT_WORKER_URL).replace(/\/$/, '');
+        const chatHeaders = { 'Content-Type': 'application/json' };
+        if (state.workerSessionToken) chatHeaders.Authorization = 'Bearer ' + state.workerSessionToken;
         const r = await fetch(base + '/api/analyze', {
           method: 'POST', credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
+          headers: chatHeaders,
           body: JSON.stringify(payload)
         });
         const d = await r.json().catch(() => ({}));

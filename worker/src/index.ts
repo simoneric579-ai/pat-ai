@@ -1255,7 +1255,21 @@ async function ericMultiPairScan(req:Request,env:Env){
  async function run(){while(cursor<symbols.length){const i=cursor++,symbol=symbols[i]!;try{
    const response=await institutionalSignal(new Request("https://patwin-internal/api/institutional-signal",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbol})}),env);
    const data:any=await response.json().catch(()=>({}));
-   results[i]={symbol,status:response.ok&&!data.blocked?"analyzed":"blocked",decision:data.decision||"WAIT",score:Number(data.score)||0,score_meaning:data.score_meaning||"Evidence score, not win probability.",timeframe_bias:data.timeframe_bias||null,zone:data.supply_demand_zone||null,plan:data.plan||null,reasons:Array.isArray(data.reasons)?data.reasons:(data.reason?[data.reason]:[]),missing_evidence:data.missing_evidence||[],news:data.news||null,feed_status:data.feed_status||null};
+   const signal=String(data.decision||"WAIT").toUpperCase();
+   const evidenceScore=Number(data.score)||0;
+   const zone=data.supply_demand_zone&&typeof data.supply_demand_zone==="object"?data.supply_demand_zone:null;
+   const selectedZoneId=zone?symbol+"_M15_"+String(zone.base_start_index)+"_"+String(zone.base_end_index):null;
+   const qualifyingZones=zone&&((signal==="BUY"&&String(zone.type).toLowerCase()==="demand")||(signal==="SELL"&&String(zone.type).toLowerCase()==="supply"))?[{id:selectedZoneId,type:zone.type}]:[];
+   const plan=data.plan&&typeof data.plan==="object"?data.plan:null;
+   const entry=Number(plan?.entry),stop=Number(plan?.stop_loss),target=Number(plan?.tp1);
+   const priceGeometry=!!plan&&[entry,stop,target].every(Number.isFinite)&&entry>0&&stop>0&&target>0&&(signal==="BUY"?stop<entry&&target>entry:signal==="SELL"?stop>entry&&target<entry:false);
+   const dryRun=body.dryRun!==false;
+   const precheckVetoed=signal==="WAIT"||!priceGeometry||!qualifyingZones.some(z=>z.id===selectedZoneId);
+   const candidateGatePassed=!dryRun&&!precheckVetoed&&qualifyingZones.length>0&&(signal==="BUY"||signal==="SELL")&&evidenceScore>=75;
+   // Live orders remain hard-locked: this scanner is analysis-only and the
+   // server-side order lifecycle/owner authorization has not been enabled.
+   const canExecute=false;
+   results[i]={symbol,status:response.ok&&!data.blocked?"analyzed":"blocked",decision:signal,score:evidenceScore,score_meaning:data.score_meaning||"Evidence score, not win probability.",timeframe_bias:data.timeframe_bias||null,zone,plan,reasons:Array.isArray(data.reasons)?data.reasons:(data.reason?[data.reason]:[]),missing_evidence:data.missing_evidence||[],news:data.news||null,feed_status:data.feed_status||null,execution_gate:{dry_run:dryRun,selected_zone_id:selectedZoneId,qualifying_zone_count:qualifyingZones.length,price_geometry_verified:priceGeometry,precheck_vetoed:precheckVetoed,candidate_gate_passed:candidateGatePassed,can_execute:canExecute,execution_locked:true,lock_reason:"Live execution remains locked until the complete server-side order lifecycle, recovery tests and explicit owner activation are verified."}};
   }catch(e){results[i]={symbol,status:"unavailable",decision:"WAIT",score:0,reasons:[e instanceof Error?e.message:"Analysis unavailable"]};}}}
  await Promise.all(Array.from({length:2},()=>run()));
  const analyzed=results.filter(x=>x.status==="analyzed"),setups=analyzed.filter(x=>x.decision==="BUY"||x.decision==="SELL").sort((a,b)=>b.score-a.score);

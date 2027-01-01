@@ -1,11 +1,10 @@
-import type { AnyLaserCandle, AnyLaserZone } from "./anylaser-engine";
+import { detectAnyLaserZones, type AnyLaserCandle, type AnyLaserZone } from "./anylaser-engine";
 
 export type HtfBias = "bullish" | "bearish" | "range_or_transition" | "unknown";
 
 export interface HtfM15AnalysisInput {
   symbol: string;
   currentPrice: number;
-  h4Candles: AnyLaserCandle[];
   m15Candles: AnyLaserCandle[];
   h4Bias: HtfBias;
   minZoneScore?: number;
@@ -135,4 +134,3 @@ function detectZones(candles: AnyLaserCandle[]): AnyLaserZone[] {
   return detectAnyLaserZones(candles, 60);
 }
 
-import { detectAnyLaserZones } from "./anylaser-engine";

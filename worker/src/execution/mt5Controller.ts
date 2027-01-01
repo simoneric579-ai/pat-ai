@@ -46,8 +46,10 @@ export class MT5ControllerDO implements DurableObject {
     let body: any;
     try { body = await request.json(); } catch { return Response.json({ error: "Invalid JSON body" }, { status: 400 }); }
     if (url.pathname === "/arm") {
-      const ttlSeconds = Math.min(Math.max(Number(body.ttlSeconds ?? 1800), 60), 3600);
-      const maxOrdersPerWindow = Math.min(Math.max(Math.floor(Number(body.maxOrdersPerWindow ?? 3)), 1), 5);
+      const requestedTtl = Number(body.ttlSeconds ?? 1800);
+      const requestedLimit = Number(body.maxOrdersPerWindow ?? 3);
+      const ttlSeconds = Math.min(Math.max(Number.isFinite(requestedTtl) ? requestedTtl : 1800, 60), 3600);
+      const maxOrdersPerWindow = Math.min(Math.max(Number.isFinite(requestedLimit) ? Math.floor(requestedLimit) : 3, 1), 5);
       const allowedSymbols = Array.isArray(body.allowedSymbols)
         ? [...new Set(body.allowedSymbols.filter((s: unknown): s is string => typeof s === "string").map((s: string) => s.trim().toUpperCase()).filter(Boolean))]
         : undefined;

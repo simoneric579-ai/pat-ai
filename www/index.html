@@ -856,7 +856,7 @@
       overlays: { sd: true, fvg: true, liq: true, amd: true, pa: true, plan: true, vp: true, ema: false }, liquidityMode: 'combined',
       vpRange: null, vpRangePending: null,
       viewCount: 85, viewOffset: 0, priceScaleZoom: 1, priceScaleShift: 0, isPriceScaleDragging: false, dragStartY: 0, dragStartPriceShift: 0, isChartMaximized: false, isDragging: false, dragStartX: 0, dragStartOffset: 0, chartType: 'candles', drawingTool: 'cursor', drawings: [], pendingTrendPoint: null, chartTransform: null, ws: null, plan: 'pro', supaUrl: '',
-      hoverIdx: -1, hoverY: -1, equityChart: null, cvdChart: null, uploadedImageDataUrl: null, dataSource: '', lastAiReply: '', ttsAudio: null, ttsVoice: '', ttsRate: 0.96, voiceRequestId: 0,
+      hoverIdx: -1, hoverY: -1, equityChart: null, cvdChart: null, uploadedImageDataUrl: null, dataSource: '', lastAiReply: '', chatHistory: [], analystBusy: false, ttsAudio: null, ttsVoice: '', ttsRate: 0.96, voiceRequestId: 0,
       propTrades: [], alerts: [], newsEvents: [],
       forwardSignals: []
     };
@@ -2504,37 +2504,68 @@
     function appendChat(role, text) {
       const log = document.getElementById('analystChatLog'), el = document.createElement('div');
       el.className = role === 'user' ? 'ml-6 bg-emerald-500/15 border border-emerald-500/30 rounded-lg px-3 py-2 text-emerald-100' : 'mr-4 bg-surface-900 border border-slate-800 rounded-lg px-3 py-2 text-slate-200 leading-relaxed';
-      el.textContent = text; log.appendChild(el); log.scrollTop = log.scrollHeight; if (role === 'ai') state.lastAiReply = text;
+      el.textContent = text; log.appendChild(el); log.scrollTop = log.scrollHeight;
+      if (role === 'user' || role === 'ai') {
+        state.chatHistory = state.chatHistory || [];
+        state.chatHistory.push({ role: role === 'ai' ? 'assistant' : 'user', text: String(text).slice(0,3000) });
+        state.chatHistory = state.chatHistory.slice(-12);
+      }
+      if (role === 'ai') state.lastAiReply = text;
     }
 
     async function askAnalyst(q, extraTimeframes = null) {
-      if (!q.trim()) return; appendChat('user', q); document.getElementById('analystInput').value = '';
-      if (state.workerUrl && state.analysis) {
-        try {
-          const current = state.candles[state.candles.length - 1];
-          const toRows = rows => (rows || []).slice(-60).map(c => ({ datetime: new Date(c.time).toISOString(), open: c.open, high: c.high, low: c.low, close: c.close, volume: c.vol || 0 }));
-          const tfRows = { [state.tf]: toRows(state.candles) };
-          if (state.htfCandles?.length) tfRows[HTF_OF[state.tf]] = toRows(state.htfCandles);
-          if (extraTimeframes && typeof extraTimeframes === 'object') Object.assign(tfRows, extraTimeframes);
-          const r = await fetch(`${state.workerUrl.replace(/\/$/, '')}/api/analyze`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q, pair: state.pair, tf: state.tf, analysis: state.analysis, candles: toRows(state.candles), timeframes: tfRows, currentPrice: current?.close }) });
-          if (r.ok) { const d = await r.json(); if (d.reply) { appendChat('ai', d.reply); state.lastAiReply = d.reply; await speakEric(d.reply); return; } }
-        } catch (_) {}
-      }
-      const a = state.analysis; if (!a) return;
-      const ql = q.toLowerCase();
-      if (ql.includes('flow') || ql.includes('delta') || ql.includes('cvd')) {
-        appendChat('ai', `Order Flow on ${state.pair}: 5-bar net delta ${Math.round(a.of.netDeltaTail)}, divergence: ${a.of.divergence}, volume spike: ${a.of.volSpike.toFixed(2)}× avg${a.of.absorption ? ' (absorption detected)' : ''}.`);
-      } else if (ql.includes('price action') || ql.includes('pa') || ql.includes('trigger')) {
-        appendChat('ai', a.recentPa ? `Latest Price Action trigger: ${a.recentPa.label} (${a.recentPa.kind}). EQH/EQL liquidity levels tracked: ${a.ms.eqLevels.length}.` : 'No recent Engulfing/Pin Bar/Sweep trigger.');
-      } else if (ql.includes('mtf') || ql.includes('nested') || ql.includes('htf')) {
-        appendChat('ai', state.htfAnalysis ? `HTF (${HTF_OF[state.tf]}) bias is ${state.htfAnalysis.ms.bias} (${state.htfAnalysis.ms.stateLabel}). Nested LTF zones: ${a.zones.filter(z => z.nestedHTF).length}.` : `HTF data not available for ${state.tf}.`);
-      } else if (a.setup) {
-        appendChat('ai', `Top Setup: ${a.setup.bias} ${a.setup.zone.pattern} (${a.setup.zone.grade}, ${a.setup.zone.score}/100). Entry ${fmtPrice(a.setup.entry)}, SL ${fmtPrice(a.setup.sl)}, TP1 ${fmtPrice(a.setup.tp1)} (50% + BE), TP2 ${fmtPrice(a.setup.tp2)} (${a.setup.rr}R).`);
-      } else {
-        appendChat('ai', 'No high-conviction zone meets the stricter displacement, structure, multi-confluence and lifecycle gates right now.');
+      q = String(q || '').trim();
+      if (!q || state.analystBusy) return;
+      appendChat('user', q);
+      document.getElementById('analystInput').value = '';
+      const sendBtn = document.getElementById('analystSendBtn');
+      state.analystBusy = true;
+      if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = 'Thinking…'; }
+      const status = appendChat('ai', 'Eric is reviewing your question and the available market evidence…');
+      try {
+        const current = state.candles?.[state.candles.length - 1];
+        const toRows = rows => (rows || []).slice(-60).map(c => ({
+          datetime: new Date(c.time).toISOString(), open: Number(c.open), high: Number(c.high),
+          low: Number(c.low), close: Number(c.close), volume: Number(c.vol || 0)
+        })).filter(c => [c.open,c.high,c.low,c.close].every(Number.isFinite));
+        const tfRows = {};
+        if (state.candles?.length) tfRows[state.tf] = toRows(state.candles);
+        if (state.htfCandles?.length && HTF_OF[state.tf]) tfRows[HTF_OF[state.tf]] = toRows(state.htfCandles);
+        if (extraTimeframes && typeof extraTimeframes === 'object') Object.assign(tfRows, extraTimeframes);
+        if (state.tf === 'H1' && state.candles?.length) tfRows.H1 = toRows(state.candles);
+        const hasMarketData = state.candles?.length >= 10;
+        const payload = {
+          question: q,
+          pair: state.pair,
+          tf: state.tf,
+          analysis: state.analysis || null,
+          candles: hasMarketData ? toRows(state.candles) : [],
+          timeframes: tfRows,
+          currentPrice: Number.isFinite(Number(current?.close)) ? Number(current.close) : null,
+          history: (state.chatHistory || []).slice(0, -1).slice(-10)
+        };
+        const base = String(state.workerUrl || DEFAULT_WORKER_URL).replace(/\/$/, '');
+        const r = await fetch(base + '/api/analyze', {
+          method: 'POST', credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.reply) throw new Error(d.error || d.message || ('Eric AI request failed (HTTP ' + r.status + ').'));
+        const log = document.getElementById('analystChatLog');
+        if (log && log.lastElementChild?.textContent?.startsWith('Eric is reviewing')) log.removeChild(log.lastElementChild);
+        appendChat('ai', d.reply);
+        await speakEric(d.reply);
+      } catch (error) {
+        const log = document.getElementById('analystChatLog');
+        if (log && log.lastElementChild?.textContent?.startsWith('Eric is reviewing')) log.removeChild(log.lastElementChild);
+        const message = error?.message || 'Unknown connection error';
+        appendChat('ai', 'I could not complete that answer because the AI service did not respond: ' + message + '. I will not replace your question with an unrelated trade setup. Please retry when the AI service is available.');
+      } finally {
+        state.analystBusy = false;
+        if (sendBtn) { sendBtn.disabled = false; sendBtn.textContent = 'Ask'; }
       }
     }
-
     async function refreshEricVoices() {
       const select = document.getElementById('cfgEricVoice');
       const status = document.getElementById('ericVoiceStatus');

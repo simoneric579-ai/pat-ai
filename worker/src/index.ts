@@ -402,6 +402,7 @@ async function geminiTTS(req:Request,env:Env){
  put(0,"RIFF");v.setUint32(4,36+raw.length,true);put(8,"WAVE");put(12,"fmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,24000,true);v.setUint32(28,48000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);put(36,"data");v.setUint32(40,raw.length,true);wav.set(raw,44);
  return new Response(wav,{status:200,headers:{"Content-Type":"audio/wav","Cache-Control":"no-store",...CORS}});
 }
+// Eric Analyst Chat: question-first Gemini reasoning with verified multi-timeframe context and no canned trade-summary fallback.
 async function chat(req:Request,env:Env){
  const b:any=await req.json().catch(()=>null);
  if(!b||typeof b.message!=="string"||!b.message.trim())return json({error:"Message required."},400);

@@ -1615,16 +1615,18 @@ if(u.pathname==="/api/signal-latest"&&request.method==="GET"){
  return json({active:false,status:"no_verified_signal",symbol:null,direction:null,entry:null,sl:null,tp1:null,tp2:null,message:"No verified execution signal is available. Executor must remain idle."});
 }
 const access=await privateAccess(request,env);if(access)return access;
-if(u.pathname.startsWith("/api/mt5/lifecycle/")){
+if(u.pathname.startsWith("/api/mt5/lifecycle/")||u.pathname.startsWith("/api/mt5/controller/")){
  const supplied=request.headers.get("X-Execution-Secret")||"";
  if(!env.MT5_EXECUTION_SECRET||!timingSafeEqualStr(supplied,env.MT5_EXECUTION_SECRET))return json({error:"Owner execution authorization required."},401);
  const stub=getControllerStub(env);
  if(!stub)return json({error:"MT5_CONTROLLER Durable Object binding is unavailable."},503);
- const action=u.pathname.slice("/api/mt5/lifecycle".length);
+ const prefix=u.pathname.startsWith("/api/mt5/controller/")?"/api/mt5/controller":"/api/mt5/lifecycle";
+ const action=u.pathname.slice(prefix.length);
  const allowed=["/status","/arm","/disarm","/reserve","/update-order"];
- if(!allowed.includes(action))return json({error:"Unknown lifecycle action."},404);
+ if(!allowed.includes(action))return json({error:"Unknown controller action."},404);
  if((action==="/status"&&request.method!=="GET")||(action!=="/status"&&request.method!=="POST"))return json({error:"Method not allowed."},405);
- const forwarded=new Request("https://mt5-controller"+action,{method:request.method,headers:{"Content-Type":"application/json"},body:request.method==="POST"?await request.text():undefined});
+ const body=request.method==="POST"?(await request.text())||"{}":undefined;
+ const forwarded=new Request("https://mt5-controller"+action,{method:request.method,headers:{"Content-Type":"application/json"},body});
  return await stub.fetch(forwarded);
 }
 if(u.pathname==="/api/market/ticks"&&request.method==="GET")return twelveTickStream(request,env);if(u.pathname==="/api/flip-mode/auto-status"&&request.method==="GET"){const raw=await env.EQUITY_STATE?.get("flip_auto_last_cycle_v1");let data:any=null;try{data=raw?JSON.parse(raw):null;}catch{}return json({configured:!!(env.METAAPI_TOKEN&&env.METAAPI_ACCOUNT_ID),schedule:"every minute; one broker symbol per cycle",last_cycle:data,execution_enabled:false});}if(u.pathname.startsWith("/api/flip-mode/"))return await flipModeRoute(request,env);if(u.pathname==="/api/candles"&&request.method==="GET"){

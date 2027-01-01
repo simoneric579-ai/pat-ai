@@ -36,6 +36,14 @@ not_found_handling = "single-page-application"
 name = "METAAPI_SYNC"
 class_name = "MetaApiSyncDurableObject"
 
+[[durable_objects.bindings]]
+name = "MT5_CONTROLLER"
+class_name = "MT5ControllerDO"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["MetaApiSyncDurableObject"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["MT5ControllerDO"]

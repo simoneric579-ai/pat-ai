@@ -1,4 +1,4 @@
-import type { OrderLifecycleRecord, OwnerActivationRecord, OrderLifecycleState } from "./order-lifecycle";
+import type { OrderLifecycleRecord, OwnerActivationRecord, OrderLifecycleState } from "../order-lifecycle";
 
 export interface ReserveOrderRequest {
   idempotencyKey: string;
@@ -51,7 +51,7 @@ export class MT5ControllerDO implements DurableObject {
       const ttlSeconds = Math.min(Math.max(Number.isFinite(requestedTtl) ? requestedTtl : 1800, 60), 3600);
       const maxOrdersPerWindow = Math.min(Math.max(Number.isFinite(requestedLimit) ? Math.floor(requestedLimit) : 3, 1), 5);
       const allowedSymbols = Array.isArray(body.allowedSymbols)
-        ? [...new Set(body.allowedSymbols.filter((s: unknown): s is string => typeof s === "string").map((s: string) => s.trim().toUpperCase()).filter(Boolean))]
+        ? [...new Set((body.allowedSymbols as unknown[]).filter((value): value is string => typeof value === "string").map((value) => value.trim().toUpperCase()).filter((value) => Boolean(value)))]
         : undefined;
       if (allowedSymbols && allowedSymbols.some((s: string) => !/^[A-Z0-9._-]{3,20}$/.test(s))) {
         return Response.json({ error: "Invalid symbol in allowlist" }, { status: 400 });

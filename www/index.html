@@ -1046,7 +1046,7 @@
       let cvd = 0;
       const cvdSeries = [];
       const deltas = [];
-      const volumeReliable = candles.some(c => Number(c.vol) > 0);
+      const volumeReliable = candles.some(c => Number(c.vol) > 0) && !candles.some(c => c.volumeSource === 'deriv_tick_activity');
       const avgVol = candles.slice(-20).reduce((s, c) => s + (Number(c.vol) > 0 ? Number(c.vol) : 0), 0) / Math.min(20, candles.length);
 
       for (let i = 0; i < candles.length; i++) {
@@ -1867,7 +1867,7 @@
         (vp.hvn || []).forEach(node => drawLevel(node.price,'rgba(52,211,153,.72)',[2,5],'HVN'));
         (vp.lvn || []).forEach(node => drawLevel(node.price,'rgba(251,191,36,.68)',[2,5],'LVN'));
         const vpLegend = document.getElementById('vpLegendText');
-        if (vpLegend) vpLegend.lastChild.textContent = 'Standard Volume Profile • POC / VAH / VAL / HVN / LVN';
+        if (vpLegend) vpLegend.lastChild.textContent = 'Volume Profile • POC / VAH / VAL / HVN / LVN' + (vp.source === 'deriv_tick_activity_proxy' ? ' • Deriv tick-activity proxy' : ' • Provider volume');
         ctx.restore();
         if (state.vpRange) {
           const first=state.candles.findIndex(c=>c.time===state.vpRange.startTime), last=state.candles.findIndex(c=>c.time===state.vpRange.endTime);

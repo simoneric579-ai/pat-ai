@@ -317,7 +317,7 @@ async function sd(req:Request,env:Env){
  const bias=String(d.bias||"");
  const side=bias.startsWith("Long")?"BUY":bias.startsWith("Short")?"SELL":"WAIT";
  const entry=Number(d.entry_price),stop=Number(d.stop_loss),tp=Number(d.tp1);
- const alignedZone=validZones.find((z:any)=>side==="BUY"?z.type==="demand":side==="SELL"?z.type==="supply":false);
+ const alignedZone=dedupedZones.find((z:any)=>side==="BUY"?z.type==="demand":side==="SELL"?z.type==="supply":false);
  const zlo=alignedZone?Math.min(Number(alignedZone.proximal_price),Number(alignedZone.distal_price)):0;
  const zhi=alignedZone?Math.max(Number(alignedZone.proximal_price),Number(alignedZone.distal_price)):0;
  const atrNow=atrAt(candles,candles.length-1,14);

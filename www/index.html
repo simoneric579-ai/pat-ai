@@ -1478,7 +1478,7 @@
         const amdManipulationAligned = !!(amd.manipulation && amd.manipulation.direction === setupDirection);
         const amdDistributionAligned = !!(amd.distribution && amd.distribution.direction === setupDirection);
         const amdFollowThrough = !!(amd.distribution && amd.distribution.followThrough === true);
-        const amdSweepRecent = !!(amd.manipulation && amd.manipulation.index >= Math.max(0, n - 9));
+        const amdSweepRecent = !!(amd.manipulation && (n - Math.min(100, n) + amd.manipulation.index) >= n - 9);
         const zoneNearPrice = chosen.currentInZone || chosen.distanceAtr <= 1.25;
         const combinedAmdPass = amdManipulationAligned && amdDistributionAligned && amdFollowThrough && amdSweepRecent;
         const combinedStrong = sdQualityPass && combinedAmdPass && zoneNearPrice;

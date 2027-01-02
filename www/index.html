@@ -1123,7 +1123,7 @@
     // These labels are OHLC hypotheses and never gate standard Supply & Demand zones.
     function detectAMDState(candles) {
       const bars = Array.isArray(candles) ? candles.slice(-100) : [];
-      const empty = { status:'insufficient_data', phase:'UNCONFIRMED', confidence:0, rangeHigh:null, rangeLow:null, manipulation:null, distribution:null, evidence:[], note:'At least 30 closed candles are required.' };
+      const empty = { status:'insufficient_data', phase:'UNCONFIRMED', confidence:0, rangeHigh:null, rangeLow:null, rangeStartIndex:null, rangeEndIndex:null, manipulation:null, distribution:null, evidence:[], note:'At least 30 closed candles are required.' };
       if (bars.length < 30) return empty;
       const tr = [];
       for (let i=Math.max(1,bars.length-14);i<bars.length;i++) {
@@ -1152,7 +1152,7 @@
       const phase=distribution?'DISTRIBUTION':manipulation?'MANIPULATION':compressed?'ACCUMULATION':'UNCONFIRMED';
       if(distribution)evidence.push('Opposite displacement followed the manipulation sweep: distribution candidate.');
       if(!compressed&&!manipulation)evidence.push('No compressed range or recent range sweep detected.');
-      return {status:'evaluated',phase,confidence:distribution?82:manipulation?68:compressed?55:25,rangeHigh,rangeLow,rangeAtr:Number(((rangeHigh-rangeLow)/atr).toFixed(2)),manipulation,distribution,evidence,note:'OHLC-derived AMD context, not proof of institutional intent or a trade confirmation rule.'};
+      return {status:'evaluated',phase,confidence:distribution?82:manipulation?68:compressed?55:25,rangeHigh,rangeLow,rangeStartIndex:bars.length-30,rangeEndIndex:bars.length-9,manipulation,distribution,evidence,note:'OHLC-derived AMD context, not proof of institutional intent or a trade confirmation rule.'};
     }
 
     // Liquidity intelligence from OHLC structure. Detects pools, wick sweeps,
@@ -2104,39 +2104,58 @@
         });
       }
 
-      // AMD chart overlays: dealing range, sweep/manipulation and displacement markers.
+      // AMD chart overlays: show all three phases as distinct, translucent labelled boxes.
+      // Boxes are contextual OHLC interpretations; they never gate standard S&D setups.
       if (state.overlays.amd && a?.amd) {
         const amd = a.amd, amdBase = Number.isFinite(a.amdOffset) ? a.amdOffset : Math.max(0, a.analysisCandleCount - 100);
-        const drawAmdLevel = (price, label, color) => {
-          if (!Number.isFinite(price)) return;
-          const y = yOf(price); if (y < pad.top - 2 || y > pad.top + plotH + 2) return;
-          ctx.save(); ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.25; ctx.setLineDash([6, 4]);
-          ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(W - pad.right, y); ctx.stroke(); ctx.setLineDash([]);
-          ctx.font = 'bold 9px Inter, sans-serif'; ctx.fillText(label + ' ' + fmtPrice(price), pad.left + 5, Math.max(pad.top + 10, y - 4)); ctx.restore();
+        const xFor = local => pad.left + (local - offset + 0.5) * stepX;
+        const drawPhaseBox = (startIndex, endIndex, top, bottom, label, color, fill) => {
+          if (![startIndex,endIndex,top,bottom].every(Number.isFinite)) return;
+          const x1=xFor(amdBase+startIndex), x2=xFor(amdBase+endIndex);
+          const left=Math.max(pad.left,Math.min(x1,x2)), right=Math.min(W-pad.right,Math.max(x1,x2));
+          const y1=yOf(Math.max(top,bottom)), y2=yOf(Math.min(top,bottom));
+          const upper=Math.max(pad.top,Math.min(y1,y2)), lower=Math.min(pad.top+plotH,Math.max(y1,y2));
+          if(right<pad.left||left>W-pad.right||lower<pad.top||upper>pad.top+plotH)return;
+          const width=Math.max(8,right-left), height=Math.max(14,lower-upper);
+          ctx.save(); ctx.fillStyle=fill; ctx.strokeStyle=color; ctx.lineWidth=1.25;
+          ctx.fillRect(left,upper,width,height); ctx.strokeRect(left,upper,width,height);
+          ctx.font='bold 9px Inter, sans-serif'; const tw=ctx.measureText(label).width;
+          const lx=Math.max(pad.left+2,Math.min(W-pad.right-tw-10,left+5));
+          const ly=Math.max(pad.top+11,Math.min(pad.top+plotH-4,upper+12));
+          ctx.fillStyle='rgba(5,8,15,.88)'; ctx.fillRect(lx-3,ly-9,tw+7,13);
+          ctx.fillStyle=color; ctx.fillText(label,lx,ly); ctx.restore();
         };
         if (amd.rangeHigh != null && amd.rangeLow != null) {
-          drawAmdLevel(amd.rangeHigh, 'AMD RANGE HIGH', '#c084fc');
-          drawAmdLevel(amd.rangeLow, 'AMD RANGE LOW', '#c084fc');
+          const rs=Number.isFinite(amd.rangeStartIndex)?amd.rangeStartIndex:Math.max(0,Math.min(amdBase===0?0:amdBase,0));
+          const re=Number.isFinite(amd.rangeEndIndex)?amd.rangeEndIndex:Math.max(0,Math.min(amdBase===0?0:amdBase,0));
+          drawPhaseBox(rs,re,amd.rangeHigh,amd.rangeLow,'ACCUMULATION','#34d399','rgba(16,185,129,.13)');
+          const drawAmdLevel = (price,label,color) => {
+            const y=yOf(price); if(y<pad.top-2||y>pad.top+plotH+2)return;
+            ctx.save();ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=1.15;ctx.setLineDash([6,4]);
+            ctx.beginPath();ctx.moveTo(pad.left,y);ctx.lineTo(W-pad.right,y);ctx.stroke();ctx.setLineDash([]);
+            ctx.font='bold 9px Inter, sans-serif';ctx.fillText(label+' '+fmtPrice(price),pad.left+5,Math.max(pad.top+10,y-4));ctx.restore();
+          };
+          drawAmdLevel(amd.rangeHigh,'AMD RANGE HIGH','#c084fc');
+          drawAmdLevel(amd.rangeLow,'AMD RANGE LOW','#c084fc');
         }
-        const drawAmdMarker = (event, label, color, above) => {
-          if (!event || !Number.isFinite(event.index)) return;
-          const globalIndex = amdBase + event.index, local = globalIndex - offset;
-          if (local < 0 || local >= data.length) return;
-          const candle = data[local], price = Number.isFinite(event.level) ? event.level : (above ? candle.high : candle.low);
-          const x = pad.left + local * stepX + stepX / 2, y = yOf(price);
-          if (y < pad.top - 2 || y > pad.top + plotH + 2) return;
-          ctx.save(); ctx.fillStyle = color; ctx.strokeStyle = '#05080f'; ctx.lineWidth = 1.5;
-          ctx.beginPath(); ctx.arc(x, y, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          ctx.font = 'bold 8px Inter, sans-serif'; const w = ctx.measureText(label).width;
-          const tx = Math.max(pad.left + 2, Math.min(W - pad.right - w - 8, x - w / 2));
-          const ty = Math.max(pad.top + 11, Math.min(pad.top + plotH - 3, y + (above ? -10 : 16)));
-          ctx.fillStyle = 'rgba(5,8,15,0.9)'; ctx.fillRect(tx - 3, ty - 9, w + 6, 13);
-          ctx.fillStyle = color; ctx.fillText(label, tx, ty); ctx.restore();
-        };
-        drawAmdMarker(amd.manipulation, 'AMD MANIPULATION', '#f59e0b', amd.manipulation?.direction === 'bearish');
-        drawAmdMarker(amd.distribution, 'AMD DISTRIBUTION', '#22d3ee', amd.distribution?.direction === 'bearish');
-        ctx.save(); ctx.fillStyle = '#e9d5ff'; ctx.font = 'bold 9px Inter, sans-serif';
-        ctx.fillText('AMD ' + String(amd.phase || 'UNCONFIRMED'), pad.left + 5, pad.top + 13); ctx.restore();
+        if (amd.manipulation && Number.isFinite(amd.manipulation.index)) {
+          const i=amd.manipulation.index, global=amdBase+i, local=global-offset, c=data[local];
+          if(c){
+            const top=amd.manipulation.direction==='bearish'?c.high:amd.manipulation.level;
+            const bottom=amd.manipulation.direction==='bearish'?amd.manipulation.level:c.low;
+            drawPhaseBox(i,i,top,bottom,'MANIPULATION','#f59e0b','rgba(245,158,11,.22)');
+          }
+        }
+        if (amd.distribution && Number.isFinite(amd.distribution.index)) {
+          const from=amd.distribution.index, segment=(a.rawCandles||[]).slice(amdBase+from,amdBase+Math.min(100,(a.rawCandles||[]).length-amdBase));
+          const visible=segment.length?segment:(data.slice(Math.max(0,amdBase+from-offset)));
+          if(visible.length){
+            const hi=Math.max(...visible.map(c=>c.high)),lo=Math.min(...visible.map(c=>c.low));
+            drawPhaseBox(from,Math.min(99,Math.max(from,from+visible.length-1)),hi,lo,'DISTRIBUTION',amd.distribution.direction==='bearish'?'#fb7185':'#22d3ee',amd.distribution.direction==='bearish'?'rgba(244,63,94,.13)':'rgba(34,211,238,.13)');
+          }
+        }
+        ctx.save();ctx.fillStyle='#e9d5ff';ctx.font='bold 9px Inter, sans-serif';
+        ctx.fillText('AMD '+String(amd.phase||'UNCONFIRMED'),pad.left+5,pad.top+13);ctx.restore();
       }
 
       // Price Action Markers

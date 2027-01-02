@@ -38,6 +38,46 @@ export interface HtfM15Analysis {
   execution: { enabled: false; submitted: false; reason: string };
 }
 
+export interface PatwinChartRead {
+  stance: "STAND_ASIDE" | "WAIT_BREAKDOWN" | "BEARISH_CONTINUATION" | "BULLISH_REVERSAL" | "BULLISH_CONTINUATION";
+  isSetupStale: boolean;
+  banner: { title: string; manipulation: string; action: string };
+  supplyZone: { title: string; range: string; bullets: string[] };
+  priceCallout: { price: number; bullets: string[] };
+  demandZone: { title: string; range: string; bullets: string[] };
+}
+
+/** Patwin's supplied range/liquidity interpretation. Uses only valid OHLC
+ * candles and never treats an unconfirmed sweep as a trade trigger. */
+export function analyzePatwinChart(input: { candles: AnyLaserCandle[]; rangeHigh: number; rangeLow: number; target2: number; setup?: { side: "SHORT" | "LONG"; t1: number; entry?: number } | null }): PatwinChartRead {
+  const candles = input.candles.filter(c => c && [c.open,c.high,c.low,c.close].every(Number.isFinite));
+  const last = candles[candles.length - 1]!;
+  const prev = candles[candles.length - 2] || last;
+  const price = last.close, {rangeHigh,rangeLow,target2,setup} = input;
+  const sweptHigh = candles.some(c => c.high > rangeHigh && c.close < rangeHigh);
+  const sweptLow = candles.some(c => c.low < rangeLow && c.close > rangeLow);
+  const brokeLow = price < rangeLow && prev.close < rangeLow;
+  const brokeHigh = price > rangeHigh && prev.close > rangeHigh;
+  const isSetupStale = !!setup && ((setup.side === "SHORT" && price < setup.t1) || (setup.side === "LONG" && price > setup.t1));
+  let manipulation = "Range developing; no confirmed sweep.", stance: PatwinChartRead["stance"] = "STAND_ASIDE";
+  let action = `Stand aside. Watch ${rangeLow.toFixed(2)} for downside continuation or a bullish reclaim.`;
+  if (sweptHigh && sweptLow) manipulation = "Both range extremes have been swept; direction is conflicted until a fresh structure break.";
+  else if (sweptHigh) manipulation = "Buy-side liquidity swept above range high; potential bearish manipulation. Await bearish displacement.";
+  else if (sweptLow) manipulation = "Sell-side liquidity swept below range low; potential bullish manipulation. Await bullish displacement.";
+  if (brokeLow) { stance="BEARISH_CONTINUATION"; manipulation += " Range-low breakdown is holding."; action=`Bearish continuation below ${rangeLow.toFixed(2)}; ${target2.toFixed(2)} is a reference liquidity target, not a guaranteed destination.`; }
+  else if (brokeHigh) { stance="BULLISH_CONTINUATION"; manipulation += " Range-high breakout is holding."; action=`Bullish continuation above ${rangeHigh.toFixed(2)}; monitor a retest of ${rangeHigh.toFixed(2)}.`; }
+  else if (sweptLow && price >= rangeLow && last.close > last.open) { stance="BULLISH_REVERSAL"; action="Potential bullish reversal after sell-side sweep; wait for a confirmed bullish structure shift and demand retest."; }
+  else if (sweptHigh && price <= rangeHigh && last.close < last.open) { stance="WAIT_BREAKDOWN"; action="Potential bearish reversal after buy-side sweep; wait for bearish structure shift and supply retest."; }
+  const supplyLow = setup?.side === "SHORT" && Number.isFinite(setup.entry) ? setup.entry! : rangeHigh * 0.986;
+  return {
+    stance, isSetupStale,
+    banner: { title:"ANALYSIS: INSTITUTIONAL SUPPLY VS. DEMAND", manipulation, action },
+    supplyZone: { title:"POTENTIAL SUPPLY / BSL ZONE", range:`${Math.min(supplyLow,rangeHigh).toFixed(2)} - ${Math.max(supplyLow,rangeHigh).toFixed(2)}`, bullets:["Range-high supply reference",sweptHigh?"Buy-side liquidity sweep detected":"Overhead range ceiling", "Wait for bearish displacement; no automatic short entry"] },
+    priceCallout: { price, bullets:[`Price is ${price >= rangeLow ? "at/above" : "below"} the range-low reference`, "Avoid selling directly into support", "Avoid buying without bullish structural evidence"] },
+    demandZone: { title:"POTENTIAL DEMAND / SSL ZONE", range:`${Math.min(target2,rangeLow).toFixed(2)} - ${Math.max(target2,rangeLow).toFixed(2)}`, bullets:["Range-low demand reference",sweptLow?"Sell-side liquidity sweep detected":"Potential sell-side liquidity below range",`T2 reference: ${target2.toFixed(2)}; not a guaranteed target`] }
+  };
+}
+
 function finitePositive(value: number): boolean {
   return Number.isFinite(value) && value > 0;
 }

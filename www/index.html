@@ -1148,12 +1148,22 @@
             else if(c.low<lo-sweepAtr*.04&&c.close>lo){direction='bullish';side='sell-side';level=lo;extreme=c.low;}
             if(!direction) continue;
             let distribution=null;
-            for(let j=i+1;j<Math.min(bars.length,i+7);j++){
-              const d=bars[j], body=Math.abs(d.close-d.open), a=atrAt(j);
-              const aligned=direction==='bearish'?d.close<d.open:d.close>d.open;
-              const moved=direction==='bearish'?d.close< c.close-a*.15:d.close>c.close+a*.15;
-              if(aligned&&body>=a*.42&&moved){
-                distribution={direction,index:j,bodyAtr:Number((body/a).toFixed(2)),manipulationIndex:i,endIndex:Math.min(bars.length-1,j+Math.min(8,bars.length-j-1))};
+            // Confirm the direction over a follow-through window, not from one
+            // isolated candle. A later break through the opposite range boundary
+            // invalidates the proposed distribution rather than painting it onward.
+            for(let j=i+1;j<Math.min(bars.length-1,i+6);j++){
+              const d=bars[j], a=atrAt(j);
+              const follow=bars.slice(j,Math.min(bars.length,j+4));
+              if(follow.length<2) continue;
+              const net=follow[follow.length-1].close-c.close;
+              const alignedCount=follow.filter(x=>direction==='bearish'?x.close<x.open:x.close>x.open).length;
+              const netAligned=direction==='bearish'?net<=-a*.55:net>=a*.55;
+              const oppositeBreak=direction==='bullish'
+                ? bars[bars.length-1].close<lo-atrAt(bars.length-1)*.20
+                : bars[bars.length-1].close>hi+atrAt(bars.length-1)*.20;
+              const invalidated=oppositeBreak;
+              if(!invalidated&&netAligned&&alignedCount>=2){
+                distribution={direction,index:j,bodyAtr:Number((Math.abs(net)/a).toFixed(2)),manipulationIndex:i,endIndex:Math.min(bars.length-1,j+follow.length-1)};
                 break;
               }
             }

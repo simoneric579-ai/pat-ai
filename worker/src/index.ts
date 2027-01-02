@@ -1750,3 +1750,5 @@ try{
  result.confidence=Math.max(0,Math.min(100,Number(result.confidence)||0));
  return json(result);
 }catch{return json({error:"Invalid chart analysis JSON."},502)}}if(u.pathname.startsWith("/api/"))return json({error:"Not found"},404);return env.ASSETS.fetch(request)}catch(e){const message=e instanceof Error?e.message:"Worker error";const aiUnavailable=message.startsWith("AI_PROVIDER_UNAVAILABLE:");return json({error:message,error_code:aiUnavailable?"AI_PROVIDER_UNAVAILABLE":"WORKER_ERROR",service:aiUnavailable?"gemini":"worker",market_feed_affected:false},aiUnavailable?503:500)}},async scheduled(_controller:any,env:Env,ctx:any){ctx.waitUntil(Promise.allSettled([monitorAllEricSetups(env),runFlipAutoCycle(env),metaApiSyncCall(env,"connect")]));}};
+
+// Deployment trigger: ensure the restored Eric AI worker revision is published.

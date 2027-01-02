@@ -1119,111 +1119,115 @@
         poc:minP+(pocIdx+.5)*step, vah:minP+(hi+1)*step, val:minP+lo*step, hvn:nodes.filter(n=>n.type==='HVN'), lvn:nodes.filter(n=>n.type==='LVN'), source: rows.some(c => c.volumeSource === 'deriv_tick_activity') ? 'deriv_tick_activity_proxy' : 'provider_volume' };
     }
 
-    // AMD context: compressed range -> liquidity manipulation -> displacement/distribution.
-    // These labels are OHLC hypotheses and never gate standard Supply & Demand zones.
+    // AMD detector v2: independently validate a compact accumulation range,
+    // a boundary sweep + reclaim, then directional displacement/follow-through.
+    // All levels are OHLC-derived proxies; this does not identify hidden orders.
     function detectAMDState(candles) {
-      // Continuous closed-OHLC AMD context. It runs on every Anylaser refresh,
-      // but remains independent of standard Supply & Demand setup qualification.
-      const bars = (Array.isArray(candles) ? candles : []).filter(c =>
-        c && [c.open,c.high,c.low,c.close].every(Number.isFinite) &&
-        c.high >= Math.max(c.open,c.close,c.low) && c.low <= Math.min(c.open,c.close,c.high)
-      ).slice(-100);
-      const empty = {
-        status:'insufficient_data', phase:'UNCONFIRMED', confidence:0,
-        rangeHigh:null, rangeLow:null, rangeAtr:null, manipulation:null, distribution:null,
-        accumulationScore:0, accumulationQuality:'UNCONFIRMED', direction:'NEUTRAL',
-        liquidityTarget:null, trappedSide:null, distributionStatus:'NOT_CONFIRMED',
-        evidence:[], note:'At least 30 valid closed candles are required.'
-      };
-      if (bars.length < 30) return empty;
-      const tr = [];
-      for (let i=Math.max(1,bars.length-14);i<bars.length;i++) {
-        const x=bars[i],p=bars[i-1];
-        tr.push(Math.max(x.high-x.low,Math.abs(x.high-p.close),Math.abs(x.low-p.close)));
+      const bars=(Array.isArray(candles)?candles:[]).filter(c=>
+        c&&[c.open,c.high,c.low,c.close].every(Number.isFinite)&&
+        c.high>=Math.max(c.open,c.close,c.low)&&c.low<=Math.min(c.open,c.close,c.high)
+      ).slice(-120);
+      const empty={status:'insufficient_data',phase:'UNCONFIRMED',confidence:0,
+        rangeHigh:null,rangeLow:null,rangeAtr:null,accumulationZone:null,
+        manipulation:null,distribution:null,accumulationScore:0,accumulationQuality:'UNCONFIRMED',
+        direction:'NEUTRAL',liquidityTarget:null,trappedSide:null,distributionStatus:'NOT_CONFIRMED',
+        evidence:[],note:'At least 35 valid closed candles are required.'};
+      if(bars.length<35)return empty;
+      const tr=[];
+      for(let i=1;i<bars.length;i++){const c=bars[i],p=bars[i-1];tr.push(Math.max(c.high-c.low,Math.abs(c.high-p.close),Math.abs(c.low-p.close)));}
+      const atr=tr.slice(-14).reduce((a,b)=>a+b,0)/Math.max(1,tr.slice(-14).length);
+      if(!(atr>0))return {...empty,note:'ATR unavailable; AMD cannot be validated.'};
+
+      // Find the strongest recent balanced range. Avoid labeling a broad trend
+      // or a tiny arbitrary pause as accumulation.
+      let best=null;
+      const latestStart=Math.max(0,bars.length-18);
+      for(let end=bars.length-1;end>=latestStart;end--){
+        for(let len=24;len>=12;len--){
+          const start=end-len+1;if(start<Math.max(0,bars.length-65))continue;
+          const w=bars.slice(start,end+1),hi=Math.max(...w.map(c=>c.high)),lo=Math.min(...w.map(c=>c.low));
+          const widthAtr=(hi-lo)/atr,meanBody=w.reduce((s,c)=>s+Math.abs(c.close-c.open),0)/w.length/atr;
+          const meanRange=w.reduce((s,c)=>s+c.high-c.low,0)/w.length/atr;
+          const overlap=w.slice(1).filter((c,i)=>Math.max(c.low,w[i].low)<=Math.min(c.high,w[i].high)).length/(w.length-1);
+          const tol=atr*.18;
+          const upperTouches=w.filter(c=>hi-c.high<=tol).length;
+          const lowerTouches=w.filter(c=>c.low-lo<=tol).length;
+          const highs=w.map(c=>c.high),lows=w.map(c=>c.low);
+          const eqHigh=highs.some((v,i)=>highs.some((q,j)=>j-i>=2&&Math.abs(v-q)<=tol));
+          const eqLow=lows.some((v,i)=>lows.some((q,j)=>j-i>=2&&Math.abs(v-q)<=tol));
+          const volume=w.filter(c=>Number.isFinite(Number(c.volume))&&Number(c.volume)>0).map(c=>Number(c.volume));
+          const volumeContracting=volume.length>=10&&volume.slice(-Math.floor(volume.length/2)).reduce((a,b)=>a+b,0)/Math.floor(volume.length/2)<volume.slice(0,Math.floor(volume.length/2)).reduce((a,b)=>a+b,0)/Math.floor(volume.length/2)*.92;
+          const checks=[widthAtr<=5.2,meanBody<=.52,meanRange<=.95,overlap>=.48,(upperTouches>=2&&lowerTouches>=2)||(eqHigh&&eqLow),volumeContracting];
+          const score=checks.filter(Boolean).length;
+          if(!checks[0]||score<4)continue;
+          const candidate={startIndex:start,endIndex:end,high:hi,low:lo,widthAtr:Number(widthAtr.toFixed(2)),
+            overlap:Number(overlap.toFixed(2)),score,checks:{compressed:true,smallBodies:checks[1],containedRanges:checks[2],candleOverlap:checks[3],twoSidedLiquidity:checks[4],volumeContracting:checks[5]},upperTouches,lowerTouches};
+          const recency=end-(bars.length-1);
+          const rank=score*10+Math.min(5,upperTouches+lowerTouches)-Math.abs(recency)*.12;
+          if(!best||rank>best.rank)best={...candidate,rank};
+        }
       }
-      const atr=tr.reduce((a,b)=>a+b,0)/Math.max(1,tr.length);
-      if (!(atr>0)) return {...empty,note:'ATR unavailable; AMD context cannot be evaluated.'};
-
-      // Retain the original Anylaser range window so the restored baseline stays recognisable.
-      const rangeBars=bars.slice(-30,-8);
-      const rangeHigh=Math.max(...rangeBars.map(x=>x.high));
-      const rangeLow=Math.min(...rangeBars.map(x=>x.low));
-      const rangeAtr=(rangeHigh-rangeLow)/atr;
-      const bodies=rangeBars.map(x=>Math.abs(x.close-x.open));
-      const avgBody=bodies.reduce((a,b)=>a+b,0)/Math.max(1,bodies.length);
-      const avgRange=rangeBars.reduce((a,x)=>a+x.high-x.low,0)/rangeBars.length;
-      const overlap=rangeBars.slice(1).filter((x,i)=>Math.max(x.low,rangeBars[i].low)<=Math.min(x.high,rangeBars[i].high)).length/Math.max(1,rangeBars.length-1);
-      const highs=rangeBars.map(x=>x.high), lows=rangeBars.map(x=>x.low);
-      const tolerance=atr*.12;
-      const equalHighs=highs.filter((v,i)=>highs.some((other,j)=>Math.abs(v-other)<=tolerance&&Math.abs(i-j)>=2)).length>=2;
-      const equalLows=lows.filter((v,i)=>lows.some((other,j)=>Math.abs(v-other)<=tolerance&&Math.abs(i-j)>=2)).length>=2;
-      const volumeBars=rangeBars.filter(x=>Number.isFinite(Number(x.volume))&&Number(x.volume)>0);
-      const volumeAvailable=volumeBars.length>=8;
-      const firstVol=volumeAvailable?volumeBars.slice(0,Math.floor(volumeBars.length/2)).reduce((s,x)=>s+Number(x.volume),0)/Math.max(1,Math.floor(volumeBars.length/2)):null;
-      const lastVol=volumeAvailable?volumeBars.slice(Math.floor(volumeBars.length/2)).reduce((s,x)=>s+Number(x.volume),0)/Math.max(1,volumeBars.length-Math.floor(volumeBars.length/2)):null;
-      const volumeContracting=volumeAvailable&&lastVol<firstVol*.9;
-
-      let accumulationScore=0;
       const evidence=[];
-      if(rangeAtr<=8){accumulationScore++;evidence.push('Range width is compressed relative to ATR.');}
-      if(avgBody<=atr*.48&&avgRange<=atr*.9){accumulationScore++;evidence.push('Range candles show reduced body and true-range expansion.');}
-      if(overlap>=.55){accumulationScore++;evidence.push('High candle overlap supports balance/absorption rather than a clean directional trend.');}
-      if(equalHighs||equalLows){accumulationScore++;evidence.push('Repeated highs/lows form visible liquidity pools near the range boundary.');}
-      if(volumeContracting){accumulationScore++;evidence.push('Observed candle volume/tick activity contracts through the range.');}
-      const compressed=rangeAtr<=8;
-      const accumulationCandidate=compressed&&accumulationScore>=2;
-      const accumulationQuality=accumulationScore>=4?'STRONG':accumulationScore>=3?'DEVELOPING':accumulationCandidate?'WEAK':'UNCONFIRMED';
+      if(!best){
+        evidence.push('No recent range passed the compression, overlap and two-sided-boundary evidence checks.');
+        return {...empty,status:'evaluated',evidence,note:'No valid accumulation area found; AMD remains unconfirmed rather than forcing a phase.'};
+      }
+      const rangeHigh=best.high,rangeLow=best.low,rangeMid=(rangeHigh+rangeLow)/2;
+      const accumulationZone={...best,quality:best.score>=5?'STRONG':'VALIDATED',status:'VALIDATED_RANGE'};
+      evidence.push('Accumulation candidate passed '+best.score+'/6 range-quality checks; both boundaries and candle overlap are mapped.');
+      if(best.checks.volumeContracting)evidence.push('Observed volume contracts inside the range; this is supporting evidence only.');
+      else evidence.push('Volume confirmation is unavailable or not contracting; classification relies on OHLC structure.');
 
-      // Sweep must breach a range boundary and close back through it.
+      // A manipulation requires an actual excursion beyond a mapped boundary
+      // followed by a close back inside. A wick touch alone is not sufficient.
       let manipulation=null;
-      const scanStart=Math.max(22,bars.length-8);
-      for(let i=scanStart;i<bars.length;i++){
-        const x=bars[i],upperWick=x.high-Math.max(x.open,x.close),lowerWick=Math.min(x.open,x.close)-x.low;
-        if(x.high>rangeHigh+atr*.06&&x.close<rangeHigh){
-          const candidate={side:'buy-side',direction:'bearish',index:i,level:rangeHigh,reclaimed:true,wickAtr:Number((upperWick/atr).toFixed(2))};
-          if(!manipulation||i>manipulation.index)manipulation=candidate;
-        }
-        if(x.low<rangeLow-atr*.06&&x.close>rangeLow){
-          const candidate={side:'sell-side',direction:'bullish',index:i,level:rangeLow,reclaimed:true,wickAtr:Number((lowerWick/atr).toFixed(2))};
-          if(!manipulation||i>manipulation.index)manipulation=candidate;
-        }
+      for(let i=best.endIndex+1;i<Math.min(bars.length,best.endIndex+9);i++){
+        const c=bars[i],up=c.high-rangeHigh,down=rangeLow-c.low;
+        const upper=up>atr*.08&&c.close<rangeHigh;
+        const lower=down>atr*.08&&c.close>rangeLow;
+        if(!upper&&!lower)continue;
+        const side=upper?'buy-side':'sell-side',direction=upper?'bearish':'bullish';
+        const wick=upper?c.high-Math.max(c.open,c.close):Math.min(c.open,c.close)-c.low;
+        const candidate={side,direction,index:i,level:upper?rangeHigh:rangeLow,wickExtreme:upper?c.high:c.low,
+          reclaimed:true,wickAtr:Number((wick/atr).toFixed(2)),rangeStartIndex:best.startIndex,rangeEndIndex:best.endIndex};
+        if(!manipulation||i>manipulation.index)manipulation=candidate;
       }
-      if(manipulation){
-        evidence.push((manipulation.side==='buy-side'?'Buy-side':'Sell-side')+' liquidity was swept and price reclaimed the range boundary.');
-      }
+      if(manipulation)evidence.push((manipulation.side==='buy-side'?'Buy-side':'Sell-side')+' liquidity was swept beyond the accumulation boundary and the candle closed back inside.');
+      else evidence.push('No confirmed sweep-and-reclaim after the mapped accumulation range; manipulation is not confirmed.');
 
+      // Distribution must be opposite the sweep, expand beyond the range midpoint,
+      // and preferably continue on a subsequent closed candle.
       let distribution=null;
       if(manipulation){
-        for(let i=manipulation.index+1;i<Math.min(bars.length,manipulation.index+6);i++){
-          const x=bars[i],body=Math.abs(x.close-x.open);
-          const correct=manipulation.direction==='bearish'?x.close<x.open:x.close>x.open;
-          const closesBeyondMid=manipulation.direction==='bearish'
-            ? x.close < (x.high+x.low)/2 : x.close > (x.high+x.low)/2;
-          if(correct&&body>=atr*.55&&closesBeyondMid){
-            distribution={direction:manipulation.direction,index:i,bodyAtr:Number((body/atr).toFixed(2)),followThrough:false};
-            for(let j=i+1;j<Math.min(bars.length,i+3);j++){
-              if(manipulation.direction==='bearish'?bars[j].close<bars[j-1].close:bars[j].close>bars[j-1].close)distribution.followThrough=true;
-            }
-            break;
+        for(let i=manipulation.index+1;i<Math.min(bars.length,manipulation.index+7);i++){
+          const c=bars[i],body=Math.abs(c.close-c.open),bear=manipulation.direction==='bearish';
+          const directional=bear?c.close<c.open:c.close>c.open;
+          const beyondMid=bear?c.close<rangeMid:c.close>rangeMid;
+          const expanded=body>=atr*.65&&(c.high-c.low)>=atr*.8;
+          if(!directional||!beyondMid||!expanded)continue;
+          let followThrough=false;
+          for(let j=i+1;j<Math.min(bars.length,i+3);j++){
+            if(bear?bars[j].close<bars[j-1].close:bars[j].close>bars[j-1].close)followThrough=true;
           }
+          distribution={direction:manipulation.direction,index:i,startIndex:i,endIndex:bars.length-1,
+            high:Math.max(...bars.slice(i).map(x=>x.high)),low:Math.min(...bars.slice(i).map(x=>x.low)),
+            bodyAtr:Number((body/atr).toFixed(2)),followThrough,expanded:true};
+          break;
         }
       }
-      if(distribution)evidence.push((distribution.direction==='bearish'?'Bearish':'Bullish')+' displacement followed the sweep'+(distribution.followThrough?' with follow-through.':'; follow-through is not yet established.'));
+      if(distribution)evidence.push((distribution.direction==='bearish'?'Bearish':'Bullish')+' displacement followed manipulation'+(distribution.followThrough+' with follow-through.':'; continuation is not yet confirmed.'));
+      else if(manipulation)evidence.push('Sweep is confirmed, but no qualifying opposite displacement has confirmed distribution yet.');
 
-      const phase=distribution?'DISTRIBUTION':manipulation?'MANIPULATION':accumulationCandidate?'ACCUMULATION':'UNCONFIRMED';
+      const phase=distribution?'DISTRIBUTION':manipulation?'MANIPULATION':'ACCUMULATION';
       const direction=distribution?.direction||manipulation?.direction||'NEUTRAL';
       const trappedSide=manipulation?(manipulation.side==='buy-side'?'BUYERS':'SELLERS'):null;
       const liquidityTarget=direction==='bearish'?'Sell-side liquidity / range lows':direction==='bullish'?'Buy-side liquidity / range highs':null;
-      let confidence=phase==='DISTRIBUTION'?(distribution.followThrough?88:80):phase==='MANIPULATION'?70:phase==='ACCUMULATION'?Math.min(72,48+accumulationScore*5):25;
-      if(volumeAvailable&&volumeContracting&&phase==='ACCUMULATION')confidence=Math.min(78,confidence+3);
-      if(!accumulationCandidate&&!manipulation)evidence.push('No sufficiently supported accumulation range or recent range-boundary sweep is present.');
-      if(!volumeAvailable)evidence.push('Volume confirmation unavailable; AMD classification uses OHLC only.');
-      return {
-        status:'evaluated',phase,confidence,rangeHigh,rangeLow,rangeAtr:Number(rangeAtr.toFixed(2)),
-        manipulation,distribution,accumulationScore,accumulationQuality,direction,liquidityTarget,trappedSide,
+      const confidence=distribution?(distribution.followThrough?91:82):manipulation?76:best.score>=5?75:68;
+      return {status:'evaluated',phase,confidence,rangeHigh,rangeLow,rangeAtr:best.widthAtr,
+        accumulationZone,manipulation,distribution,accumulationScore:best.score,
+        accumulationQuality:best.score>=5?'STRONG':'VALIDATED',direction,liquidityTarget,trappedSide,
         distributionStatus:distribution?(distribution.followThrough?'FOLLOW_THROUGH':'DISPLACEMENT_ONLY'):'NOT_CONFIRMED',
-        evidence,note:'Continuous AMD context from closed OHLC. Liquidity sweeps and traps are price-action inferences, not proof of institutional orders. AMD never gates standard Supply & Demand setups.'
-      };
+        evidence,note:'AMD phases are classified from completed OHLC candles. Sweep/trap labels are price-action inferences, not proof of actual stop orders or institutional intent.'};
     }
 
     // Liquidity intelligence from OHLC structure. Detects pools, wick sweeps,
@@ -2190,53 +2194,57 @@
         });
       }
 
-      // AMD chart overlays: dealing range, sweep/manipulation and displacement markers.
-      if (state.overlays.amd && a?.amd) {
-        const amd = a.amd, amdBase = Number.isFinite(a.amdOffset) ? a.amdOffset : Math.max(0, a.analysisCandleCount - 100);
-        const drawAmdLevel = (price, label, color) => {
-          if (!Number.isFinite(price)) return;
-          const y = yOf(price); if (y < pad.top - 2 || y > pad.top + plotH + 2) return;
-          ctx.save(); ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.25; ctx.setLineDash([6, 4]);
-          ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(W - pad.right, y); ctx.stroke(); ctx.setLineDash([]);
-          ctx.font = 'bold 9px Inter, sans-serif'; ctx.fillText(label + ' ' + fmtPrice(price), pad.left + 5, Math.max(pad.top + 10, y - 4)); ctx.restore();
+      // AMD phase areas: shaded accumulation base, sweep/reclaim marker,
+      // and distribution leg. Labels are kept compact to avoid chart clutter.
+      if(state.overlays.amd&&a?.amd){
+        const amd=a.amd,base=Number.isFinite(a.amdOffset)?a.amdOffset:Math.max(0,a.analysisCandleCount-100);
+        const drawPhaseArea=(start,end,high,low,label,fill,stroke)=>{
+          if(![start,end,high,low].every(Number.isFinite)||high<=low)return;
+          const left=start-offset,right=end-offset;
+          if(right<0||left>=data.length)return;
+          const x1=Math.max(pad.left,pad.left+left*stepX),x2=Math.min(W-pad.right,pad.left+(right+1)*stepX);
+          const y1=yOf(high),y2=yOf(low),top=Math.max(pad.top,y1),bottom=Math.min(pad.top+plotH,y2);
+          if(x2<=x1||bottom<=top)return;
+          ctx.save();ctx.fillStyle=fill;ctx.strokeStyle=stroke;ctx.lineWidth=1;ctx.setLineDash([4,3]);
+          ctx.fillRect(x1,top,x2-x1,bottom-top);ctx.strokeRect(x1,top,x2-x1,bottom-top);ctx.setLineDash([]);
+          ctx.font='bold 8px Inter,sans-serif';const tw=ctx.measureText(label).width;
+          const tx=Math.max(pad.left+2,Math.min(W-pad.right-tw-8,x1+4));
+          ctx.fillStyle='rgba(5,8,15,.88)';ctx.fillRect(tx-3,Math.max(pad.top+2,top+3)-9,tw+6,12);
+          ctx.fillStyle=stroke;ctx.fillText(label,tx,Math.max(pad.top+11,top+12));ctx.restore();
         };
-        if (amd.rangeHigh != null && amd.rangeLow != null) {
-          drawAmdLevel(amd.rangeHigh, 'AMD RANGE HIGH', '#c084fc');
-          drawAmdLevel(amd.rangeLow, 'AMD RANGE LOW', '#c084fc');
+        const az=amd.accumulationZone;
+        if(az)drawPhaseArea(base+az.startIndex,base+az.endIndex,az.high,az.low,'ACCUMULATION • '+(az.quality||'VALIDATED'),'rgba(168,85,247,.10)','#c084fc');
+        if(amd.manipulation){
+          const e=amd.manipulation,idx=base+e.index,local=idx-offset;
+          if(local>=0&&local<data.length){
+            const c=data[local],x=pad.left+local*stepX+stepX/2,y=yOf(e.wickExtreme);
+            ctx.save();ctx.strokeStyle='#f59e0b';ctx.fillStyle='#fbbf24';ctx.lineWidth=1.6;
+            ctx.beginPath();ctx.moveTo(x,yOf(e.level));ctx.lineTo(x,y);ctx.stroke();
+            ctx.beginPath();ctx.arc(x,y,4.5,0,Math.PI*2);ctx.fill();
+            ctx.font='bold 8px Inter,sans-serif';const label='MANIPULATION • '+(e.side==='buy-side'?'BSL SWEEP':'SSL SWEEP');
+            const tw=ctx.measureText(label).width,tx=Math.max(pad.left+2,Math.min(W-pad.right-tw-8,x-tw/2));
+            const ty=Math.max(pad.top+12,Math.min(pad.top+plotH-3,y+(e.direction==='bearish'?-9:16)));
+            ctx.fillStyle='rgba(5,8,15,.9)';ctx.fillRect(tx-3,ty-9,tw+6,12);ctx.fillStyle='#fbbf24';ctx.fillText(label,tx,ty);ctx.restore();
+          }
         }
-        const drawAmdMarker = (event, label, color, above) => {
-          if (!event || !Number.isFinite(event.index)) return;
-          const globalIndex = amdBase + event.index, local = globalIndex - offset;
-          if (local < 0 || local >= data.length) return;
-          const candle = data[local], price = Number.isFinite(event.level) ? event.level : (above ? candle.high : candle.low);
-          const x = pad.left + local * stepX + stepX / 2, y = yOf(price);
-          if (y < pad.top - 2 || y > pad.top + plotH + 2) return;
-          ctx.save(); ctx.fillStyle = color; ctx.strokeStyle = '#05080f'; ctx.lineWidth = 1.5;
-          ctx.beginPath(); ctx.arc(x, y, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          ctx.font = 'bold 8px Inter, sans-serif'; const w = ctx.measureText(label).width;
-          const tx = Math.max(pad.left + 2, Math.min(W - pad.right - w - 8, x - w / 2));
-          const ty = Math.max(pad.top + 11, Math.min(pad.top + plotH - 3, y + (above ? -10 : 16)));
-          ctx.fillStyle = 'rgba(5,8,15,0.9)'; ctx.fillRect(tx - 3, ty - 9, w + 6, 13);
-          ctx.fillStyle = color; ctx.fillText(label, tx, ty); ctx.restore();
-        };
-        drawAmdMarker(amd.manipulation, 'AMD MANIPULATION', '#f59e0b', amd.manipulation?.direction === 'bearish');
-        drawAmdMarker(amd.distribution, 'AMD DISTRIBUTION', amd.distribution?.direction === 'bearish' ? '#fb7185' : '#22d3ee', amd.distribution?.direction === 'bearish');
-        const amdDirection = amd.direction === 'bearish' ? ' ↓ BEARISH' : amd.direction === 'bullish' ? ' ↑ BULLISH' : '';
-        const amdQuality = amd.phase === 'ACCUMULATION' ? ' · ' + (amd.accumulationQuality || 'CANDIDATE') : '';
-        ctx.save(); ctx.fillStyle = amd.direction === 'bearish' ? '#fda4af' : amd.direction === 'bullish' ? '#67e8f9' : '#e9d5ff'; ctx.font = 'bold 9px Inter, sans-serif';
-        ctx.fillText('AMD ' + String(amd.phase || 'UNCONFIRMED') + amdDirection + amdQuality, pad.left + 5, pad.top + 13); ctx.restore();
-        const combined = a?.combinedSignal;
-        if (combined && combined.status === 'CONFIRMED_COMBINED_SETUP' && a.setup) {
-          ctx.save();
-          const bullish = combined.direction === 'BULLISH';
-          ctx.fillStyle = bullish ? 'rgba(16,185,129,0.95)' : 'rgba(244,63,94,0.95)';
-          const label = 'ANYLASER ' + (bullish ? 'BUY' : 'SELL') + ' • S&D + AMD';
-          ctx.font = 'bold 9px Inter, sans-serif';
-          const labelWidth = ctx.measureText(label).width + 14;
-          const labelX = Math.max(pad.left + 5, W - pad.right - labelWidth - 4);
-          ctx.fillRect(labelX, pad.top + 4, labelWidth, 17);
-          ctx.fillStyle = '#041018'; ctx.fillText(label, labelX + 7, pad.top + 16);
-          ctx.restore();
+        if(amd.distribution){
+          const d=amd.distribution;
+          drawPhaseArea(base+d.startIndex,base+d.endIndex,d.high,d.low,
+            (d.direction==='bearish'?'BEARISH':'BULLISH')+' DISTRIBUTION'+(d.followThrough?' • CONFIRMED':' • DEVELOPING'),
+            d.direction==='bearish'?'rgba(244,63,94,.08)':'rgba(34,211,238,.08)',
+            d.direction==='bearish'?'#fb7185':'#22d3ee');
+        }
+        const direction=amd.direction==='bearish'?' ↓ BEARISH':amd.direction==='bullish'?' ↑ BULLISH':'';
+        const label='AMD '+String(amd.phase||'UNCONFIRMED')+direction;
+        ctx.save();ctx.fillStyle=amd.direction==='bearish'?'#fda4af':amd.direction==='bullish'?'#67e8f9':'#e9d5ff';
+        ctx.font='bold 9px Inter,sans-serif';ctx.fillText(label,pad.left+5,pad.top+13);ctx.restore();
+        const combined=a?.combinedSignal;
+        if(combined&&combined.status==='CONFIRMED_COMBINED_SETUP'&&a.setup){
+          ctx.save();const bullish=combined.direction==='BULLISH';
+          ctx.fillStyle=bullish?'rgba(16,185,129,.95)':'rgba(244,63,94,.95)';
+          const text='ANYLASER '+(bullish?'BUY':'SELL')+' • S&D + AMD';ctx.font='bold 9px Inter,sans-serif';
+          const width=ctx.measureText(text).width+14,x=Math.max(pad.left+5,W-pad.right-width-4);
+          ctx.fillRect(x,pad.top+4,width,17);ctx.fillStyle='#041018';ctx.fillText(text,x+7,pad.top+16);ctx.restore();
         }
       }
 

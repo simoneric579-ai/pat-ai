@@ -1122,8 +1122,19 @@
     // AMD context: compressed range -> liquidity manipulation -> displacement/distribution.
     // These labels are OHLC hypotheses and never gate standard Supply & Demand zones.
     function detectAMDState(candles) {
-      const bars = Array.isArray(candles) ? candles.slice(-100) : [];
-      const empty = { status:'insufficient_data', phase:'UNCONFIRMED', confidence:0, rangeHigh:null, rangeLow:null, manipulation:null, distribution:null, evidence:[], note:'At least 30 closed candles are required.' };
+      // Continuous closed-OHLC AMD context. It runs on every Anylaser refresh,
+      // but remains independent of standard Supply & Demand setup qualification.
+      const bars = (Array.isArray(candles) ? candles : []).filter(c =>
+        c && [c.open,c.high,c.low,c.close].every(Number.isFinite) &&
+        c.high >= Math.max(c.open,c.close,c.low) && c.low <= Math.min(c.open,c.close,c.high)
+      ).slice(-100);
+      const empty = {
+        status:'insufficient_data', phase:'UNCONFIRMED', confidence:0,
+        rangeHigh:null, rangeLow:null, rangeAtr:null, manipulation:null, distribution:null,
+        accumulationScore:0, accumulationQuality:'UNCONFIRMED', direction:'NEUTRAL',
+        liquidityTarget:null, trappedSide:null, distributionStatus:'NOT_CONFIRMED',
+        evidence:[], note:'At least 30 valid closed candles are required.'
+      };
       if (bars.length < 30) return empty;
       const tr = [];
       for (let i=Math.max(1,bars.length-14);i<bars.length;i++) {
@@ -1131,28 +1142,88 @@
         tr.push(Math.max(x.high-x.low,Math.abs(x.high-p.close),Math.abs(x.low-p.close)));
       }
       const atr=tr.reduce((a,b)=>a+b,0)/Math.max(1,tr.length);
-      if (!(atr>0)) return {...empty,note:'ATR unavailable.'};
-      const rangeBars=bars.slice(-30,-8),rangeHigh=Math.max(...rangeBars.map(x=>x.high)),rangeLow=Math.min(...rangeBars.map(x=>x.low));
-      const compressed=(rangeHigh-rangeLow)/atr<=8,evidence=[];
-      if(compressed)evidence.push('Compressed prior range: accumulation candidate.');
+      if (!(atr>0)) return {...empty,note:'ATR unavailable; AMD context cannot be evaluated.'};
+
+      // Retain the original Anylaser range window so the restored baseline stays recognisable.
+      const rangeBars=bars.slice(-30,-8);
+      const rangeHigh=Math.max(...rangeBars.map(x=>x.high));
+      const rangeLow=Math.min(...rangeBars.map(x=>x.low));
+      const rangeAtr=(rangeHigh-rangeLow)/atr;
+      const bodies=rangeBars.map(x=>Math.abs(x.close-x.open));
+      const avgBody=bodies.reduce((a,b)=>a+b,0)/Math.max(1,bodies.length);
+      const avgRange=rangeBars.reduce((a,x)=>a+x.high-x.low,0)/rangeBars.length;
+      const overlap=rangeBars.slice(1).filter((x,i)=>Math.max(x.low,rangeBars[i].low)<=Math.min(x.high,rangeBars[i].high)).length/Math.max(1,rangeBars.length-1);
+      const highs=rangeBars.map(x=>x.high), lows=rangeBars.map(x=>x.low);
+      const tolerance=atr*.12;
+      const equalHighs=highs.filter((v,i)=>highs.some((other,j)=>Math.abs(v-other)<=tolerance&&Math.abs(i-j)>=2)).length>=2;
+      const equalLows=lows.filter((v,i)=>lows.some((other,j)=>Math.abs(v-other)<=tolerance&&Math.abs(i-j)>=2)).length>=2;
+      const volumeBars=rangeBars.filter(x=>Number.isFinite(Number(x.volume))&&Number(x.volume)>0);
+      const volumeAvailable=volumeBars.length>=8;
+      const firstVol=volumeAvailable?volumeBars.slice(0,Math.floor(volumeBars.length/2)).reduce((s,x)=>s+Number(x.volume),0)/Math.max(1,Math.floor(volumeBars.length/2)):null;
+      const lastVol=volumeAvailable?volumeBars.slice(Math.floor(volumeBars.length/2)).reduce((s,x)=>s+Number(x.volume),0)/Math.max(1,volumeBars.length-Math.floor(volumeBars.length/2)):null;
+      const volumeContracting=volumeAvailable&&lastVol<firstVol*.9;
+
+      let accumulationScore=0;
+      const evidence=[];
+      if(rangeAtr<=8){accumulationScore++;evidence.push('Range width is compressed relative to ATR.');}
+      if(avgBody<=atr*.48&&avgRange<=atr*.9){accumulationScore++;evidence.push('Range candles show reduced body and true-range expansion.');}
+      if(overlap>=.55){accumulationScore++;evidence.push('High candle overlap supports balance/absorption rather than a clean directional trend.');}
+      if(equalHighs||equalLows){accumulationScore++;evidence.push('Repeated highs/lows form visible liquidity pools near the range boundary.');}
+      if(volumeContracting){accumulationScore++;evidence.push('Observed candle volume/tick activity contracts through the range.');}
+      const compressed=rangeAtr<=8;
+      const accumulationCandidate=compressed&&accumulationScore>=2;
+      const accumulationQuality=accumulationScore>=4?'STRONG':accumulationScore>=3?'DEVELOPING':accumulationCandidate?'WEAK':'UNCONFIRMED';
+
+      // Sweep must breach a range boundary and close back through it.
       let manipulation=null;
-      for(let i=Math.max(22,bars.length-8);i<bars.length;i++){
-        const x=bars[i];
-        if(x.high>rangeHigh+atr*.06&&x.close<rangeHigh)manipulation={side:'buy-side',direction:'bearish',index:i,level:rangeHigh,reclaimed:true};
-        if(x.low<rangeLow-atr*.06&&x.close>rangeLow&&(!manipulation||i>manipulation.index))manipulation={side:'sell-side',direction:'bullish',index:i,level:rangeLow,reclaimed:true};
-      }
-      let distribution=null;
-      if(manipulation){
-        evidence.push(manipulation.side+' range sweep reclaimed: manipulation candidate.');
-        for(let i=manipulation.index+1;i<Math.min(bars.length,manipulation.index+5);i++){
-          const x=bars[i],body=Math.abs(x.close-x.open),correct=manipulation.direction==='bearish'?x.close<x.open:x.close>x.open;
-          if(correct&&body>=atr*.55){distribution={direction:manipulation.direction,index:i,bodyAtr:Number((body/atr).toFixed(2))};break;}
+      const scanStart=Math.max(22,bars.length-8);
+      for(let i=scanStart;i<bars.length;i++){
+        const x=bars[i],upperWick=x.high-Math.max(x.open,x.close),lowerWick=Math.min(x.open,x.close)-x.low;
+        if(x.high>rangeHigh+atr*.06&&x.close<rangeHigh){
+          const candidate={side:'buy-side',direction:'bearish',index:i,level:rangeHigh,reclaimed:true,wickAtr:Number((upperWick/atr).toFixed(2))};
+          if(!manipulation||i>manipulation.index)manipulation=candidate;
+        }
+        if(x.low<rangeLow-atr*.06&&x.close>rangeLow){
+          const candidate={side:'sell-side',direction:'bullish',index:i,level:rangeLow,reclaimed:true,wickAtr:Number((lowerWick/atr).toFixed(2))};
+          if(!manipulation||i>manipulation.index)manipulation=candidate;
         }
       }
-      const phase=distribution?'DISTRIBUTION':manipulation?'MANIPULATION':compressed?'ACCUMULATION':'UNCONFIRMED';
-      if(distribution)evidence.push('Opposite displacement followed the manipulation sweep: distribution candidate.');
-      if(!compressed&&!manipulation)evidence.push('No compressed range or recent range sweep detected.');
-      return {status:'evaluated',phase,confidence:distribution?82:manipulation?68:compressed?55:25,rangeHigh,rangeLow,rangeAtr:Number(((rangeHigh-rangeLow)/atr).toFixed(2)),manipulation,distribution,evidence,note:'OHLC-derived AMD context, not proof of institutional intent or a trade confirmation rule.'};
+      if(manipulation){
+        evidence.push((manipulation.side==='buy-side'?'Buy-side':'Sell-side')+' liquidity was swept and price reclaimed the range boundary.');
+      }
+
+      let distribution=null;
+      if(manipulation){
+        for(let i=manipulation.index+1;i<Math.min(bars.length,manipulation.index+6);i++){
+          const x=bars[i],body=Math.abs(x.close-x.open);
+          const correct=manipulation.direction==='bearish'?x.close<x.open:x.close>x.open;
+          const closesBeyondMid=manipulation.direction==='bearish'
+            ? x.close < (x.high+x.low)/2 : x.close > (x.high+x.low)/2;
+          if(correct&&body>=atr*.55&&closesBeyondMid){
+            distribution={direction:manipulation.direction,index:i,bodyAtr:Number((body/atr).toFixed(2)),followThrough:false};
+            for(let j=i+1;j<Math.min(bars.length,i+3);j++){
+              if(manipulation.direction==='bearish'?bars[j].close<bars[j-1].close:bars[j].close>bars[j-1].close)distribution.followThrough=true;
+            }
+            break;
+          }
+        }
+      }
+      if(distribution)evidence.push((distribution.direction==='bearish'?'Bearish':'Bullish')+' displacement followed the sweep'+(distribution.followThrough?' with follow-through.':'; follow-through is not yet established.'));
+
+      const phase=distribution?'DISTRIBUTION':manipulation?'MANIPULATION':accumulationCandidate?'ACCUMULATION':'UNCONFIRMED';
+      const direction=distribution?.direction||manipulation?.direction||'NEUTRAL';
+      const trappedSide=manipulation?(manipulation.side==='buy-side'?'BUYERS':'SELLERS'):null;
+      const liquidityTarget=direction==='bearish'?'Sell-side liquidity / range lows':direction==='bullish'?'Buy-side liquidity / range highs':null;
+      let confidence=phase==='DISTRIBUTION'?(distribution.followThrough?88:80):phase==='MANIPULATION'?70:phase==='ACCUMULATION'?Math.min(72,48+accumulationScore*5):25;
+      if(volumeAvailable&&volumeContracting&&phase==='ACCUMULATION')confidence=Math.min(78,confidence+3);
+      if(!accumulationCandidate&&!manipulation)evidence.push('No sufficiently supported accumulation range or recent range-boundary sweep is present.');
+      if(!volumeAvailable)evidence.push('Volume confirmation unavailable; AMD classification uses OHLC only.');
+      return {
+        status:'evaluated',phase,confidence,rangeHigh,rangeLow,rangeAtr:Number(rangeAtr.toFixed(2)),
+        manipulation,distribution,accumulationScore,accumulationQuality,direction,liquidityTarget,trappedSide,
+        distributionStatus:distribution?(distribution.followThrough?'FOLLOW_THROUGH':'DISPLACEMENT_ONLY'):'NOT_CONFIRMED',
+        evidence,note:'Continuous AMD context from closed OHLC. Liquidity sweeps and traps are price-action inferences, not proof of institutional orders. AMD never gates standard Supply & Demand setups.'
+      };
     }
 
     // Liquidity intelligence from OHLC structure. Detects pools, wick sweeps,
@@ -1241,7 +1312,7 @@
       // Standard Supply & Demand Base -> Impulse Detection
       // Liquidity events are derived once from the same completed OHLC history.
       const liquidity = detectLiquidityMap(candles);
-      const amd = detectAMDState(candles);
+      const amd = detectAMDState(candles, liquidity);
       const liquidityOffset = n - Math.min(120, n);
       const zones = [];
       let zid = 1;

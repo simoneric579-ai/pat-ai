@@ -53,10 +53,11 @@ export async function applyEricGeminiDecision(
     "Assess the supplied standard Supply & Demand zones and decide BUY, SELL or WAIT.",
     "Only approve BUY or SELL when a zone scores at least 75, agrees with H4 structure, price is at/near the zone, the zone is not invalidated, and verified news does not create unsafe high-impact event risk.",
     "Entry must be at the proximal zone edge. Stop loss must be beyond the distal edge. Take profit must provide at least 1:2.5 reward-to-risk. Do not invent prices or zone IDs.",
-    "BOS, FVG, sweep, premium/discount and AMD are supporting context, not individually mandatory confirmation rules.",
+    "Use the supplied Patwin chart_read as the primary narrative for range-high supply, range-low demand, liquidity sweeps, and continuation/reversal stance. Treat its supply/demand ranges as contextual reference areas, not fabricated institutional order blocks. Use qualifying AnyLaser zones only as additional candle-derived location evidence; do not let BOS, FVG, sweep, premium/discount or AMD become mandatory confirmation rules.",
     "If evidence is incomplete, conflicting, too far from the zone, or news is unsafe, return WAIT and zero numeric levels.",
     "Write voice_script as a concise, calm 2–3 sentence Eric male-voice briefing. Confidence is evidence strength, not probability of profit.",
     "Symbol: " + base.symbol + "; timeframe: H4->M15; current price: " + base.currentPrice + "; H4 bias: " + base.htfBias,
+    "Patwin chart read: " + JSON.stringify(base.chart_read),
     "Eligible zones: " + JSON.stringify(alignedZones),
     "All detected qualifying zones: " + JSON.stringify(zones),
     "News IQ verified context: " + (newsContext || "Unavailable; event risk is not verified.")

@@ -420,14 +420,12 @@ async function chat(req:Request,env:Env){
   candles.length?"Selected-timeframe verified OHLC (oldest to newest): "+JSON.stringify(candles):"No selected-timeframe candles supplied.",
   tfData.length?"Additional verified timeframe candles:\n"+tfData.join("\n"):"No additional timeframe candles supplied.",
   "OHLC-derived structure/liquidity diagnostics (heuristics, not proof of resting orders): "+JSON.stringify(intelligence),
-  mc.institutionalAnalysis?"Owner-supplied deterministic Eric SMC/AMD result (authoritative; do not override): "+JSON.stringify(mc.institutionalAnalysis):"No deterministic institutional analysis supplied.",
   mc.activeSetup?"Current engine setup (a candidate, not automatically the answer): "+JSON.stringify(mc.activeSetup).slice(0,3500):"No current engine setup supplied.",
   b.newsContext?"Verified news context supplied by app: "+String(b.newsContext).slice(0,2000):"No verified news context supplied."
  ].join("\n");
  const system=`You are Eric, the conversational AI trading analyst inside Patwin AI. Behave like a careful, highly capable reasoning assistant: understand the user's exact question, use the conversation history, explain clearly and naturally, and never substitute a generic signal summary for an explanation.
 
 RESPONSE RULES:
-0) When deterministic institutional analysis is supplied, answer in exactly three concise bullets. If a fresh zone is null, explicitly say no fresh zone is detected; never substitute range or ATR fallback levels. Keep the bullets limited to: AMD phase and trapped traders; primary fresh Supply zone; primary fresh Demand zone. Use only values in that JSON. Respect executionGate.stance strictly; if STAND_ASIDE, explicitly warn against entering at market. If setupStatus is EXPIRED_HIDE_BOX, explicitly state the old entry box has already played out. Never invent prices, sweeps or setups.
 1) Start by directly answering the exact question in plain language. Do not lead with or repeat the top trade setup unless the user asked for it or it materially answers the question.
 2) Explain the reasoning step by step. Separate OBSERVATION (what supplied candles/data literally show), INTERPRETATION (what it may mean), and UNCERTAINTY (what is missing). Never claim to see a chart or timeframe that was not supplied.
 3) For questions about manipulation, explain the specific mechanics: liquidity pool/obvious highs or lows targeted; whether price actually swept the level; wick beyond level versus candle close; reclaim back through the level; displacement/follow-through; and whether the move is confirmed, only a candidate, or not evidenced. A wick alone is not proof of manipulation or intent.
@@ -1696,7 +1694,7 @@ if(u.pathname==="/api/market/ticks"&&request.method==="GET")return twelveTickStr
 if(u.pathname==="/api/analyze"&&request.method==="POST"){
  const b:any=await request.json().catch(()=>null);
  if(!b||typeof b.question!=="string"||!b.question.trim())return json({error:"Question required."},400);
- const bridged=new Request(request.url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:b.question,marketContext:{symbol:b.pair,timeframe:b.tf,currentPrice:Number.isFinite(Number(b.currentPrice))?Number(b.currentPrice):undefined,candles:Array.isArray(b.candles)?b.candles.slice(-60):[],timeframes:b.timeframes&&typeof b.timeframes==="object"?b.timeframes:{},activeSetup:b.analysis||null,institutionalAnalysis:b.institutionalAnalysis&&typeof b.institutionalAnalysis==="object"?b.institutionalAnalysis:null}})});
+ const bridged=new Request(request.url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:b.question,marketContext:{symbol:b.pair,timeframe:b.tf,currentPrice:Number.isFinite(Number(b.currentPrice))?Number(b.currentPrice):undefined,candles:Array.isArray(b.candles)?b.candles.slice(-60):[],timeframes:b.timeframes&&typeof b.timeframes==="object"?b.timeframes:{},activeSetup:b.analysis||null}})});
  return await chat(bridged,env);
 }
 if(u.pathname==="/api/calendar"&&request.method==="GET"){

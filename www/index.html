@@ -1123,36 +1123,44 @@
     // These labels are OHLC hypotheses and never gate standard Supply & Demand zones.
     function detectAMDState(candles) {
       const bars = Array.isArray(candles) ? candles.slice(-100) : [];
-      const empty = { status:'insufficient_data', phase:'UNCONFIRMED', confidence:0, accumulation:false, rangeHigh:null, rangeLow:null, rangeStartIndex:null, rangeEndIndex:null, manipulation:null, distribution:null, evidence:[], note:'At least 30 closed candles are required.' };
+      const empty = { status:'insufficient_data', phase:'UNCONFIRMED', confidence:0, accumulation:false, rangeHigh:null, rangeLow:null, rangeStartIndex:null, rangeEndIndex:null, manipulations:[], distributions:[], manipulation:null, distribution:null, evidence:[], note:'At least 30 closed candles are required.' };
       if (bars.length < 30) return empty;
-      const tr = [];
-      for (let i=Math.max(1,bars.length-14);i<bars.length;i++) {
+      const tr=[];
+      for(let i=Math.max(1,bars.length-14);i<bars.length;i++){
         const x=bars[i],p=bars[i-1];
         tr.push(Math.max(x.high-x.low,Math.abs(x.high-p.close),Math.abs(x.low-p.close)));
       }
       const atr=tr.reduce((a,b)=>a+b,0)/Math.max(1,tr.length);
-      if (!(atr>0)) return {...empty,note:'ATR unavailable.'};
+      if(!(atr>0)) return {...empty,note:'ATR unavailable.'};
       const rangeBars=bars.slice(-30,-8),rangeHigh=Math.max(...rangeBars.map(x=>x.high)),rangeLow=Math.min(...rangeBars.map(x=>x.low));
       const compressed=(rangeHigh-rangeLow)/atr<=8,evidence=[];
       if(compressed)evidence.push('Compressed prior range: accumulation candidate.');
-      let manipulation=null;
+      const manipulations=[];
       for(let i=Math.max(22,bars.length-8);i<bars.length;i++){
         const x=bars[i];
-        if(x.high>rangeHigh+atr*.06&&x.close<rangeHigh)manipulation={side:'buy-side',direction:'bearish',index:i,level:rangeHigh,reclaimed:true};
-        if(x.low<rangeLow-atr*.06&&x.close>rangeLow&&(!manipulation||i>manipulation.index))manipulation={side:'sell-side',direction:'bullish',index:i,level:rangeLow,reclaimed:true};
+        if(x.high>rangeHigh+atr*.06&&x.close<rangeHigh)
+          manipulations.push({side:'buy-side',direction:'bearish',index:i,level:rangeHigh,extreme:x.high,reclaimed:true});
+        if(x.low<rangeLow-atr*.06&&x.close>rangeLow)
+          manipulations.push({side:'sell-side',direction:'bullish',index:i,level:rangeLow,extreme:x.low,reclaimed:true});
       }
-      let distribution=null;
-      if(manipulation){
-        evidence.push(manipulation.side+' range sweep reclaimed: manipulation candidate.');
-        for(let i=manipulation.index+1;i<Math.min(bars.length,manipulation.index+5);i++){
-          const x=bars[i],body=Math.abs(x.close-x.open),correct=manipulation.direction==='bearish'?x.close<x.open:x.close>x.open;
-          if(correct&&body>=atr*.55){distribution={direction:manipulation.direction,index:i,bodyAtr:Number((body/atr).toFixed(2))};break;}
+      const distributions=[];
+      for(const m of manipulations){
+        for(let i=m.index+1;i<Math.min(bars.length,m.index+5);i++){
+          const x=bars[i],body=Math.abs(x.close-x.open);
+          const correct=m.direction==='bearish'?x.close<x.open:x.close>x.open;
+          if(correct&&body>=atr*.55){
+            distributions.push({direction:m.direction,index:i,bodyAtr:Number((body/atr).toFixed(2)),manipulationIndex:m.index});
+            break;
+          }
         }
       }
-      const phase=distribution?'DISTRIBUTION':manipulation?'MANIPULATION':compressed?'ACCUMULATION':'UNCONFIRMED';
-      if(distribution)evidence.push('Opposite displacement followed the manipulation sweep: distribution candidate.');
-      if(!compressed&&!manipulation)evidence.push('No compressed range or recent range sweep detected.');
-      return {status:'evaluated',phase,confidence:distribution?82:manipulation?68:compressed?55:25,accumulation:compressed,rangeHigh,rangeLow,rangeStartIndex:bars.length-30,rangeEndIndex:bars.length-9,manipulation,distribution,evidence,note:'OHLC-derived AMD context, not proof of institutional intent or a trade confirmation rule.'};
+      const latestManip=manipulations[manipulations.length-1]||null;
+      const latestDistribution=distributions[distributions.length-1]||null;
+      const phase=latestDistribution?'DISTRIBUTION':latestManip?'MANIPULATION':compressed?'ACCUMULATION':'UNCONFIRMED';
+      if(manipulations.length)evidence.push(...manipulations.map(m=>m.direction+' '+m.side+' liquidity sweep reclaimed: manipulation candidate.'));
+      if(distributions.length)evidence.push(...distributions.map(d=>d.direction+' displacement followed its sweep: distribution candidate.'));
+      if(!compressed&&!manipulations.length)evidence.push('No compressed range or recent range sweep detected.');
+      return {status:'evaluated',phase,confidence:latestDistribution?82:latestManip?68:compressed?55:25,accumulation:compressed,rangeHigh,rangeLow,rangeStartIndex:bars.length-30,rangeEndIndex:bars.length-9,manipulations,distributions,manipulation:latestManip,distribution:latestDistribution,evidence,note:'Bullish and bearish AMD scenarios are assessed independently from closed OHLC. Context only; not proof of institutional intent or a trade confirmation rule.'};
     }
 
     // Liquidity intelligence from OHLC structure. Detects pools, wick sweeps,
@@ -2138,22 +2146,24 @@
           drawAmdLevel(amd.rangeHigh,'AMD RANGE HIGH','#c084fc');
           drawAmdLevel(amd.rangeLow,'AMD RANGE LOW','#c084fc');
         }
-        if (amd.manipulation && Number.isFinite(amd.manipulation.index)) {
-          const i=amd.manipulation.index, global=amdBase+i, local=global-offset, c=data[local];
-          if(c){
-            const top=amd.manipulation.direction==='bearish'?c.high:amd.manipulation.level;
-            const bottom=amd.manipulation.direction==='bearish'?amd.manipulation.level:c.low;
-            drawPhaseBox(i,i,top,bottom,'MANIPULATION','#f59e0b','rgba(245,158,11,.22)');
-          }
-        }
-        if (amd.distribution && Number.isFinite(amd.distribution.index)) {
-          const from=amd.distribution.index, segment=(a.rawCandles||[]).slice(amdBase+from,amdBase+Math.min(100,(a.rawCandles||[]).length-amdBase));
-          const visible=segment.length?segment:(data.slice(Math.max(0,amdBase+from-offset)));
-          if(visible.length){
-            const hi=Math.max(...visible.map(c=>c.high)),lo=Math.min(...visible.map(c=>c.low));
-            drawPhaseBox(from,Math.min(99,Math.max(from,from+visible.length-1)),hi,lo,'DISTRIBUTION',amd.distribution.direction==='bearish'?'#fb7185':'#22d3ee',amd.distribution.direction==='bearish'?'rgba(244,63,94,.13)':'rgba(34,211,238,.13)');
-          }
-        }
+        const manipulations=Array.isArray(amd.manipulations)?amd.manipulations:(amd.manipulation?[amd.manipulation]:[]);
+        const distributions=Array.isArray(amd.distributions)?amd.distributions:(amd.distribution?[amd.distribution]:[]);
+        manipulations.forEach(m=>{
+          if(!Number.isFinite(m.index))return;
+          const i=m.index,local=amdBase+i-offset,c=data[local];if(!c)return;
+          const top=m.direction==='bearish'?c.high:m.level,bottom=m.direction==='bearish'?m.level:c.low;
+          const color=m.direction==='bearish'?'#fb7185':'#f59e0b';
+          drawPhaseBox(i,i,top,bottom,m.direction.toUpperCase()+' MANIPULATION',color,m.direction==='bearish'?'rgba(244,63,94,.22)':'rgba(245,158,11,.22)');
+        });
+        distributions.forEach(d=>{
+          if(!Number.isFinite(d.index))return;
+          const from=d.index, global=amdBase+from, local=global-offset;
+          const visible=data.slice(Math.max(0,local),Math.min(data.length,local+12));
+          if(!visible.length)return;
+          const hi=Math.max(...visible.map(c=>c.high)),lo=Math.min(...visible.map(c=>c.low));
+          const bullish=d.direction==='bullish',color=bullish?'#22d3ee':'#fb7185';
+          drawPhaseBox(from,Math.min(99,from+visible.length-1),hi,lo,(bullish?'BULLISH':'BEARISH')+' DISTRIBUTION',color,bullish?'rgba(34,211,238,.15)':'rgba(244,63,94,.15)');
+        });
         ctx.save();ctx.fillStyle='#e9d5ff';ctx.font='bold 9px Inter, sans-serif';
         ctx.fillText('AMD '+String(amd.phase||'UNCONFIRMED'),pad.left+5,pad.top+13);ctx.restore();
       }

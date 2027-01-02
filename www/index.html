@@ -1263,14 +1263,6 @@
       return {status:'derived_from_ohlc',atr,equalHighs,equalLows,sweeps,grabs,traps,events:unique,note:'OHLC-based inference only. A sweep/grab/trap is a price-action classification, not proof that stop orders were triggered or that institutions caused the move.'};
     }
 
-
-    // Deterministic Eric SMC/AMD engine: owner-supplied rules, no synthetic zones. Build: 2027-01-02.
-    function calculateInstitutionalATR(candles,period=14){if(!candles||candles.length<2)return 0;let sum=0,count=0;for(let i=Math.max(1,candles.length-period);i<candles.length;i++){const c=candles[i],p=candles[i-1];sum+=Math.max(c.high-c.low,Math.abs(c.high-p.close),Math.abs(c.low-p.close));count++;}return count?sum/count:0;}
-    function findInstitutionalSwings(candles,lookback=3){const highs=[],lows=[];for(let i=lookback;i<candles.length-lookback;i++){const c=candles[i];let hi=true,lo=true;for(let j=1;j<=lookback;j++){if(candles[i-j].high>=c.high||candles[i+j].high>=c.high)hi=false;if(candles[i-j].low<=c.low||candles[i+j].low<=c.low)lo=false;}if(hi)highs.push({index:i,price:c.high,time:c.time});if(lo)lows.push({index:i,price:c.low,time:c.time});}return{highs,lows};}
-    function detectInstitutionalZones(candles,atr){const supply=[],demand=[],threshold=atr*1.6;for(let i=1;i<candles.length-3;i++){const b=candles[i],a=candles[i+1],d=candles[i+2],body=Math.abs(b.close-b.open),range=Math.max(b.high-b.low,.0001);const drop=b.low-Math.min(a.close,d.close);if(body/range<.65&&drop>=threshold&&a.close<b.low){const z={type:"SUPPLY",top:b.high,bottom:Math.min(b.open,b.close),index:i,mitigated:false};for(let k=i+3;k<candles.length;k++)if(candles[k].high>=z.bottom){z.mitigated=true;break;}supply.push(z);}const rally=Math.max(a.close,d.close)-b.high;if(body/range<.65&&rally>=threshold&&a.close>b.high){const z={type:"DEMAND",top:Math.max(b.open,b.close),bottom:b.low,index:i,mitigated:false};for(let k=i+3;k<candles.length;k++)if(candles[k].low<=z.top){z.mitigated=true;break;}demand.push(z);}}return{supply:supply.filter(z=>!z.mitigated).slice(-3),demand:demand.filter(z=>!z.mitigated).slice(-3)};}
-    function analyzeInstitutionalMarket(candles,activeSetup=null){if(!Array.isArray(candles)||candles.length<30)return{error:"Need at least 30 completed candles for institutional analysis."};const n=candles.length,last=candles[n-1],prev=candles[n-2],atr=calculateInstitutionalATR(candles,14);const{highs,lows}=findInstitutionalSwings(candles,3),{supply,demand}=detectInstitutionalZones(candles,atr);const rw=candles.slice(-60,-10);if(rw.length<20||!atr)return{error:"Insufficient range history or volatility data."};const rangeHigh=Math.max(...rw.map(c=>c.high)),rangeLow=Math.min(...rw.map(c=>c.low)),recent=candles.slice(-15);const bslSweep=recent.some(c=>c.high>rangeHigh&&c.close<rangeHigh),sslSweep=recent.some(c=>c.low<rangeLow&&c.close>rangeLow),brokeBelow=last.close<rangeLow&&prev.close<rangeLow,brokeAbove=last.close>rangeHigh&&prev.close>rangeHigh;const sh=highs.at(-1)?.price??rangeHigh,sl=lows.at(-1)?.price??rangeLow;let structureEvent="CONSOLIDATING";if(last.close<sl)structureEvent="BEARISH_BOS";else if(last.close>sh)structureEvent="BULLISH_CHOCH";let phase="ACCUMULATION",manipulationSide="NONE",trappedGroup="NONE",stance="STAND_ASIDE",action=`Wait for a confirmed close outside ${rangeLow.toFixed(2)} - ${rangeHigh.toFixed(2)}.`;if(brokeBelow){phase="DISTRIBUTION";manipulationSide="UPPER_BSL_SWEPT";trappedGroup="BREAKOUT_BUYERS";stance="SELL_CONTINUATION";action=`Bearish breakdown confirmed below ${rangeLow.toFixed(2)}. Look for shallow retest; guard against snap-back.`;}else if(brokeAbove){phase="EXPANSION_UP";manipulationSide="LOWER_SSL_SWEPT";trappedGroup="LATE_SELLERS";stance="BUY_CONTINUATION";action=`Bullish breakout confirmed above ${rangeHigh.toFixed(2)}. Look for pullback into demand.`;}else if(bslSweep&&!sslSweep){phase="MANIPULATION";manipulationSide="UPPER_BSL_TRAP";trappedGroup="BUYERS_TRAPPED";stance="BEARISH_BIAS_WAIT_CHOCH";action=`BSL swept above ${rangeHigh.toFixed(2)}. Wait for bearish displacement/BOS before shorting.`;}else if(sslSweep&&!bslSweep){phase="MANIPULATION";manipulationSide="LOWER_SSL_TRAP";trappedGroup="SELLERS_TRAPPED";stance="BULLISH_BIAS_WAIT_CHOCH";action=`SSL swept below ${rangeLow.toFixed(2)}. Wait for bullish CHoCH reclaim before buying.`;}else if(bslSweep&&sslSweep){phase="DUAL_SWEEP_WHIPSAW";manipulationSide="BOTH_ENDS_SWEPT";trappedGroup="BOTH_SIDES";action=`Both sides swept. High risk mid-range — watch ${rangeLow.toFixed(2)} for clean close or reclaim.`;}const stale=activeSetup!=null&&((activeSetup.side==="SHORT"&&last.close<=activeSetup.t1)||(activeSetup.side==="LONG"&&last.close>=activeSetup.t1));return{timestamp:new Date().toISOString(),price:last.close,atr:Number(atr.toFixed(6)),range:{high:rangeHigh,low:rangeLow,startIndex:Math.max(0,n-60),endIndex:n-11},amd:{phase,manipulationSide,trappedGroup},structureEvent,zones:{primarySupply:supply.at(-1)||null,primaryDemand:demand.at(-1)||null,allFreshSupply:supply,allFreshDemand:demand},setupStatus:stale?"EXPIRED_HIDE_BOX":"VALID_OR_NONE",executionGate:{stance,allowAutoMT5:false,action},evidence:{bslSweep,sslSweep,brokeBelow,brokeAbove,lastSwingHigh:sh,lastSwingLow:sl}};}
-    function drawCalloutBox(ctx,{x,y,width,title,lines,accent="#10b981",bg="rgba(15,23,30,.92)"}){const pad=10,lineHeight=15,height=pad*2+18+lines.length*lineHeight;ctx.save();ctx.fillStyle=bg;ctx.strokeStyle=accent;ctx.lineWidth=1.5;ctx.beginPath();if(typeof ctx.roundRect==="function")ctx.roundRect(x,y,width,height,6);else ctx.rect(x,y,width,height);ctx.fill();ctx.stroke();ctx.fillStyle=accent;ctx.font="bold 11px system-ui,sans-serif";ctx.fillText(title,x+pad,y+pad+11);ctx.fillStyle="#e2e8f0";ctx.font="11px system-ui,sans-serif";lines.forEach((t,i)=>ctx.fillText("• "+t,x+pad,y+pad+28+i*lineHeight));ctx.restore();}
-    function mapInstitutionalZone(z,index){if(!z)return null;const demand=z.type==="DEMAND";return{id:"ERIC-"+z.type+"-"+z.index+"-"+index,type:z.type,proximal:demand?z.top:z.bottom,distal:demand?z.bottom:z.top,startIdx:z.index,score:null,grade:"UNRATED",setupState:"FRESH",status:"FRESH • UNMITIGATED",lifecycle:"FRESH",touches:0,pattern:demand?"DBR":"RBD",source:"ERIC_DETERMINISTIC_SMC"};}
     // Combined 4-Pillar Analyzer
     function analyzeFullEngine(candles, pair, htfAnalysis = null) {
       const n = candles.length;
@@ -1300,8 +1292,7 @@
       // Standard Supply & Demand Base -> Impulse Detection
       // Liquidity events are derived once from the same completed OHLC history.
       const liquidity = detectLiquidityMap(candles);
-      const institutional = analyzeInstitutionalMarket(candles);
-      const amd = institutional && !institutional.error ? {phase:institutional.amd.phase,accumulation:true,rangeHigh:institutional.range.high,rangeLow:institutional.range.low,rangeStartIndex:institutional.range.startIndex,rangeEndIndex:institutional.range.endIndex,manipulations:institutional.amd.manipulationSide==="NONE"?[]:[{index:Math.max(0,candles.length-2),direction:institutional.amd.manipulationSide.includes("UPPER")?"bearish":"bullish",level:institutional.amd.manipulationSide.includes("UPPER")?institutional.range.high:institutional.range.low}],distributions:institutional.amd.phase==="DISTRIBUTION"||institutional.amd.phase==="EXPANSION_UP"?[{index:Math.max(0,candles.length-2),endIndex:candles.length-1,direction:institutional.amd.phase==="DISTRIBUTION"?"bearish":"bullish"}]:[]} : null;
+      const amd = detectAMDState(candles);
       const liquidityOffset = n - Math.min(120, n);
       const zones = [];
       let zid = 1;
@@ -1476,9 +1467,7 @@
       }
 
       const marketRead = `${trendUp ? 'EMA20 is above EMA50, indicating bullish short-term pressure' : 'EMA20 is below EMA50, indicating bearish short-term pressure'}. RSI is ${rsi.toFixed(1)} (${rsi >= 70 ? 'overbought' : rsi <= 30 ? 'oversold' : 'mid-range'}). Structure is ${ms.stateLabel}; order-flow proxy is ${of.divergence}${of.absorption ? ' with possible absorption' : ''}.`;
-      const institutionalZones = institutional && !institutional.error ? [...institutional.zones.allFreshDemand.map((z,i)=>mapInstitutionalZone(z,i)),...institutional.zones.allFreshSupply.map((z,i)=>mapInstitutionalZone(z,i+10))] : [];
-      const ericDemand=institutionalZones.filter(z=>z.type==="DEMAND").at(-1)||null,ericSupply=institutionalZones.filter(z=>z.type==="SUPPLY").at(-1)||null;
-      return {pair,curPrice:candles[n-1].close,curAtr,rsi,ema20,ema50,trendUp,ms,pa,recentPa,of,vp,liquidity,liquidityOffset:n-Math.min(120,n),amd,amdOffset:n-Math.min(100,n),analysisCandleCount:n,marketRead,fvgs:fvgs.slice(-8),zones:institutionalZones,bestDemand:ericDemand,bestSupply:ericSupply,setup:null,institutional};
+      return { pair, curPrice: candles[n - 1].close, curAtr, rsi, ema20, ema50, trendUp, ms, pa, recentPa, of, vp, liquidity, liquidityOffset: n - Math.min(120, n), amd, amdOffset: n - Math.min(100, n), analysisCandleCount: n, marketRead, fvgs: fvgs.slice(-8), zones: zones.slice(0, 10), bestDemand, bestSupply, setup };
     }
 
     // ==================== DERIV MARKET DISCOVERY + LIVE OHLC ====================
@@ -2153,14 +2142,14 @@
           ctx.restore();
         };
         const highs = a.liquidity.equalHighs || [], lows = a.liquidity.equalLows || [];
-        highs.forEach((x, i) => drawLiquidityDot(x.last, x.level, 'EQH', '#fbbf24', true, i === highs.length - 1));
-        lows.forEach((x, i) => drawLiquidityDot(x.last, x.level, 'EQL', '#fbbf24', false, i === lows.length - 1));
-        const sweeps = a.liquidity.sweeps || [];
+        highs.slice(-2).forEach((x, i, arr) => drawLiquidityDot(x.last, x.level, 'EQH', '#fbbf24', true, i === arr.length - 1));
+        lows.slice(-2).forEach((x, i, arr) => drawLiquidityDot(x.last, x.level, 'EQL', '#fbbf24', false, i === arr.length - 1));
+        const sweeps = (a.liquidity.sweeps || []).slice(-2);
         sweeps.forEach((x, i) => {
           const label = x.side.startsWith('buy') ? 'BSL SWEEP' : 'SSL SWEEP';
           drawLiquidityDot(x.index, x.level, label, x.side.startsWith('buy') ? '#fb7185' : '#34d399', x.side.startsWith('buy'), true);
         });
-        (a.liquidity.traps || []).forEach(x => {
+        (a.liquidity.traps || []).slice(-1).forEach(x => {
           const label = x.classification === 'bearish_liquidity_trap' ? 'BEAR TRAP' : 'BULL TRAP';
           drawLiquidityDot(x.index, x.level, label, '#c084fc', x.side.startsWith('buy'), true);
         });
@@ -2202,14 +2191,14 @@
         }
         const manipulations=Array.isArray(amd.manipulations)?amd.manipulations:(amd.manipulation?[amd.manipulation]:[]);
         const distributions=Array.isArray(amd.distributions)?amd.distributions:(amd.distribution?[amd.distribution]:[]);
-        manipulations.forEach(m=>{
+        manipulations.slice(-1).forEach(m=>{
           if(!Number.isFinite(m.index))return;
           const i=m.index,local=amdBase+i-offset,c=data[local];if(!c)return;
           const top=m.direction==='bearish'?c.high:m.level,bottom=m.direction==='bearish'?m.level:c.low;
           const color=m.direction==='bearish'?'#fb7185':'#f59e0b';
           drawPhaseBox(i,i,top,bottom,m.direction.toUpperCase()+' MANIPULATION',color,m.direction==='bearish'?'rgba(244,63,94,.22)':'rgba(245,158,11,.22)');
         });
-        distributions.forEach(d=>{
+        distributions.slice(-1).forEach(d=>{
           if(!Number.isFinite(d.index))return;
           const from=Math.max(0,Math.min(99,d.index));
           // Render only the candles the detector actually confirmed. Never extend
@@ -2223,7 +2212,6 @@
           const bullish=d.direction==='bullish',color=bullish?'#22d3ee':'#fb7185';
           drawPhaseBox(from,to,hi,lo,(bullish?'BULLISH':'BEARISH')+' DISTRIBUTION',color,bullish?'rgba(34,211,238,.15)':'rgba(244,63,94,.15)');
         });
-        if(a.institutional&&!a.institutional.error){const im=a.institutional,z=im.zones,lines=[im.amd.trappedGroup,z.primarySupply?'Supply '+fmtPrice(z.primarySupply.bottom)+'–'+fmtPrice(z.primarySupply.top):'No fresh supply zone',z.primaryDemand?'Demand '+fmtPrice(z.primaryDemand.bottom)+'–'+fmtPrice(z.primaryDemand.top):'No fresh demand zone','Gate: '+im.executionGate.stance,im.executionGate.action];const accent=im.amd.phase==='DISTRIBUTION'?'#fb7185':im.amd.phase==='EXPANSION_UP'?'#22d3ee':'#10b981';drawCalloutBox(ctx,{x:pad.left+6,y:pad.top+24,width:Math.min(270,plotW*.58),title:'ERIC SMC • '+im.amd.phase,lines,accent});}
         ctx.save();ctx.fillStyle='#e9d5ff';ctx.font='bold 9px Inter, sans-serif';
         ctx.fillText('AMD '+String(amd.phase||'UNCONFIRMED'),pad.left+5,pad.top+13);ctx.restore();
       }
@@ -2629,7 +2617,6 @@
           pair: state.pair,
           tf: state.tf,
           analysis: state.analysis || null,
-          institutionalAnalysis: state.analysis?.institutional || null,
           candles: hasMarketData ? toRows(state.candles) : [],
           timeframes: tfRows,
           currentPrice: Number.isFinite(Number(current?.close)) ? Number(current.close) : null,

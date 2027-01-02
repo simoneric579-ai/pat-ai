@@ -1123,44 +1123,77 @@
     // These labels are OHLC hypotheses and never gate standard Supply & Demand zones.
     function detectAMDState(candles) {
       const bars = Array.isArray(candles) ? candles.slice(-100) : [];
-      const empty = { status:'insufficient_data', phase:'UNCONFIRMED', confidence:0, accumulation:false, rangeHigh:null, rangeLow:null, rangeStartIndex:null, rangeEndIndex:null, manipulations:[], distributions:[], manipulation:null, distribution:null, evidence:[], note:'At least 30 closed candles are required.' };
+      const empty = { status:'insufficient_data', phase:'UNCONFIRMED', confidence:0, accumulation:false, rangeHigh:null, rangeLow:null, rangeStartIndex:null, rangeEndIndex:null, manipulations:[], distributions:[], manipulation:null, distribution:null, evidence:[], note:'At least 30 candles are required.' };
       if (bars.length < 30) return empty;
-      const tr=[];
-      for(let i=Math.max(1,bars.length-14);i<bars.length;i++){
-        const x=bars[i],p=bars[i-1];
-        tr.push(Math.max(x.high-x.low,Math.abs(x.high-p.close),Math.abs(x.low-p.close)));
-      }
-      const atr=tr.reduce((a,b)=>a+b,0)/Math.max(1,tr.length);
-      if(!(atr>0)) return {...empty,note:'ATR unavailable.'};
-      const rangeBars=bars.slice(-30,-8),rangeHigh=Math.max(...rangeBars.map(x=>x.high)),rangeLow=Math.min(...rangeBars.map(x=>x.low));
-      const compressed=(rangeHigh-rangeLow)/atr<=8,evidence=[];
-      if(compressed)evidence.push('Compressed prior range: accumulation candidate.');
-      const manipulations=[];
-      for(let i=Math.max(22,bars.length-8);i<bars.length;i++){
-        const x=bars[i];
-        if(x.high>rangeHigh+atr*.06&&x.close<rangeHigh)
-          manipulations.push({side:'buy-side',direction:'bearish',index:i,level:rangeHigh,extreme:x.high,reclaimed:true});
-        if(x.low<rangeLow-atr*.06&&x.close>rangeLow)
-          manipulations.push({side:'sell-side',direction:'bullish',index:i,level:rangeLow,extreme:x.low,reclaimed:true});
-      }
-      const distributions=[];
-      for(const m of manipulations){
-        for(let i=m.index+1;i<Math.min(bars.length,m.index+5);i++){
-          const x=bars[i],body=Math.abs(x.close-x.open);
-          const correct=m.direction==='bearish'?x.close<x.open:x.close>x.open;
-          if(correct&&body>=atr*.55){
-            distributions.push({direction:m.direction,index:i,bodyAtr:Number((body/atr).toFixed(2)),manipulationIndex:m.index});
+      const tr = bars.map((x,i) => i ? Math.max(x.high-x.low,Math.abs(x.high-bars[i-1].close),Math.abs(x.low-bars[i-1].close)) : x.high-x.low);
+      const atrAt = i => {
+        const sample=tr.slice(Math.max(1,i-13),i+1).filter(Number.isFinite);
+        return sample.reduce((a,b)=>a+b,0)/Math.max(1,sample.length);
+      };
+      const evidence=[], candidates=[];
+      // Search the full recent history for a genuine sequence, not just the final
+      // eight candles. The accumulation range must precede its sweep and displacement.
+      const first=Math.max(0,bars.length-75);
+      for(let start=first;start<bars.length-24;start++){
+        for(let len=12;len<=28&&start+len+2<bars.length;len+=2){
+          const end=start+len-1, base=bars.slice(start,end+1), hi=Math.max(...base.map(x=>x.high)), lo=Math.min(...base.map(x=>x.low));
+          const atr=atrAt(end), width=hi-lo;
+          if(!(atr>0)||width/atr>7.5) continue;
+          const avgBody=base.reduce((sum,c)=>sum+Math.abs(c.close-c.open),0)/base.length;
+          if(avgBody/atr>0.85) continue;
+          for(let i=end+1;i<Math.min(bars.length-1,end+15);i++){
+            const c=bars[i], sweepAtr=atrAt(i);
+            let direction=null, side=null, level=null, extreme=null;
+            if(c.high>hi+sweepAtr*.04&&c.close<hi){direction='bearish';side='buy-side';level=hi;extreme=c.high;}
+            else if(c.low<lo-sweepAtr*.04&&c.close>lo){direction='bullish';side='sell-side';level=lo;extreme=c.low;}
+            if(!direction) continue;
+            let distribution=null;
+            for(let j=i+1;j<Math.min(bars.length,i+7);j++){
+              const d=bars[j], body=Math.abs(d.close-d.open), a=atrAt(j);
+              const aligned=direction==='bearish'?d.close<d.open:d.close>d.open;
+              const moved=direction==='bearish'?d.close< c.close-a*.15:d.close>c.close+a*.15;
+              if(aligned&&body>=a*.42&&moved){
+                distribution={direction,index:j,bodyAtr:Number((body/a).toFixed(2)),manipulationIndex:i,endIndex:Math.min(bars.length-1,j+Math.min(8,bars.length-j-1))};
+                break;
+              }
+            }
+            candidates.push({
+              rangeStartIndex:start,rangeEndIndex:end,rangeHigh:hi,rangeLow:lo,
+              manipulation:{side,direction,index:i,level,extreme,reclaimed:true},
+              distribution
+            });
             break;
           }
         }
       }
-      const latestManip=manipulations[manipulations.length-1]||null;
-      const latestDistribution=distributions[distributions.length-1]||null;
-      const phase=latestDistribution?'DISTRIBUTION':latestManip?'MANIPULATION':compressed?'ACCUMULATION':'UNCONFIRMED';
-      if(manipulations.length)evidence.push(...manipulations.map(m=>m.direction+' '+m.side+' liquidity sweep reclaimed: manipulation candidate.'));
-      if(distributions.length)evidence.push(...distributions.map(d=>d.direction+' displacement followed its sweep: distribution candidate.'));
-      if(!compressed&&!manipulations.length)evidence.push('No compressed range or recent range sweep detected.');
-      return {status:'evaluated',phase,confidence:latestDistribution?82:latestManip?68:compressed?55:25,accumulation:compressed,rangeHigh,rangeLow,rangeStartIndex:bars.length-30,rangeEndIndex:bars.length-9,manipulations,distributions,manipulation:latestManip,distribution:latestDistribution,evidence,note:'Bullish and bearish AMD scenarios are assessed independently from closed OHLC. Context only; not proof of institutional intent or a trade confirmation rule.'};
+      // Prefer the latest complete AMD sequence; if none is complete, show the
+      // latest valid sweep as manipulation-in-progress rather than falsely saying accumulation.
+      candidates.sort((a,b)=>(a.distribution?.index??a.manipulation.index)-(b.distribution?.index??b.manipulation.index));
+      const chosen=[...candidates].reverse().find(x=>x.distribution)||candidates[candidates.length-1]||null;
+      if(chosen){
+        const m=chosen.manipulation,d=chosen.distribution;
+        evidence.push('Accumulation range identified before the liquidity raid.');
+        evidence.push((m.direction==='bearish'?'Buy-side liquidity above range high was swept and reclaimed.':'Sell-side liquidity below range low was swept and reclaimed.')+' Manipulation direction: '+m.direction+'.');
+        if(d)evidence.push((d.direction==='bearish'?'Bearish':'Bullish')+' displacement followed the sweep; distribution leg identified.');
+        else evidence.push('Sweep is identified, but a qualifying displacement leg has not yet confirmed distribution.');
+        return {
+          status:'evaluated',phase:d?'DISTRIBUTION': 'MANIPULATION',
+          confidence:d?84:68,accumulation:true,
+          rangeHigh:chosen.rangeHigh,rangeLow:chosen.rangeLow,
+          rangeStartIndex:chosen.rangeStartIndex,rangeEndIndex:chosen.rangeEndIndex,
+          manipulations:[m],distributions:d?[d]:[],manipulation:m,distribution:d||null,
+          evidence,
+          note:'AMD sequence is inferred from OHLC: a compressed range, a liquidity sweep and subsequent directional displacement. It is contextual price-action evidence, not proof of institutional intent or a trade trigger.'
+        };
+      }
+      // No sweep sequence found: report accumulation only when the latest completed
+      // range is still compact and has not already expanded decisively.
+      const start=Math.max(0,bars.length-30), end=bars.length-9, base=bars.slice(start,end+1);
+      const hi=Math.max(...base.map(x=>x.high)),lo=Math.min(...base.map(x=>x.low)),atr=atrAt(end);
+      const compressed=atr>0&&(hi-lo)/atr<=7.5;
+      if(compressed)evidence.push('Recent candles remain inside a compact range; accumulation is only a candidate because no confirmed sweep and displacement sequence was found.');
+      else evidence.push('No complete accumulation → manipulation → distribution sequence is confirmed in the recent candle history.');
+      return {status:'evaluated',phase:compressed?'ACCUMULATION':'UNCONFIRMED',confidence:compressed?48:20,accumulation:compressed,rangeHigh:compressed?hi:null,rangeLow:compressed?lo:null,rangeStartIndex:compressed?start:null,rangeEndIndex:compressed?end:null,manipulations:[],distributions:[],manipulation:null,distribution:null,evidence,note:'AMD is assessed from candle sequence. An accumulation range alone is not a completed AMD cycle.'};
     }
 
     // Liquidity intelligence from OHLC structure. Detects pools, wick sweeps,

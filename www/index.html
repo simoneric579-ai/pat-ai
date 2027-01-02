@@ -2205,9 +2205,11 @@
           ctx.fillStyle = color; ctx.fillText(label, tx, ty); ctx.restore();
         };
         drawAmdMarker(amd.manipulation, 'AMD MANIPULATION', '#f59e0b', amd.manipulation?.direction === 'bearish');
-        drawAmdMarker(amd.distribution, 'AMD DISTRIBUTION', '#22d3ee', amd.distribution?.direction === 'bearish');
-        ctx.save(); ctx.fillStyle = '#e9d5ff'; ctx.font = 'bold 9px Inter, sans-serif';
-        ctx.fillText('AMD ' + String(amd.phase || 'UNCONFIRMED'), pad.left + 5, pad.top + 13); ctx.restore();
+        drawAmdMarker(amd.distribution, 'AMD DISTRIBUTION', amd.distribution?.direction === 'bearish' ? '#fb7185' : '#22d3ee', amd.distribution?.direction === 'bearish');
+        const amdDirection = amd.direction === 'bearish' ? ' ↓ BEARISH' : amd.direction === 'bullish' ? ' ↑ BULLISH' : '';
+        const amdQuality = amd.phase === 'ACCUMULATION' ? ' · ' + (amd.accumulationQuality || 'CANDIDATE') : '';
+        ctx.save(); ctx.fillStyle = amd.direction === 'bearish' ? '#fda4af' : amd.direction === 'bullish' ? '#67e8f9' : '#e9d5ff'; ctx.font = 'bold 9px Inter, sans-serif';
+        ctx.fillText('AMD ' + String(amd.phase || 'UNCONFIRMED') + amdDirection + amdQuality, pad.left + 5, pad.top + 13); ctx.restore();
       }
 
       // Price Action Markers

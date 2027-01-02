@@ -2200,12 +2200,17 @@
         });
         distributions.forEach(d=>{
           if(!Number.isFinite(d.index))return;
-          const from=d.index, global=amdBase+from, local=global-offset;
-          const visible=data.slice(Math.max(0,local),Math.min(data.length,local+12));
+          const from=Math.max(0,Math.min(99,d.index));
+          // Render only the candles the detector actually confirmed. Never extend
+          // a bullish/bearish label across a later, unrelated reversal leg.
+          const to=Number.isFinite(d.endIndex)?Math.max(from,Math.min(99,d.endIndex)):Math.min(99,from+3);
+          const globalStart=amdBase+from, globalEnd=amdBase+to;
+          const localStart=globalStart-offset, localEnd=globalEnd-offset;
+          const visible=data.slice(Math.max(0,localStart),Math.min(data.length,localEnd+1));
           if(!visible.length)return;
           const hi=Math.max(...visible.map(c=>c.high)),lo=Math.min(...visible.map(c=>c.low));
           const bullish=d.direction==='bullish',color=bullish?'#22d3ee':'#fb7185';
-          drawPhaseBox(from,Math.min(99,from+visible.length-1),hi,lo,(bullish?'BULLISH':'BEARISH')+' DISTRIBUTION',color,bullish?'rgba(34,211,238,.15)':'rgba(244,63,94,.15)');
+          drawPhaseBox(from,to,hi,lo,(bullish?'BULLISH':'BEARISH')+' DISTRIBUTION',color,bullish?'rgba(34,211,238,.15)':'rgba(244,63,94,.15)');
         });
         ctx.save();ctx.fillStyle='#e9d5ff';ctx.font='bold 9px Inter, sans-serif';
         ctx.fillText('AMD '+String(amd.phase||'UNCONFIRMED'),pad.left+5,pad.top+13);ctx.restore();

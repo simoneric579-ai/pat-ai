@@ -1482,7 +1482,7 @@
         const amdManipulationAligned = !!(amd.manipulation && amd.manipulation.direction === setupDirection);
         const amdDistributionAligned = !!(amd.distribution && amd.distribution.direction === setupDirection);
         const amdFollowThrough = !!(amd.distribution && amd.distribution.followThrough === true);
-        const amdSweepRecent = !!(amd.manipulation && (n - Math.min(100, n) + amd.manipulation.index) >= n - 9);
+        const amdSweepRecent = !!(amd.manipulation && (n - Math.min(120, n) + amd.manipulation.index) >= n - 9);
         const zoneNearPrice = chosen.currentInZone || chosen.distanceAtr <= 1.25;
         const combinedAmdPass = amdManipulationAligned && amdDistributionAligned && amdFollowThrough && amdSweepRecent;
         const combinedStrong = sdQualityPass && combinedAmdPass && zoneNearPrice;
@@ -1506,7 +1506,7 @@
       }
 
       const marketRead = `${trendUp ? 'EMA20 is above EMA50, indicating bullish short-term pressure' : 'EMA20 is below EMA50, indicating bearish short-term pressure'}. RSI is ${rsi.toFixed(1)} (${rsi >= 70 ? 'overbought' : rsi <= 30 ? 'oversold' : 'mid-range'}). Structure is ${ms.stateLabel}; order-flow proxy is ${of.divergence}${of.absorption ? ' with possible absorption' : ''}.`;
-      return { pair, curPrice: candles[n - 1].close, curAtr, rsi, ema20, ema50, trendUp, ms, pa, recentPa, of, vp, liquidity, liquidityOffset: n - Math.min(120, n), amd, amdOffset: n - Math.min(100, n), analysisCandleCount: n, marketRead, fvgs: fvgs.slice(-8), zones: zones.slice(0, 10), bestDemand, bestSupply, setup, combinedSignal: setup ? { status: setup.combinedStatus, direction: setup.strongSetup ? setup.bias : 'WAIT', confidence: setup.strongSetup ? Math.min(96, Math.round((setup.zone.score * 0.65) + (amd.confidence * 0.35))) : 0, zoneId: setup.zone.id, amdPhase: amd.phase, reasons: [setup.sdQualityPass ? 'S&D quality passed' : 'S&D quality incomplete', setup.combinedAmdPass ? 'AMD manipulation and distribution aligned' : 'AMD sequence not yet confirmed', setup.zoneNearPrice ? 'Zone is being retested or nearby' : 'Wait for zone retest'] } : { status: 'NO_VALID_S_AND_D_ZONE', direction: 'WAIT', confidence: 0, reasons: ['No valid unbroken Supply & Demand zone found'] } };
+      return { pair, curPrice: candles[n - 1].close, curAtr, rsi, ema20, ema50, trendUp, ms, pa, recentPa, of, vp, liquidity, liquidityOffset: n - Math.min(120, n), amd, amdOffset: n - Math.min(120, n), analysisCandleCount: n, marketRead, fvgs: fvgs.slice(-8), zones: zones.slice(0, 10), bestDemand, bestSupply, setup, combinedSignal: setup ? { status: setup.combinedStatus, direction: setup.strongSetup ? setup.bias : 'WAIT', confidence: setup.strongSetup ? Math.min(96, Math.round((setup.zone.score * 0.65) + (amd.confidence * 0.35))) : 0, zoneId: setup.zone.id, amdPhase: amd.phase, reasons: [setup.sdQualityPass ? 'S&D quality passed' : 'S&D quality incomplete', setup.combinedAmdPass ? 'AMD manipulation and distribution aligned' : 'AMD sequence not yet confirmed', setup.zoneNearPrice ? 'Zone is being retested or nearby' : 'Wait for zone retest'] } : { status: 'NO_VALID_S_AND_D_ZONE', direction: 'WAIT', confidence: 0, reasons: ['No valid unbroken Supply & Demand zone found'] } };
     }
 
     // ==================== DERIV MARKET DISCOVERY + LIVE OHLC ====================

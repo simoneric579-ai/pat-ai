@@ -1473,21 +1473,36 @@
         const structureAligned = chosen.type === 'DEMAND' ? ms.bias === 'BULLISH' : ms.bias === 'BEARISH';
         const flowAligned = chosen.type === 'DEMAND' ? of.cvdSlope > 0 : of.cvdSlope < 0;
         const entryConfirmed = chosen.currentInZone && recentAlignedPA && structureAligned && flowAligned && chosen.setupState === 'PENDING';
-        const strongSetup = chosen.score >= 78 && structureAligned && recentAlignedPA && flowAligned && rr >= 2;
-        const entryStatus = entryConfirmed ? 'CONFIRMED_REACTION' : chosen.currentInZone ? 'WAIT_FOR_CONFIRMATION' : chosen.setupState;
+        const sdQualityPass = chosen.score >= 78 && structureAligned && recentAlignedPA && flowAligned && rr >= 2;
+        const setupDirection = chosen.type === 'DEMAND' ? 'bullish' : 'bearish';
+        const amdManipulationAligned = !!(amd.manipulation && amd.manipulation.direction === setupDirection);
+        const amdDistributionAligned = !!(amd.distribution && amd.distribution.direction === setupDirection);
+        const amdFollowThrough = !!(amd.distribution && amd.distribution.followThrough === true);
+        const amdSweepRecent = !!(amd.manipulation && amd.manipulation.index >= Math.max(0, n - 9));
+        const zoneNearPrice = chosen.currentInZone || chosen.distanceAtr <= 1.25;
+        const combinedAmdPass = amdManipulationAligned && amdDistributionAligned && amdFollowThrough && amdSweepRecent;
+        const combinedStrong = sdQualityPass && combinedAmdPass && zoneNearPrice;
+        const combinedStatus = combinedStrong ? 'CONFIRMED_COMBINED_SETUP' :
+          !amdManipulationAligned ? 'WAIT_FOR_ALIGNED_AMD_MANIPULATION' :
+          !amdDistributionAligned || !amdFollowThrough ? 'WAIT_FOR_AMD_DISTRIBUTION' :
+          !zoneNearPrice ? 'WAIT_FOR_ZONE_RETEST' :
+          !sdQualityPass ? 'S_AND_D_QUALITY_NOT_PASSED' : 'WAIT';
+        const entryStatus = combinedStrong && entryConfirmed ? 'CONFIRMED_COMBINED_REACTION' : combinedStatus;
         setup = {
           zone: chosen, bias: chosen.type === 'DEMAND' ? 'BULLISH' : 'BEARISH',
           entry, sl, tp1, tp2, rr: Number(rr.toFixed(2)), riskDist,
-          entryConfirmed, entryStatus, strongSetup,
-          qualityReason: strongSetup ? 'Strong standard Supply & Demand setup: compact base, decisive departure, valid unbroken zone, favourable location, price-action context and at least 1:2 reward-to-risk.' : 'The zone is retained as standard Supply & Demand, but the complete setup quality is not yet strong. Review zone lifecycle, structure, price action and reward-to-risk.',
+          entryConfirmed: entryConfirmed && combinedStrong, entryStatus, strongSetup: combinedStrong,
+          combinedStatus, combinedAmdPass, sdQualityPass, amdManipulationAligned, amdDistributionAligned,
+          amdFollowThrough, amdSweepRecent, zoneNearPrice,
+          qualityReason: combinedStrong ? 'COMBINED Anylaser signal: an A-grade Supply & Demand zone is aligned with a recent same-direction AMD liquidity manipulation and confirmed distribution follow-through; structure, price action, flow and at least 1:2 reward-to-risk also pass.' : 'No strong combined signal yet. The Supply & Demand zone remains visible, but Anylaser waits for same-direction AMD manipulation, distribution follow-through, a nearby zone retest and the S&D quality checks. No trade signal is issued from accumulation alone.',
           lifecycle: chosen.setupState, lifecycleReason: chosen.stateReason,
-          tags: [chosen.pattern, chosen.status, chosen.hasFvg ? 'FVG' : 'Clean Leg', chosen.nestedHTF ? 'MTF Nested' : 'LTF', recentPa ? recentPa.label : 'No PA', of.divergence],
-          summary: `Grade ${chosen.grade} (${chosen.score}/100) ${chosen.pattern} ${chosen.type.toLowerCase()} zone. ${entryConfirmed ? 'Closed-candle reaction, structure and flow align.' : 'Entry is provisional; wait for zone retest and aligned closed-candle confirmation.'} Structure: ${ms.stateLabel}. Order flow: ${of.divergence}${of.absorption ? ' + absorption' : ''}.`
+          tags: [chosen.pattern, chosen.status, chosen.hasFvg ? 'FVG' : 'Clean Leg', chosen.nestedHTF ? 'MTF Nested' : 'LTF', recentPa ? recentPa.label : 'No PA', of.divergence, 'AMD ' + amd.phase],
+          summary: `Combined Anylaser: ${combinedStrong ? 'STRONG ' + (setupDirection === 'bullish' ? 'BUY' : 'SELL') + ' setup.' : 'WAIT — combined confirmation incomplete (' + combinedStatus.replaceAll('_',' ').toLowerCase() + ').'} Grade ${chosen.grade} (${chosen.score}/100) ${chosen.pattern} ${chosen.type.toLowerCase()} zone. AMD: ${amd.phase} ${amd.direction || 'neutral'}. ${entryConfirmed && combinedStrong ? 'Closed-candle zone reaction, AMD distribution, structure and flow align.' : 'Do not treat this zone alone as an entry signal.'} Structure: ${ms.stateLabel}. Order flow: ${of.divergence}${of.absorption ? ' + absorption' : ''}.`
         };
       }
 
       const marketRead = `${trendUp ? 'EMA20 is above EMA50, indicating bullish short-term pressure' : 'EMA20 is below EMA50, indicating bearish short-term pressure'}. RSI is ${rsi.toFixed(1)} (${rsi >= 70 ? 'overbought' : rsi <= 30 ? 'oversold' : 'mid-range'}). Structure is ${ms.stateLabel}; order-flow proxy is ${of.divergence}${of.absorption ? ' with possible absorption' : ''}.`;
-      return { pair, curPrice: candles[n - 1].close, curAtr, rsi, ema20, ema50, trendUp, ms, pa, recentPa, of, vp, liquidity, liquidityOffset: n - Math.min(120, n), amd, amdOffset: n - Math.min(100, n), analysisCandleCount: n, marketRead, fvgs: fvgs.slice(-8), zones: zones.slice(0, 10), bestDemand, bestSupply, setup };
+      return { pair, curPrice: candles[n - 1].close, curAtr, rsi, ema20, ema50, trendUp, ms, pa, recentPa, of, vp, liquidity, liquidityOffset: n - Math.min(120, n), amd, amdOffset: n - Math.min(100, n), analysisCandleCount: n, marketRead, fvgs: fvgs.slice(-8), zones: zones.slice(0, 10), bestDemand, bestSupply, setup, combinedSignal: setup ? { status: setup.combinedStatus, direction: setup.strongSetup ? setup.bias : 'WAIT', confidence: setup.strongSetup ? Math.min(96, Math.round((setup.zone.score * 0.65) + (amd.confidence * 0.35))) : 0, zoneId: setup.zone.id, amdPhase: amd.phase, reasons: [setup.sdQualityPass ? 'S&D quality passed' : 'S&D quality incomplete', setup.combinedAmdPass ? 'AMD manipulation and distribution aligned' : 'AMD sequence not yet confirmed', setup.zoneNearPrice ? 'Zone is being retested or nearby' : 'Wait for zone retest'] } : { status: 'NO_VALID_S_AND_D_ZONE', direction: 'WAIT', confidence: 0, reasons: ['No valid unbroken Supply & Demand zone found'] } };
     }
 
     // ==================== DERIV MARKET DISCOVERY + LIVE OHLC ====================
@@ -2210,6 +2225,19 @@
         const amdQuality = amd.phase === 'ACCUMULATION' ? ' · ' + (amd.accumulationQuality || 'CANDIDATE') : '';
         ctx.save(); ctx.fillStyle = amd.direction === 'bearish' ? '#fda4af' : amd.direction === 'bullish' ? '#67e8f9' : '#e9d5ff'; ctx.font = 'bold 9px Inter, sans-serif';
         ctx.fillText('AMD ' + String(amd.phase || 'UNCONFIRMED') + amdDirection + amdQuality, pad.left + 5, pad.top + 13); ctx.restore();
+        const combined = a?.combinedSignal;
+        if (combined && combined.status === 'CONFIRMED_COMBINED_SETUP' && a.setup) {
+          ctx.save();
+          const bullish = combined.direction === 'BULLISH';
+          ctx.fillStyle = bullish ? 'rgba(16,185,129,0.95)' : 'rgba(244,63,94,0.95)';
+          const label = 'ANYLASER ' + (bullish ? 'BUY' : 'SELL') + ' • S&D + AMD';
+          ctx.font = 'bold 9px Inter, sans-serif';
+          const labelWidth = ctx.measureText(label).width + 14;
+          const labelX = Math.max(pad.left + 5, W - pad.right - labelWidth - 4);
+          ctx.fillRect(labelX, pad.top + 4, labelWidth, 17);
+          ctx.fillStyle = '#041018'; ctx.fillText(label, labelX + 7, pad.top + 16);
+          ctx.restore();
+        }
       }
 
       // Price Action Markers

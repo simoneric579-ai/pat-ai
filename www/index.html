@@ -1123,7 +1123,7 @@
     // These labels are OHLC hypotheses and never gate standard Supply & Demand zones.
     function detectAMDState(candles) {
       const bars = Array.isArray(candles) ? candles.slice(-100) : [];
-      const empty = { status:'insufficient_data', phase:'UNCONFIRMED', confidence:0, rangeHigh:null, rangeLow:null, rangeStartIndex:null, rangeEndIndex:null, manipulation:null, distribution:null, evidence:[], note:'At least 30 closed candles are required.' };
+      const empty = { status:'insufficient_data', phase:'UNCONFIRMED', confidence:0, accumulation:false, rangeHigh:null, rangeLow:null, rangeStartIndex:null, rangeEndIndex:null, manipulation:null, distribution:null, evidence:[], note:'At least 30 closed candles are required.' };
       if (bars.length < 30) return empty;
       const tr = [];
       for (let i=Math.max(1,bars.length-14);i<bars.length;i++) {
@@ -1152,7 +1152,7 @@
       const phase=distribution?'DISTRIBUTION':manipulation?'MANIPULATION':compressed?'ACCUMULATION':'UNCONFIRMED';
       if(distribution)evidence.push('Opposite displacement followed the manipulation sweep: distribution candidate.');
       if(!compressed&&!manipulation)evidence.push('No compressed range or recent range sweep detected.');
-      return {status:'evaluated',phase,confidence:distribution?82:manipulation?68:compressed?55:25,rangeHigh,rangeLow,rangeStartIndex:bars.length-30,rangeEndIndex:bars.length-9,manipulation,distribution,evidence,note:'OHLC-derived AMD context, not proof of institutional intent or a trade confirmation rule.'};
+      return {status:'evaluated',phase,confidence:distribution?82:manipulation?68:compressed?55:25,accumulation:compressed,rangeHigh,rangeLow,rangeStartIndex:bars.length-30,rangeEndIndex:bars.length-9,manipulation,distribution,evidence,note:'OHLC-derived AMD context, not proof of institutional intent or a trade confirmation rule.'};
     }
 
     // Liquidity intelligence from OHLC structure. Detects pools, wick sweeps,
@@ -2125,7 +2125,7 @@
           ctx.fillStyle='rgba(5,8,15,.88)'; ctx.fillRect(lx-3,ly-9,tw+7,13);
           ctx.fillStyle=color; ctx.fillText(label,lx,ly); ctx.restore();
         };
-        if (amd.rangeHigh != null && amd.rangeLow != null) {
+        if (amd.accumulation && amd.rangeHigh != null && amd.rangeLow != null) {
           const rs=Number.isFinite(amd.rangeStartIndex)?amd.rangeStartIndex:Math.max(0,Math.min(amdBase===0?0:amdBase,0));
           const re=Number.isFinite(amd.rangeEndIndex)?amd.rangeEndIndex:Math.max(0,Math.min(amdBase===0?0:amdBase,0));
           drawPhaseBox(rs,re,amd.rangeHigh,amd.rangeLow,'ACCUMULATION','#34d399','rgba(16,185,129,.13)');

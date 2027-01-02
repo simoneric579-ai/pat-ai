@@ -1215,7 +1215,7 @@
           break;
         }
       }
-      if(distribution)evidence.push((distribution.direction==='bearish'?'Bearish':'Bullish')+' displacement followed manipulation'+(distribution.followThrough+' with follow-through.':'; continuation is not yet confirmed.'));
+      if(distribution)evidence.push((distribution.direction==='bearish'?'Bearish':'Bullish')+' displacement followed manipulation'+(distribution.followThrough?' with follow-through.':'; continuation is not yet confirmed.'));
       else if(manipulation)evidence.push('Sweep is confirmed, but no qualifying opposite displacement has confirmed distribution yet.');
 
       const phase=distribution?'DISTRIBUTION':manipulation?'MANIPULATION':'ACCUMULATION';

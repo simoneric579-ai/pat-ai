@@ -19,6 +19,7 @@ export interface HtfM15Analysis {
   htfGate: { allowed: boolean; reason: string };
   m15Snapshot: { status: "evaluated"; zonesDetected: number; qualifyingZones: AnyLaserZone[] };
   amd: ReturnType<typeof analyzeAMDState>;
+  chart_read: PatwinChartRead;
   liquidity_traps: ReturnType<typeof detectLiquidityTraps>;
   volume_profile: ReturnType<typeof computeAnyLaserVolumeProfile>;
   analysis: {
@@ -96,6 +97,16 @@ export function analyzeH4M15(input: HtfM15AnalysisInput): HtfM15Analysis {
   const amd = analyzeAMDState(input.m15Candles);
   const liquidity_traps = detectLiquidityTraps(input.m15Candles);
   const volume_profile = computeAnyLaserVolumeProfile(input.m15Candles);
+  const recent = input.m15Candles.slice(-30);
+  const rangeHigh = recent.length ? Math.max(...recent.map(c => c.high)) : price;
+  const rangeLow = recent.length ? Math.min(...recent.map(c => c.low)) : price;
+  const avgRange = recent.length ? recent.reduce((sum,c)=>sum+(c.high-c.low),0)/recent.length : 0;
+  const chart_read = analyzePatwinChart({
+    candles: input.m15Candles,
+    rangeHigh, rangeLow,
+    target2: Math.max(0, rangeLow - avgRange * 2.5),
+    setup: null
+  });
   const qualifying = detected.filter(z => !z.invalidated && z.score >= minScore);
   const aligned = qualifying.filter(z =>
     (input.h4Bias === "bullish" && z.type === "DEMAND") ||
@@ -167,6 +178,7 @@ export function analyzeH4M15(input: HtfM15AnalysisInput): HtfM15Analysis {
     htfGate: { allowed: htfAllowed, reason: htfReason },
     m15Snapshot: { status: "evaluated", zonesDetected: detected.length, qualifyingZones: qualifying },
     amd,
+    chart_read,
     liquidity_traps,
     volume_profile,
     analysis: {

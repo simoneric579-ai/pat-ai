@@ -43,3 +43,9 @@ The root Capacitor config points to `www`. Pushes to main trigger the debug APK 
 - MT5 orders are not enabled by default. Keep `MT5_LIVE_TRADING_ENABLED=false` in the bridge. Persistent trade logs, duplicate-order prevention and authoritative account-level drawdown controls must be implemented and tested before live execution.
 - Never commit API keys, MetaApi tokens, bridge secrets, database URLs or keystores.
 - PostgreSQL is external; Docker Compose does not create a database.
+
+
+## 2027-01-02 — Deterministic Eric SMC/AMD replacement
+- The mobile chart now sources active supply/demand zones and AMD phase/trap state from the deterministic owner-supplied engine.
+- Eric AI receives that same analysis packet and follows its three-point, evidence-only response contract.
+- MT5 auto-execution remains disabled by this analysis engine; existing server-side execution safety controls remain authoritative.
